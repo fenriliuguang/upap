@@ -1,0 +1,13 @@
+[package]
+name = "upap-proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "UPAP v1 protocol types, vocabulary, and envelopes"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

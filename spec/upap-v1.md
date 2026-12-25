@@ -1,0 +1,251 @@
+# Universal Puppetry Abstraction Protocol (UPAP) v1.0
+
+Status: draft  
+Canonical language: English  
+Chinese companion: `spec/upap-v1.zh-CN.md`
+
+Short name: `upap`  
+Default endpoint: `ws://127.0.0.1:18765/upap/v1`
+
+## 1. Purpose
+
+UPAP lets a host control a virtual puppet without knowing whether the backend is Live2D, VRM, or another implementation. The host sees registered actions, continuous channels, speech state, and events. Adapters map that contract onto native parameters, bones, blendshapes, and clips.
+
+The protocol is language-agnostic. This repository's first executable description is Rust. Other implementations may use TypeScript on the web, C where a native SDK requires it, or any language required by a runtime.
+
+## 2. Roles
+
+- **Puppet**: adapter endpoint that owns one loaded avatar and executes control.
+- **Controller**: host, debugger, or AI binding that sends intent.
+- **Runtime**: local executor that owns timelines, blending, arbitration, degradation, and idle.
+
+A v1 session has one puppet and one or more controllers. Controllers declare a source layer.
+
+## 3. Transport
+
+- Local WebSocket, JSON text frames, UTF-8.
+- Bind to `127.0.0.1` by default.
+- Path MUST be `/upap/v1`.
+- Binary frames are reserved.
+- High-rate `channel.stream` is optional and still JSON in v1.
+
+Every message is an envelope:
+
+```json
+{
+  "v": 1,
+  "id": "req-1",
+  "type": "hello",
+  "ts": 0,
+  "payload": {}
+}
+```
+
+- `v` MUST be `1`.
+- `id` MUST be unique for the sender within the session.
+- `ts` is sender monotonic milliseconds and MAY be `0`.
+- Unknown fields MUST be ignored.
+- Unknown `type` MUST produce `error` with code `unknown_type`.
+
+## 4. Session
+
+1. Controller connects and sends `hello`.
+2. Puppet replies `welcome` with `sessionId` and capabilities.
+3. Controller MUST use only declared capabilities, after degradation rules.
+4. Either side MAY send `bye`. Disconnect ends transient control and returns to idle.
+
+`hello.payload`:
+
+```json
+{
+  "role": "controller",
+  "protocol": "upap",
+  "version": "1.0",
+  "name": "desktop-pet",
+  "source": "ai"
+}
+```
+
+`source` is `manual`, `ai`, or `tracking`. Default is `ai`.
+
+`welcome.payload` includes `sessionId`, `puppetId`, `protocol`, `version`, and `capabilities`.
+
+## 5. Capabilities
+
+```json
+{
+  "puppet": {
+    "id": "demo-live2d",
+    "name": "Demo Live2D",
+    "backend": "live2d",
+    "profiles": ["core", "face", "speech"]
+  },
+  "actions": [
+    {
+      "id": "nod",
+      "kind": "oneshot",
+      "durationMs": 600,
+      "channels": ["head.pitch"]
+    }
+  ],
+  "channels": [
+    {
+      "id": "head.yaw",
+      "min": -30.0,
+      "max": 30.0,
+      "default": 0.0,
+      "unit": "deg"
+    }
+  ],
+  "speech": {
+    "states": ["idle", "listening", "thinking", "speaking"],
+    "mouth": ["amplitude"]
+  },
+  "degrade": [
+    {
+      "from": "eye.left.open",
+      "to": "eye.open"
+    }
+  ],
+  "extensions": []
+}
+```
+
+### 5.1 Core vocabulary
+
+Actions: `idle`, `nod`, `shake`, `wave`, `bow`.
+
+Expressions: `expression.neutral`, `expression.happy`, `expression.sad`, `expression.angry`, `expression.surprised`, `expression.shy`.
+
+Channels: `head.yaw`, `head.pitch`, `head.roll`, `eye.left.open`, `eye.right.open`, `eye.open`, `gaze.x`, `gaze.y`, `mouth.open`, `mouth.form`.
+
+Speech states: `idle`, `listening`, `thinking`, `speaking`.
+
+A puppet MAY omit any core item. A puppet MUST declare what it supports. Extensions MUST use a dotted namespace such as `vendor.live2d.cat_ears`.
+
+### 5.2 Degradation
+
+If a requested channel or action is absent:
+
+1. If a declared degrade rule exists, the runtime MUST apply it and emit `event` with `name=degraded`.
+2. Otherwise the request MUST fail with `unsupported_capability`.
+
+Example: `eye.left.open` degrades to `eye.open` when the model cannot blink one eye.
+
+## 6. Control planes
+
+### 6.1 Intent plane
+
+- `action.play` `{ "action": "nod", "interrupt": true }`
+- `action.stop` `{ "action": "nod" }` or `{}` to stop the current action
+- `interrupt` `{ "scope": "all" | "actions" | "tracks" | "speech" }`
+- `track.submit` derived timeline
+- `track.cancel` `{ "trackId": "wink-tilt" }`
+- `channel.set` `{ "values": { "head.yaw": 10.0 } }`
+- `speech.set` `{ "state": "speaking", "mouthOpen": 0.4, "mouthForm": 0.2 }`
+
+### 6.2 Stream plane
+
+`channel.stream` `{ "values": { "gaze.x": 0.2 } }` is accepted only when the puppet declares profile `stream`. Otherwise the puppet MUST reject with `unsupported_capability`.
+
+## 7. Derived tracks
+
+```json
+{
+  "trackId": "wink-tilt",
+  "keys": [
+    { "tMs": 0, "channel": "eye.left.open", "value": 1.0 },
+    { "tMs": 120, "channel": "eye.left.open", "value": 0.0, "ease": "easeInOut" },
+    { "tMs": 240, "channel": "eye.left.open", "value": 1.0, "ease": "easeInOut" },
+    { "tMs": 0, "channel": "head.roll", "value": 0.0 },
+    { "tMs": 200, "channel": "head.roll", "value": 8.0, "ease": "easeOut" },
+    { "tMs": 500, "channel": "head.roll", "value": 0.0, "ease": "easeInOut" }
+  ]
+}
+```
+
+Rules:
+
+- Keys MUST reference declared channels, or channels rewritten by degrade rules.
+- `tMs` is relative to track start.
+- `ease` is `linear`, `easeIn`, `easeOut`, or `easeInOut`. Default is `linear`.
+- The runtime interpolates, resolves conflicts, and returns channels to the next active layer when the track ends.
+- Controllers, including language models, MUST NOT be required to sample every frame for derived motion.
+
+## 8. Speech
+
+v1 carries speech state and mouth drive. It does not carry audio. The host plays audio and feeds mouth samples.
+
+- `speech.set` with `state=speaking` SHOULD be accompanied by `mouthOpen` in `0.0..=1.0`.
+- `interrupt` with `scope=speech` or `all` MUST set speech to `idle` and mouth channels to default.
+- Lip-sync samples use the `tracking` layer unless the controller source is higher.
+
+## 9. Arbitration
+
+Priority, highest first: `manual` > `ai` > `tracking` > `idle`.
+
+- A higher layer owns a channel while it has an active write, action, or track affecting that channel.
+- Lower-layer writes to an owned channel are stored but not applied.
+- When the higher layer releases the channel, the next active layer is restored.
+- Idle owns automatic blink, breath, and rest pose when no higher layer claims those channels.
+
+Actions and tracks inherit the controller `source` unless the payload sets `priority`.
+
+## 10. State and events
+
+`state.get` returns `state.snapshot`:
+
+```json
+{
+  "speech": "idle",
+  "action": null,
+  "tracks": [],
+  "channels": { "head.yaw": 0.0, "mouth.open": 0.0 },
+  "owners": { "head.yaw": "idle" }
+}
+```
+
+Events:
+
+- `action.started` / `action.finished` / `action.interrupted`
+- `track.started` / `track.finished` / `track.cancelled`
+- `speech.changed`
+- `degraded`
+- `puppet.ready`
+
+## 11. Errors
+
+```json
+{
+  "code": "unsupported_capability",
+  "message": "channel eye.left.open is not declared",
+  "details": { "id": "eye.left.open" }
+}
+```
+
+Codes: `invalid_message`, `unknown_type`, `session_required`, `unsupported_capability`, `invalid_channel`, `invalid_action`, `conflict`, `rejected`.
+
+## 12. Mapping files
+
+Adapters SHOULD load a mapping document:
+
+```json
+{
+  "backend": "live2d",
+  "channels": {
+    "head.yaw": { "native": "ParamAngleX", "scale": 1.0 }
+  },
+  "actions": {
+    "nod": { "native": "clip.nod" }
+  },
+  "expressions": {
+    "expression.happy": { "native": "exp_happy" }
+  }
+}
+```
+
+The mapping stays inside the adapter. Hosts MUST NOT need native names.
+
+## 13. Out of scope for v1
+
+Audio transport, TTS, Inochi2D reference adapter, LAN discovery, multi-puppet scenes, full-body performance, official MCP binding.

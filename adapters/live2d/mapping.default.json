@@ -1,0 +1,29 @@
+{
+  "backend": "live2d",
+  "channels": {
+    "head.yaw": { "native": "ParamAngleX", "scale": 1.0 },
+    "head.pitch": { "native": "ParamAngleY", "scale": 1.0 },
+    "head.roll": { "native": "ParamAngleZ", "scale": 1.0 },
+    "eye.left.open": { "native": "ParamEyeLOpen", "scale": 1.0 },
+    "eye.right.open": { "native": "ParamEyeROpen", "scale": 1.0 },
+    "eye.open": { "native": "ParamEyeLOpen", "scale": 1.0 },
+    "gaze.x": { "native": "ParamEyeBallX", "scale": 1.0 },
+    "gaze.y": { "native": "ParamEyeBallY", "scale": 1.0 },
+    "mouth.open": { "native": "ParamMouthOpenY", "scale": 1.0 },
+    "mouth.form": { "native": "ParamMouthForm", "scale": 1.0 }
+  },
+  "actions": {
+    "nod": { "native": "clip.nod" },
+    "shake": { "native": "clip.shake" },
+    "wave": { "native": "clip.wave" },
+    "bow": { "native": "clip.bow" }
+  },
+  "expressions": {
+    "expression.neutral": { "native": "exp_neutral" },
+    "expression.happy": { "native": "exp_happy" },
+    "expression.sad": { "native": "exp_sad" },
+    "expression.angry": { "native": "exp_angry" },
+    "expression.surprised": { "native": "exp_surprised" },
+    "expression.shy": { "native": "exp_shy" }
+  }
+}
