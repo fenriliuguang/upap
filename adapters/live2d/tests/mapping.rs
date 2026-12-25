@@ -1,8 +1,37 @@
 use serde_json::json;
 use std::collections::BTreeMap;
-use upap_adapter_live2d::{Live2dPuppet, Mapping};
+use upap_adapter_live2d::{inspect_live2d, Live2dPuppet, Mapping};
 use upap_proto::{Envelope, Source};
 use upap_runtime::{Pose, PuppetBackend, Runtime};
+
+#[test]
+fn inspects_model3_and_detects_split_eyes() {
+    let dir = std::env::temp_dir().join("upap-live2d-model");
+    let _ = std::fs::create_dir_all(&dir);
+    std::fs::write(
+        dir.join("hiyori.model3.json"),
+        r#"{
+          "FileReferences": {
+            "Moc": "Hiyori.moc3",
+            "DisplayInfo": "Hiyori.cdi3.json",
+            "Expressions": [{ "Name": "happy", "File": "happy.exp3.json" }]
+          },
+          "Groups": [{ "Name": "EyeBlink", "Ids": ["ParamEyeLOpen", "ParamEyeROpen"] }]
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("Hiyori.cdi3.json"),
+        r#"{ "Parameters": [{ "Id": "ParamAngleX" }, { "Id": "ParamEyeLOpen" }, { "Id": "ParamEyeROpen" }] }"#,
+    )
+    .unwrap();
+    let info = inspect_live2d(&dir).unwrap();
+    assert_eq!(info.name, "Hiyori");
+    assert!(info.split_eyes);
+    assert!(info.expressions.iter().any(|item| item == "happy"));
+    let puppet = Live2dPuppet::from_model_path(&dir, Mapping::default_mapping()).unwrap();
+    assert!(puppet.capabilities().channel("eye.left.open").is_some());
+}
 
 #[test]
 fn loads_default_mapping_file() {

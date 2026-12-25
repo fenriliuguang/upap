@@ -24,3 +24,12 @@ cargo run -p upap-desktop-pet -- --backend live2d --serve-only
 浏览器访问 `http://127.0.0.1:18766/`，先连接，再点头、微笑、说话、侧头眨眼和打断。
 
 协议地址：`ws://127.0.0.1:18765/upap/v1`
+
+## 加载真实模型描述
+
+```bash
+cargo run -p upap-desktop-pet -- --backend live2d --live2d /path/to/model --serve-only
+cargo run -p upap-desktop-pet -- --backend vrm --vrm /path/to/avatar.vrm --serve-only
+```
+
+Live2D 会读取 `model3.json` 和可选的 `cdi3.json`，据此判断是否支持单眼眨眼。Cubism 运行时仍需你自行按其许可接入。

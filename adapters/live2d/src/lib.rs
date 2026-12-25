@@ -4,6 +4,8 @@
 //! This crate implements the Live2D control surface (parameters and expressions)
 //! so a Cubism or VTube Studio binding can consume `native_snapshot()`.
 
+mod inspect;
+
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -13,6 +15,8 @@ use upap_proto::{
     SpeechDecl,
 };
 use upap_runtime::{ApplyReport, Pose, PuppetBackend};
+
+pub use inspect::{inspect_live2d, Live2dInspect};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Mapping {
@@ -62,6 +66,14 @@ impl Live2dPuppet {
 
     pub fn linked_eyes() -> Self {
         Self::new(false, Mapping::default_mapping())
+    }
+
+    pub fn from_model_path(path: impl AsRef<Path>, mapping: Mapping) -> Result<Self, String> {
+        let info = inspect_live2d(path)?;
+        let mut puppet = Self::new(info.split_eyes, mapping);
+        puppet.capabilities.puppet.id = info.id;
+        puppet.capabilities.puppet.name = info.name;
+        Ok(puppet)
     }
 
     pub fn new(split_eyes: bool, mapping: Mapping) -> Self {

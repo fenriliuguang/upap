@@ -28,6 +28,8 @@ struct Args {
     mapping: Option<std::path::PathBuf>,
     #[arg(long)]
     vrm: Option<std::path::PathBuf>,
+    #[arg(long)]
+    live2d: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Debug, ValueEnum)]
@@ -45,6 +47,7 @@ async fn main() -> Result<()> {
         args.linked_eyes,
         args.mapping.as_deref(),
         args.vrm.as_deref(),
+        args.live2d.as_deref(),
     )?;
     let puppet_id = backend.capabilities().puppet.id.clone();
 
@@ -53,6 +56,7 @@ async fn main() -> Result<()> {
         args.linked_eyes,
         args.mapping.as_deref(),
         args.vrm.as_deref(),
+        args.live2d.as_deref(),
     )?;
     let port = args.port;
     tokio::spawn(async move {
@@ -95,6 +99,7 @@ fn make_backend(
     linked_eyes: bool,
     mapping: Option<&std::path::Path>,
     vrm: Option<&std::path::Path>,
+    live2d: Option<&std::path::Path>,
 ) -> Result<Box<dyn PuppetBackend>> {
     match kind {
         BackendKind::Live2d => {
@@ -104,7 +109,13 @@ fn make_backend(
                 }
                 None => upap_adapter_live2d::Mapping::default_mapping(),
             };
-            Ok(Box::new(Live2dPuppet::new(!linked_eyes, mapping)))
+            if let Some(path) = live2d {
+                Ok(Box::new(
+                    Live2dPuppet::from_model_path(path, mapping).map_err(anyhow::Error::msg)?,
+                ))
+            } else {
+                Ok(Box::new(Live2dPuppet::new(!linked_eyes, mapping)))
+            }
         }
         BackendKind::Vrm => {
             let mapping = match mapping {
