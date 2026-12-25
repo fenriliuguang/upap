@@ -125,3 +125,22 @@ fn host_can_wink_without_native_names() {
     runtime.tick(90);
     assert!(runtime.native_snapshot()["ParamEyeLOpen"] < 0.2);
 }
+
+#[test]
+fn cubism_sink_receives_standard_parameters() {
+    let mut puppet = Live2dPuppet::demo();
+    let mut channels = BTreeMap::new();
+    channels.insert("head.yaw".into(), 12.0);
+    puppet.apply_pose(&Pose {
+        channels,
+        expression: Some("expression.happy".into()),
+        action: None,
+    });
+    let snapshot = puppet.cubism_snapshot();
+    assert_eq!(snapshot.parameters["ParamAngleX"], 12.0);
+    assert_eq!(snapshot.expressions["exp_happy"], 1.0);
+    let path = std::env::temp_dir().join("upap-cubism-snapshot.json");
+    snapshot.write_path(&path).unwrap();
+    let written = std::fs::read_to_string(path).unwrap();
+    assert!(written.contains("ParamAngleX"));
+}

@@ -11,11 +11,15 @@ Rust runtime: timeline, blend, arbitration, degrade, idle
 Live2D adapter / VRM adapter
         v
 native parameters or blendshapes
+        v
+software renderer / native window / external Cubism runtime
 ```
 
 The host never sends `ParamAngleX` or `Blink_L`. Those names exist only in adapter mapping files.
 
-Cubism and other closed runtimes can bind later through the adapter's native snapshot. The protocol does not depend on them.
+Cubism and other closed runtimes bind through the adapter's native snapshot. The Live2D adapter exposes `CubismSink` and can write a JSON sidecar for a licensed Cubism process. The protocol does not depend on Cubism.
+
+The desktop-pet host can open a native window and draw the current native snapshot with the software renderer in `crates/upap-render`.
 
 When a model file is supplied, adapters declare only the channels and expressions that file can actually drive. Missing split-eye, viseme, or action names degrade when a rule exists.
 
