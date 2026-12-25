@@ -1,0 +1,173 @@
+use image::{ImageFormat, Rgba, RgbaImage};
+use serde_json::json;
+use std::io::Cursor;
+use std::path::Path;
+
+pub fn demo_textured_vrm_glb() -> Vec<u8> {
+    let png = face_png();
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let morph_a: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [-0.08, -0.28, 0.0],
+        [0.08, -0.28, 0.0],
+    ];
+    let morph_blink: [[f32; 3]; 4] = [
+        [0.0, -0.18, 0.0],
+        [0.0, -0.18, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+    ];
+
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    let morph_a_offset = push_f32s(&mut bin, morph_a.iter().flatten().copied());
+    let morph_blink_offset = push_f32s(&mut bin, morph_blink.iter().flatten().copied());
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+
+    let json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0, "name": "Head" }],
+        "meshes": [{
+            "name": "Face",
+            "weights": [0.0, 0.0],
+            "extras": { "targetNames": ["A", "Blink_L"] },
+            "primitives": [{
+                "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+                "indices": 3,
+                "material": 0,
+                "targets": [{ "POSITION": 4 }, { "POSITION": 5 }]
+            }]
+        }],
+        "materials": [{
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0
+            }
+        }],
+        "textures": [{ "source": 0 }],
+        "images": [{ "bufferView": 6, "mimeType": "image/png" }],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" },
+            { "bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 5, "componentType": 5126, "count": 4, "type": "VEC3" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": morph_a_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": morph_blink_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": png_offset, "byteLength": png.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }],
+        "extensionsUsed": ["VRM"],
+        "extensions": {
+            "VRM": {
+                "meta": { "title": "Demo Textured VRM" },
+                "blendShapeMaster": {
+                    "blendShapeGroups": [
+                        { "name": "A", "presetName": "a", "binds": [{ "mesh": 0, "index": 0, "weight": 100 }] },
+                        { "name": "Blink_L", "presetName": "blink_l", "binds": [{ "mesh": 0, "index": 1, "weight": 100 }] }
+                    ]
+                }
+            }
+        }
+    });
+    pack_glb(&json.to_string(), &bin)
+}
+
+pub fn write_demo_textured_vrm(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_glb()).map_err(|err| err.to_string())
+}
+
+fn face_png() -> Vec<u8> {
+    let mut image = RgbaImage::from_pixel(64, 64, Rgba([232, 196, 168, 255]));
+    for y in 18..30 {
+        for x in 14..26 {
+            image.put_pixel(x, y, Rgba([36, 36, 42, 255]));
+        }
+        for x in 38..50 {
+            image.put_pixel(x, y, Rgba([36, 36, 42, 255]));
+        }
+    }
+    for y in 42..52 {
+        for x in 22..42 {
+            image.put_pixel(x, y, Rgba([176, 72, 78, 255]));
+        }
+    }
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode fixture png");
+    png
+}
+
+fn push_f32s(bin: &mut Vec<u8>, values: impl IntoIterator<Item = f32>) -> usize {
+    pad4(bin);
+    let offset = bin.len();
+    for value in values {
+        bin.extend_from_slice(&value.to_le_bytes());
+    }
+    offset
+}
+
+fn push_u16s(bin: &mut Vec<u8>, values: impl IntoIterator<Item = u16>) -> usize {
+    pad4(bin);
+    let offset = bin.len();
+    for value in values {
+        bin.extend_from_slice(&value.to_le_bytes());
+    }
+    offset
+}
+
+fn pad4(bin: &mut Vec<u8>) {
+    while bin.len() % 4 != 0 {
+        bin.push(0);
+    }
+}
+
+fn pack_glb(json: &str, bin: &[u8]) -> Vec<u8> {
+    let mut json_bytes = json.as_bytes().to_vec();
+    while json_bytes.len() % 4 != 0 {
+        json_bytes.push(b' ');
+    }
+    let mut bin_bytes = bin.to_vec();
+    while bin_bytes.len() % 4 != 0 {
+        bin_bytes.push(0);
+    }
+    let total = 12 + 8 + json_bytes.len() + 8 + bin_bytes.len();
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(b"glTF");
+    out.extend_from_slice(&2u32.to_le_bytes());
+    out.extend_from_slice(&(total as u32).to_le_bytes());
+    out.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&0x4E4F534Au32.to_le_bytes());
+    out.extend_from_slice(&json_bytes);
+    out.extend_from_slice(&(bin_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&0x004E4942u32.to_le_bytes());
+    out.extend_from_slice(&bin_bytes);
+    out
+}

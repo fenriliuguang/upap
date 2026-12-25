@@ -26,11 +26,11 @@
 ## 适配器
 
 - Live2D：默认映射见 `adapters/live2d/mapping.default.json`。可用 `--live2d` 读取 `model3.json` / `cdi3.json`。
-- VRM：默认映射见 `adapters/vrm/mapping.default.json`。可用 `--vrm` 读取 `.vrm` 或 GLB。
+- VRM：默认映射见 `adapters/vrm/mapping.default.json`。可用 `--vrm` 读取 `.vrm` 或 GLB，检查能力并加载贴图网格。
 - 第三方后端：使用 `sdk/adapter` 的 `Mapping`、`face_capabilities` 和 `MappedPuppet`。
 - 自定义映射：`--mapping path/to/mapping.json`
 
-Cubism SDK 需按 Live2D 许可自行接入。适配器暴露 `native_snapshot()`、`CubismSink` 和 `CubismSnapshot`。桌宠宿主可用 `--window` 打开原生软件窗口，或用 `--cubism-out` 写出给外部 Cubism 进程轮询的 JSON。
+Cubism SDK 需按 Live2D 许可自行接入。适配器暴露 `native_snapshot()`、`CubismSink` 和 `CubismSnapshot`。桌宠宿主可用 `--window` 打开原生窗口：无模型文件时走软件头模，提供 `--vrm` 时用 wgpu 绘制贴图资产。也可用 `--cubism-out` 写出给外部 Cubism 进程轮询的 JSON。
 
 ## SDK
 
