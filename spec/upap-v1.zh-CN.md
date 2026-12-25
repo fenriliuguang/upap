@@ -52,7 +52,8 @@ v1 会话包含一个 puppet 和一个或多个 controller。controller 需要�
 1. Controller 连接并发送 `hello`。
 2. Puppet 回复 `welcome`，带上 `sessionId` 和能力清单。
 3. Controller 只能使用已声明能力，并遵守降级规则。
-4. 任一方可发送 `bye`。断开后瞬态控制结束，并回到 idle。
+4. 任一方可发送 `bye`。断开只结束该 controller 的瞬态控制。最后一个 controller 离开后，puppet 必须回到 idle。
+5. Puppet 必须同时接受多个 controller。每个 controller 保持自己的 `source`。仲裁仍按来源优先级，而不是连接顺序。
 
 `hello.payload`：
 

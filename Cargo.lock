@@ -772,7 +772,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "upap"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -788,11 +788,12 @@ dependencies = [
  "upap-proto",
  "upap-runtime",
  "upap-sdk",
+ "uuid",
 ]
 
 [[package]]
 name = "upap-adapter-live2d"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -802,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "upap-adapter-vrm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -812,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "upap-desktop-pet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -831,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "upap-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -840,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "upap-runtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -850,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "upap-sdk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "futures-util",

@@ -52,6 +52,40 @@ fn maps_open_eye_to_blink_blendshape() {
 }
 
 #[test]
+fn vrm_matches_core_suite() {
+    upap_runtime::run_core_suite(|| Box::new(VrmPuppet::demo()));
+    upap_runtime::run_linked_suite(|| Box::new(VrmPuppet::linked_eyes()));
+}
+
+#[test]
+fn inspect_omits_missing_mouth_form() {
+    let path = std::env::temp_dir().join("upap-vrm-partial.json");
+    std::fs::write(
+        &path,
+        r#"{
+          "extensions": {
+            "VRM": {
+              "meta": { "title": "Partial VRM" },
+              "blendShapeMaster": {
+                "blendShapeGroups": [
+                  { "name": "Blink_L" },
+                  { "name": "Blink_R" },
+                  { "name": "A" },
+                  { "name": "LookX" },
+                  { "name": "LookY" }
+                ]
+              }
+            }
+          }
+        }"#,
+    )
+    .unwrap();
+    let puppet = VrmPuppet::from_model_path(&path, Mapping::default_mapping()).unwrap();
+    assert!(puppet.capabilities().channel("mouth.open").is_some());
+    assert!(puppet.capabilities().channel("mouth.form").is_none());
+}
+
+#[test]
 fn host_can_wink_without_native_names() {
     let mut runtime = Runtime::new(Box::new(VrmPuppet::demo()));
     runtime.handle(Envelope::new(

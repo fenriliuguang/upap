@@ -21,7 +21,7 @@ cargo run -p upap-desktop-pet -- --backend vrm --demo
 cargo run -p upap-desktop-pet -- --backend live2d --serve-only
 ```
 
-浏览器访问 `http://127.0.0.1:18766/`，先连接，再点头、微笑、说话、侧头眨眼和打断。
+浏览器访问 `http://127.0.0.1:18766/`，先连接，再点头、摇头、表情、说话、侧头眨眼和打断。检查器会显示事件，断开后形象回到 idle。
 
 协议地址：`ws://127.0.0.1:18765/upap/v1`
 

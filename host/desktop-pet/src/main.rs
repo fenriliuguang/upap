@@ -74,8 +74,9 @@ async fn main() -> Result<()> {
     });
 
     let inspector_port = args.inspector_port;
+    let protocol_port = args.port;
     tokio::spawn(async move {
-        if let Err(err) = serve_inspector(inspector_port).await {
+        if let Err(err) = serve_inspector(inspector_port, protocol_port).await {
             tracing::error!("inspector failed: {err:#}");
         }
     });
@@ -191,11 +192,13 @@ async fn run_demo(port: u16) -> Result<()> {
     Ok(())
 }
 
-async fn serve_inspector(port: u16) -> Result<()> {
+async fn serve_inspector(port: u16, protocol_port: u16) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
-    let html = include_str!("../web/index.html");
+    let html =
+        include_str!("../web/index.html").replace("__UPAP_PORT__", &protocol_port.to_string());
     loop {
         let (mut stream, _) = listener.accept().await?;
+        let html = html.clone();
         tokio::spawn(async move {
             let mut buf = vec![0u8; 2048];
             let _ = stream.read(&mut buf).await;

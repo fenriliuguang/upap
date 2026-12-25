@@ -1,0 +1,35 @@
+# 接入指南
+
+宿主只发送 UPAP 消息，不发送 `ParamAngleX`、`Blink_L` 或其他原生名称。
+
+## 会话
+
+1. 连接 `ws://127.0.0.1:18765/upap/v1`
+2. 发送 `hello`，声明 `source` 为 `manual`、`ai` 或 `tracking`
+3. 按 `welcome.capabilities` 调用动作和通道
+4. 结束时发送 `bye`，或直接断开
+
+同一 puppet 可以同时连接多个 controller。手动层高于 AI，AI 高于追踪。
+
+## 最小控制
+
+```json
+{ "v": 1, "id": "1", "type": "action.play", "payload": { "action": "nod", "interrupt": true } }
+{ "v": 1, "id": "2", "type": "speech.set", "payload": { "state": "speaking", "mouthOpen": 0.6 } }
+{ "v": 1, "id": "3", "type": "interrupt", "payload": { "scope": "all" } }
+```
+
+派生动作提交已声明通道的时间轴，由运行时插值。宿主不必逐帧送样。
+
+## 适配器
+
+- Live2D：默认映射见 `adapters/live2d/mapping.default.json`。可用 `--live2d` 读取 `model3.json` / `cdi3.json`。
+- VRM：默认映射见 `adapters/vrm/mapping.default.json`。可用 `--vrm` 读取 `.vrm` 或 GLB。
+- 自定义映射：`--mapping path/to/mapping.json`
+
+Cubism SDK 需按 Live2D 许可自行接入。当前适配器暴露 `native_snapshot()`，供后续绑定使用。
+
+## SDK
+
+- Rust：`sdk/rust`
+- TypeScript：`sdk/ts/upap.ts`

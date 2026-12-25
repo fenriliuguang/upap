@@ -7,6 +7,7 @@ pub struct Live2dInspect {
     pub id: String,
     pub name: String,
     pub split_eyes: bool,
+    pub complete_parameters: bool,
     pub parameters: Vec<String>,
     pub expressions: Vec<String>,
 }
@@ -19,6 +20,7 @@ pub fn inspect_live2d(path: impl AsRef<Path>) -> Result<Live2dInspect, String> {
 
     let mut parameters = Vec::new();
     let mut expressions = Vec::new();
+    let mut complete_parameters = false;
 
     if let Some(groups) = model.get("Groups").and_then(Value::as_array) {
         for group in groups {
@@ -51,6 +53,7 @@ pub fn inspect_live2d(path: impl AsRef<Path>) -> Result<Live2dInspect, String> {
     {
         let cdi = read_json(&base.join(display_info))?;
         if let Some(params) = cdi.get("Parameters").and_then(Value::as_array) {
+            complete_parameters = true;
             for param in params {
                 if let Some(id) = param.get("Id").and_then(Value::as_str) {
                     parameters.push(id.to_string());
@@ -82,6 +85,7 @@ pub fn inspect_live2d(path: impl AsRef<Path>) -> Result<Live2dInspect, String> {
         id,
         name,
         split_eyes,
+        complete_parameters,
         parameters,
         expressions,
     })

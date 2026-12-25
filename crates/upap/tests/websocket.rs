@@ -61,3 +61,39 @@ async fn sdk_drives_live2d_over_websocket() {
     let state = client.state().await.unwrap();
     assert_eq!(state["speech"], "idle");
 }
+
+#[tokio::test]
+async fn disconnect_returns_puppet_to_idle() {
+    let port = 18993;
+    tokio::spawn(async move {
+        let _ = upap::serve(
+            Box::new(Live2dPuppet::demo()),
+            ServerConfig {
+                host: "127.0.0.1".into(),
+                port,
+            },
+        )
+        .await;
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+
+    let url = format!("ws://127.0.0.1:{port}/upap/v1");
+    let mut client = Client::connect(&url, "bye-test", Source::Ai)
+        .await
+        .expect("connect");
+    client
+        .request(
+            "speech.set",
+            json!({ "state": "speaking", "mouthOpen": 0.8 }),
+        )
+        .await
+        .unwrap();
+    client.close().await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+
+    let mut again = Client::connect(&url, "bye-test-2", Source::Ai)
+        .await
+        .expect("reconnect");
+    let state = again.state().await.unwrap();
+    assert_eq!(state["speech"], "idle");
+}

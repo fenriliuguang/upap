@@ -73,7 +73,51 @@ impl Live2dPuppet {
         let mut puppet = Self::new(info.split_eyes, mapping);
         puppet.capabilities.puppet.id = info.id;
         puppet.capabilities.puppet.name = info.name;
+        if info.complete_parameters {
+            puppet.retain_available_channels(&info.parameters);
+        }
         Ok(puppet)
+    }
+
+    fn retain_available_channels(&mut self, parameters: &[String]) {
+        let mapping = self.mapping.clone();
+        self.capabilities.channels.retain(|channel| {
+            mapping.channels.get(&channel.id).is_some_and(|target| {
+                parameters
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(&target.native))
+            }) || channel.id == "eye.open"
+        });
+        if self.capabilities.channel("eye.left.open").is_none()
+            && self.capabilities.channel("eye.right.open").is_none()
+            && self.capabilities.channel("eye.open").is_none()
+            && parameters.iter().any(|name| {
+                name.eq_ignore_ascii_case("ParamEyeLOpen")
+                    || name.eq_ignore_ascii_case("ParamEyeROpen")
+            })
+        {
+            self.capabilities
+                .channels
+                .push(upap_proto::default_channel("eye.open"));
+            self.split_eyes = false;
+        }
+        if self.capabilities.channel("eye.left.open").is_none()
+            && self.capabilities.channel("eye.open").is_some()
+            && !self
+                .capabilities
+                .degrade
+                .iter()
+                .any(|rule| rule.from == "eye.left.open")
+        {
+            self.capabilities.degrade.push(upap_proto::DegradeRule {
+                from: "eye.left.open".into(),
+                to: "eye.open".into(),
+            });
+            self.capabilities.degrade.push(upap_proto::DegradeRule {
+                from: "eye.right.open".into(),
+                to: "eye.open".into(),
+            });
+        }
     }
 
     pub fn new(split_eyes: bool, mapping: Mapping) -> Self {
@@ -170,5 +214,15 @@ impl PuppetBackend for Live2dPuppet {
 
     fn native_snapshot(&self) -> BTreeMap<String, f32> {
         self.native.clone()
+    }
+
+    fn play_native_action(&mut self, action_id: &str) {
+        if let Some(target) = self.mapping.actions.get(action_id) {
+            self.native.insert(target.native.clone(), 1.0);
+        }
+    }
+
+    fn stop_native_action(&mut self) {
+        self.native.retain(|name, _| !name.starts_with("clip."));
     }
 }

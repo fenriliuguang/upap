@@ -40,3 +40,5 @@ Default protocol endpoint: `ws://127.0.0.1:18765/upap/v1`
 - `host/desktop-pet` minimal host
 - `sdk/rust` thin controller SDK
 - `sdk/ts` thin TypeScript/web controller SDK
+
+接入说明见 [`docs/integrate.zh-CN.md`](docs/integrate.zh-CN.md)。

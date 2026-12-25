@@ -1,6 +1,6 @@
 use crate::backend::{Pose, PuppetBackend};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use upap_proto::{
     ActionPlay, ActionStop, Capabilities, ChannelSet, Envelope, EventPayload, Hello, Interrupt,
     InterruptScope, ProtocolError, Source, SpeechSet, StateSnapshot, TrackKey, TrackSubmit,
@@ -8,15 +8,45 @@ use upap_proto::{
 };
 use uuid::Uuid;
 
+const LOCAL_CONNECTION: &str = "local";
+const IDLE_CONNECTION: &str = "idle";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WriteKind {
+    Hold,
+    Transient,
+}
+
 #[derive(Debug, Clone)]
 struct LayerWrite {
     value: f32,
+    connection: String,
+    seq: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+struct ChannelSlot {
+    hold: Option<LayerWrite>,
+    transient: Option<LayerWrite>,
+}
+
+impl ChannelSlot {
+    fn visible(&self) -> Option<&LayerWrite> {
+        self.transient.as_ref().or(self.hold.as_ref())
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Session {
+    source: Source,
+    used_ids: HashSet<String>,
 }
 
 #[derive(Debug, Clone)]
 struct ActiveAction {
     id: String,
     source: Source,
+    connection: String,
     started_ms: u64,
     duration_ms: u64,
     kind_oneshot: bool,
@@ -26,6 +56,7 @@ struct ActiveAction {
 struct ActiveTrack {
     id: String,
     source: Source,
+    connection: String,
     started_ms: u64,
     keys: Vec<TrackKey>,
     duration_ms: u64,
@@ -40,14 +71,15 @@ pub struct Runtime {
     backend: Box<dyn PuppetBackend>,
     capabilities: Capabilities,
     now_ms: u64,
-    session_id: Option<String>,
-    controller_source: Source,
-    layers: HashMap<Source, BTreeMap<String, LayerWrite>>,
+    sessions: HashMap<String, Session>,
+    current_connection: String,
+    layers: HashMap<Source, BTreeMap<String, ChannelSlot>>,
     action: Option<ActiveAction>,
     tracks: Vec<ActiveTrack>,
     speech: String,
     blink_phase_ms: u64,
     event_seq: u64,
+    write_seq: u64,
 }
 
 impl Runtime {
@@ -57,14 +89,15 @@ impl Runtime {
             backend,
             capabilities,
             now_ms: 0,
-            session_id: None,
-            controller_source: Source::Ai,
+            sessions: HashMap::new(),
+            current_connection: LOCAL_CONNECTION.into(),
             layers: HashMap::new(),
             action: None,
             tracks: Vec::new(),
             speech: "idle".into(),
             blink_phase_ms: 0,
             event_seq: 0,
+            write_seq: 0,
         };
         runtime.reset_defaults();
         runtime.apply();
@@ -81,6 +114,10 @@ impl Runtime {
 
     pub fn native_snapshot(&self) -> BTreeMap<String, f32> {
         self.backend.native_snapshot()
+    }
+
+    pub fn session_count(&self) -> usize {
+        self.sessions.len()
     }
 
     pub fn snapshot(&self) -> StateSnapshot {
@@ -109,6 +146,11 @@ impl Runtime {
     }
 
     pub fn handle(&mut self, envelope: Envelope) -> HandleResult {
+        self.handle_on(LOCAL_CONNECTION, envelope)
+    }
+
+    pub fn handle_on(&mut self, connection: &str, envelope: Envelope) -> HandleResult {
+        self.current_connection = connection.to_string();
         match self.dispatch(&envelope) {
             Ok(replies) => HandleResult { replies },
             Err(err) => HandleResult {
@@ -121,18 +163,55 @@ impl Runtime {
         }
     }
 
+    pub fn disconnect(&mut self, connection: &str) -> Vec<Envelope> {
+        self.current_connection = connection.to_string();
+        let Some(_) = self.sessions.remove(connection) else {
+            return Vec::new();
+        };
+        self.drop_connection_writes(connection);
+        let mut events = Vec::new();
+        if self
+            .action
+            .as_ref()
+            .is_some_and(|action| action.connection == connection)
+        {
+            events.extend(self.stop_action(true));
+        }
+        let cancelled: Vec<String> = self
+            .tracks
+            .iter()
+            .filter(|track| track.connection == connection)
+            .map(|track| track.id.clone())
+            .collect();
+        self.tracks.retain(|track| track.connection != connection);
+        for id in cancelled {
+            events.push(self.event("track.cancelled", json!({ "trackId": id })));
+        }
+        if self.sessions.is_empty() {
+            events.extend(self.interrupt(InterruptScope::All));
+        }
+        self.apply();
+        events
+    }
+
     fn dispatch(&mut self, envelope: &Envelope) -> Result<Vec<Envelope>, ProtocolError> {
         if envelope.v != 1 {
             return Err(ProtocolError::InvalidMessage {
                 message: format!("unsupported envelope version {}", envelope.v),
             });
         }
+        if envelope.ty != "hello" {
+            self.remember_id(&envelope.id)?;
+        }
         match envelope.ty.as_str() {
             "hello" => self.on_hello(envelope),
             "bye" => {
-                self.session_id = None;
-                self.interrupt(InterruptScope::All);
-                Ok(vec![Envelope::new(envelope.id.clone(), "ok", json!({}))])
+                self.require_session()?;
+                let connection = self.current_connection.clone();
+                let events = self.disconnect(&connection);
+                let mut replies = vec![Envelope::new(envelope.id.clone(), "ok", json!({}))];
+                replies.extend(events);
+                Ok(replies)
             }
             "capabilities.get" => {
                 self.require_session()?;
@@ -171,9 +250,16 @@ impl Runtime {
                 message: format!("unsupported protocol {}", hello.protocol),
             });
         }
-        self.controller_source = hello.source;
         let session_id = Uuid::new_v4().to_string();
-        self.session_id = Some(session_id.clone());
+        let mut used_ids = HashSet::new();
+        used_ids.insert(envelope.id.clone());
+        self.sessions.insert(
+            self.current_connection.clone(),
+            Session {
+                source: hello.source,
+                used_ids,
+            },
+        );
         let welcome = Welcome {
             session_id,
             puppet_id: self.capabilities.puppet.id.clone(),
@@ -197,9 +283,10 @@ impl Runtime {
     fn on_action_play(&mut self, envelope: &Envelope) -> Result<Vec<Envelope>, ProtocolError> {
         self.require_session()?;
         let req: ActionPlay = envelope.parse_payload()?;
+        let (resolved, degrade) = self.capabilities.resolve_action(&req.action)?;
         let decl = self
             .capabilities
-            .action(&req.action)
+            .action(&resolved)
             .cloned()
             .ok_or_else(|| ProtocolError::InvalidAction {
                 id: req.action.clone(),
@@ -210,10 +297,16 @@ impl Runtime {
             });
         }
         let mut replies = Vec::new();
+        if let Some(rule) = degrade {
+            replies.push(self.event(
+                "degraded",
+                json!({ "from": rule.from, "to": rule.to, "action": req.action }),
+            ));
+        }
         if self.action.is_some() {
             replies.extend(self.stop_action(true));
         }
-        let source = req.priority.unwrap_or(self.controller_source);
+        let source = req.priority.unwrap_or(self.controller_source());
         self.backend.play_native_action(&decl.id);
         if decl.id.starts_with("expression.") {
             self.write_expression(&decl.id, source);
@@ -223,6 +316,7 @@ impl Runtime {
         self.action = Some(ActiveAction {
             id: decl.id.clone(),
             source,
+            connection: self.current_connection.clone(),
             started_ms: self.now_ms,
             duration_ms: decl.duration_ms,
             kind_oneshot: matches!(decl.kind, upap_proto::ActionKind::Oneshot),
@@ -286,11 +380,12 @@ impl Runtime {
             keys.push(key);
         }
         let duration_ms = keys.iter().map(|key| key.t_ms).max().unwrap_or(0);
-        let source = req.priority.unwrap_or(self.controller_source);
+        let source = req.priority.unwrap_or(self.controller_source());
         self.tracks.retain(|track| track.id != req.track_id);
         self.tracks.push(ActiveTrack {
             id: req.track_id.clone(),
             source,
+            connection: self.current_connection.clone(),
             started_ms: self.now_ms,
             keys,
             duration_ms,
@@ -317,7 +412,7 @@ impl Runtime {
                 message: format!("track {} is not active", req.track_id),
             });
         }
-        self.clear_source_channels_if_unused();
+        self.clear_transient_if_unused();
         self.apply();
         Ok(vec![
             Envelope::new(envelope.id.clone(), "ok", json!({})),
@@ -341,7 +436,7 @@ impl Runtime {
         let source = if stream {
             Source::Tracking
         } else {
-            req.priority.unwrap_or(self.controller_source)
+            req.priority.unwrap_or(self.controller_source())
         };
         let mut events = Vec::new();
         for (channel, value) in req.values {
@@ -356,7 +451,7 @@ impl Runtime {
                 .ok_or_else(|| ProtocolError::InvalidChannel {
                     id: resolved.clone(),
                 })?;
-            self.write_channel(source, &resolved, clamped);
+            self.write_channel(source, &resolved, clamped, WriteKind::Hold);
         }
         self.apply();
         let mut replies = vec![Envelope::new(envelope.id.clone(), "ok", json!({}))];
@@ -379,6 +474,7 @@ impl Runtime {
             });
         }
         self.speech = req.state.clone();
+        let lipsync = self.lipsync_source();
         if let Some(mouth_open) = req.mouth_open {
             if let Ok((channel, _)) = self.capabilities.resolve_channel("mouth.open") {
                 let value = self
@@ -386,11 +482,11 @@ impl Runtime {
                     .channel(&channel)
                     .map(|decl| decl.clamp(mouth_open))
                     .unwrap_or(mouth_open);
-                self.write_channel(Source::Tracking, &channel, value);
+                self.write_channel(lipsync, &channel, value, WriteKind::Hold);
             }
         } else if req.state != "speaking" {
             if let Some(decl) = self.capabilities.channel("mouth.open") {
-                self.write_channel(Source::Tracking, "mouth.open", decl.default);
+                self.write_channel(lipsync, "mouth.open", decl.default, WriteKind::Hold);
             }
         }
         if let Some(mouth_form) = req.mouth_form {
@@ -400,7 +496,7 @@ impl Runtime {
                     .channel(&channel)
                     .map(|decl| decl.clamp(mouth_form))
                     .unwrap_or(mouth_form);
-                self.write_channel(Source::Ai, &channel, value);
+                self.write_channel(lipsync, &channel, value, WriteKind::Hold);
             }
         }
         self.apply();
@@ -425,7 +521,20 @@ impl Runtime {
         if matches!(scope, InterruptScope::All | InterruptScope::Speech) {
             self.speech = "idle".into();
             if let Some(decl) = self.capabilities.channel("mouth.open") {
-                self.write_channel(Source::Tracking, "mouth.open", decl.default);
+                self.write_channel(
+                    Source::Tracking,
+                    "mouth.open",
+                    decl.default,
+                    WriteKind::Hold,
+                );
+            }
+            if let Some(decl) = self.capabilities.channel("mouth.form") {
+                self.write_channel(
+                    Source::Tracking,
+                    "mouth.form",
+                    decl.default,
+                    WriteKind::Hold,
+                );
             }
             events.push(self.event("speech.changed", json!({ "state": "idle" })));
         }
@@ -434,7 +543,7 @@ impl Runtime {
             self.layers.remove(&Source::Ai);
             self.layers.remove(&Source::Tracking);
         }
-        self.clear_source_channels_if_unused();
+        self.clear_transient_if_unused();
         events
     }
 
@@ -443,10 +552,17 @@ impl Runtime {
             return Vec::new();
         };
         self.backend.stop_native_action();
-        if let Some(layer) = self.layers.get_mut(&action.source) {
-            for channel in ["head.pitch", "head.yaw", "head.roll"] {
-                layer.remove(channel);
-            }
+        self.drop_transient_channels(
+            action.source,
+            &action.connection,
+            &["head.pitch", "head.yaw", "head.roll"],
+        );
+        if action.id.starts_with("expression.") {
+            self.drop_transient_channels(
+                action.source,
+                &action.connection,
+                &["mouth.form", "eye.open", "eye.left.open", "eye.right.open"],
+            );
         }
         let name = if interrupted {
             "action.interrupted"
@@ -467,6 +583,7 @@ impl Runtime {
         if elapsed >= action.duration_ms {
             return self.stop_action(false);
         }
+        self.current_connection = action.connection.clone();
         self.write_action_pose(&action.id, action.source, elapsed);
         Vec::new()
     }
@@ -474,19 +591,22 @@ impl Runtime {
     fn advance_tracks(&mut self) -> Vec<Envelope> {
         self.sample_tracks();
         let mut events = Vec::new();
-        let finished: Vec<String> = self
+        let finished: Vec<ActiveTrack> = self
             .tracks
             .iter()
             .filter(|track| self.now_ms.saturating_sub(track.started_ms) >= track.duration_ms)
-            .map(|track| track.id.clone())
+            .cloned()
             .collect();
         self.tracks
             .retain(|track| self.now_ms.saturating_sub(track.started_ms) < track.duration_ms);
-        for id in finished {
-            events.push(self.event("track.finished", json!({ "trackId": id })));
+        for track in finished {
+            let channels: Vec<String> = track.keys.iter().map(|key| key.channel.clone()).collect();
+            let channel_refs: Vec<&str> = channels.iter().map(String::as_str).collect();
+            self.drop_transient_channels(track.source, &track.connection, &channel_refs);
+            events.push(self.event("track.finished", json!({ "trackId": track.id })));
         }
         if !events.is_empty() {
-            self.clear_source_channels_if_unused();
+            self.clear_transient_if_unused();
         }
         events
     }
@@ -494,6 +614,7 @@ impl Runtime {
     fn sample_tracks(&mut self) {
         let tracks = self.tracks.clone();
         for track in tracks {
+            self.current_connection = track.connection.clone();
             let elapsed = self.now_ms.saturating_sub(track.started_ms);
             let mut by_channel: BTreeMap<String, Vec<&TrackKey>> = BTreeMap::new();
             for key in &track.keys {
@@ -502,7 +623,7 @@ impl Runtime {
             for (channel, mut keys) in by_channel {
                 keys.sort_by_key(|key| key.t_ms);
                 let value = sample_keys(&keys, elapsed);
-                self.write_channel(track.source, &channel, value);
+                self.write_channel(track.source, &channel, value, WriteKind::Transient);
             }
         }
     }
@@ -516,15 +637,15 @@ impl Runtime {
                 } else {
                     -12.0 * (1.0 - (t - 300.0) / 300.0)
                 };
-                self.write_channel(source, "head.pitch", pitch);
+                self.write_channel(source, "head.pitch", pitch, WriteKind::Transient);
             }
             "shake" => {
                 let yaw = (t / 700.0 * std::f32::consts::TAU * 2.0).sin() * 14.0;
-                self.write_channel(source, "head.yaw", yaw);
+                self.write_channel(source, "head.yaw", yaw, WriteKind::Transient);
             }
             "wave" => {
                 let roll = (t / 200.0).sin() * 10.0;
-                self.write_channel(source, "head.roll", roll);
+                self.write_channel(source, "head.roll", roll, WriteKind::Transient);
             }
             "bow" => {
                 let pitch = if t < 450.0 {
@@ -532,7 +653,7 @@ impl Runtime {
                 } else {
                     18.0 * (1.0 - (t - 450.0) / 450.0)
                 };
-                self.write_channel(source, "head.pitch", pitch);
+                self.write_channel(source, "head.pitch", pitch, WriteKind::Transient);
             }
             _ => {}
         }
@@ -548,22 +669,24 @@ impl Runtime {
             _ => 0.0,
         };
         if self.capabilities.channel("mouth.form").is_some() {
-            self.write_channel(source, "mouth.form", form);
+            self.write_channel(source, "mouth.form", form, WriteKind::Transient);
         }
         if expression == "expression.surprised" {
             if self.capabilities.channel("eye.open").is_some() {
-                self.write_channel(source, "eye.open", 1.0);
+                self.write_channel(source, "eye.open", 1.0, WriteKind::Transient);
             }
             if self.capabilities.channel("eye.left.open").is_some() {
-                self.write_channel(source, "eye.left.open", 1.0);
+                self.write_channel(source, "eye.left.open", 1.0, WriteKind::Transient);
             }
             if self.capabilities.channel("eye.right.open").is_some() {
-                self.write_channel(source, "eye.right.open", 1.0);
+                self.write_channel(source, "eye.right.open", 1.0, WriteKind::Transient);
             }
         }
     }
 
     fn apply_idle(&mut self) {
+        let previous = self.current_connection.clone();
+        self.current_connection = IDLE_CONNECTION.into();
         let blink = if self.blink_phase_ms % 3200 < 120 {
             0.05
         } else {
@@ -571,19 +694,20 @@ impl Runtime {
         };
         if !self.higher_layer_owns_eyes() {
             if self.capabilities.channel("eye.left.open").is_some() {
-                self.write_channel(Source::Idle, "eye.left.open", blink);
+                self.write_channel(Source::Idle, "eye.left.open", blink, WriteKind::Transient);
             }
             if self.capabilities.channel("eye.right.open").is_some() {
-                self.write_channel(Source::Idle, "eye.right.open", blink);
+                self.write_channel(Source::Idle, "eye.right.open", blink, WriteKind::Transient);
             }
             if self.capabilities.channel("eye.open").is_some() {
-                self.write_channel(Source::Idle, "eye.open", blink);
+                self.write_channel(Source::Idle, "eye.open", blink, WriteKind::Transient);
             }
         }
         if self.capabilities.channel("head.pitch").is_some() {
             let breath = ((self.now_ms as f32) / 900.0).sin() * 1.2;
-            self.write_channel(Source::Idle, "head.pitch", breath);
+            self.write_channel(Source::Idle, "head.pitch", breath, WriteKind::Transient);
         }
+        self.current_connection = previous;
     }
 
     fn higher_layer_owns_eyes(&self) -> bool {
@@ -593,6 +717,7 @@ impl Runtime {
                     .layers
                     .get(&source)
                     .and_then(|layer| layer.get(channel))
+                    .and_then(ChannelSlot::visible)
                     .is_some()
                 {
                     return true;
@@ -602,11 +727,23 @@ impl Runtime {
         false
     }
 
-    fn write_channel(&mut self, source: Source, channel: &str, value: f32) {
-        self.layers
+    fn write_channel(&mut self, source: Source, channel: &str, value: f32, kind: WriteKind) {
+        self.write_seq += 1;
+        let incoming = LayerWrite {
+            value,
+            connection: self.current_connection.clone(),
+            seq: self.write_seq,
+        };
+        let slot = self
+            .layers
             .entry(source)
             .or_default()
-            .insert(channel.to_string(), LayerWrite { value });
+            .entry(channel.to_string())
+            .or_default();
+        match kind {
+            WriteKind::Hold => slot.hold = Some(incoming),
+            WriteKind::Transient => slot.transient = Some(incoming),
+        }
     }
 
     fn resolved_channels(&self) -> (BTreeMap<String, f32>, BTreeMap<String, Source>) {
@@ -615,14 +752,19 @@ impl Runtime {
         for decl in &self.capabilities.channels {
             let mut chosen = decl.default;
             let mut owner = Source::Idle;
+            let mut best_seq = 0;
             for source in [Source::Idle, Source::Tracking, Source::Ai, Source::Manual] {
                 if let Some(write) = self
                     .layers
                     .get(&source)
                     .and_then(|layer| layer.get(&decl.id))
+                    .and_then(ChannelSlot::visible)
                 {
-                    chosen = write.value;
-                    owner = source;
+                    if source > owner || (source == owner && write.seq >= best_seq) {
+                        chosen = write.value;
+                        owner = source;
+                        best_seq = write.seq;
+                    }
                 }
             }
             channels.insert(decl.id.clone(), chosen);
@@ -654,29 +796,113 @@ impl Runtime {
             .iter()
             .map(|decl| (decl.id.clone(), decl.default))
             .collect();
+        let previous = self.current_connection.clone();
+        self.current_connection = IDLE_CONNECTION.into();
         for (id, default) in defaults {
-            self.write_channel(Source::Idle, &id, default);
+            self.write_channel(Source::Idle, &id, default, WriteKind::Hold);
+        }
+        self.current_connection = previous;
+    }
+
+    fn drop_transient_channels(&mut self, source: Source, connection: &str, channels: &[&str]) {
+        if let Some(layer) = self.layers.get_mut(&source) {
+            for channel in channels {
+                if let Some(slot) = layer.get_mut(*channel) {
+                    if slot
+                        .transient
+                        .as_ref()
+                        .is_some_and(|write| write.connection == connection)
+                    {
+                        slot.transient = None;
+                    }
+                }
+            }
+            layer.retain(|_, slot| slot.visible().is_some());
         }
     }
 
-    fn clear_source_channels_if_unused(&mut self) {
-        let active_sources: Vec<Source> = self
-            .tracks
-            .iter()
-            .map(|track| track.source)
-            .chain(self.action.iter().map(|action| action.source))
-            .collect();
+    fn drop_connection_writes(&mut self, connection: &str) {
         for source in [Source::Manual, Source::Ai, Source::Tracking] {
-            if !active_sources.contains(&source) {
-                if let Some(layer) = self.layers.get_mut(&source) {
-                    layer.retain(|channel, _| channel == "mouth.form" || channel == "mouth.open");
+            if let Some(layer) = self.layers.get_mut(&source) {
+                for slot in layer.values_mut() {
+                    if slot
+                        .hold
+                        .as_ref()
+                        .is_some_and(|write| write.connection == connection)
+                    {
+                        slot.hold = None;
+                    }
+                    if slot
+                        .transient
+                        .as_ref()
+                        .is_some_and(|write| write.connection == connection)
+                    {
+                        slot.transient = None;
+                    }
                 }
+                layer.retain(|_, slot| slot.visible().is_some());
             }
         }
     }
 
+    fn clear_transient_if_unused(&mut self) {
+        let active: Vec<(Source, String)> = self
+            .tracks
+            .iter()
+            .map(|track| (track.source, track.connection.clone()))
+            .chain(
+                self.action
+                    .iter()
+                    .map(|action| (action.source, action.connection.clone())),
+            )
+            .collect();
+        for source in [Source::Manual, Source::Ai, Source::Tracking] {
+            if let Some(layer) = self.layers.get_mut(&source) {
+                for slot in layer.values_mut() {
+                    let keep = slot.transient.as_ref().is_some_and(|write| {
+                        active.iter().any(|(active_source, connection)| {
+                            *active_source == source && connection == &write.connection
+                        })
+                    });
+                    if !keep {
+                        slot.transient = None;
+                    }
+                }
+                layer.retain(|_, slot| slot.visible().is_some());
+            }
+        }
+    }
+
+    fn controller_source(&self) -> Source {
+        self.sessions
+            .get(&self.current_connection)
+            .map(|session| session.source)
+            .unwrap_or(Source::Ai)
+    }
+
+    fn lipsync_source(&self) -> Source {
+        let source = self.controller_source();
+        if source > Source::Tracking {
+            source
+        } else {
+            Source::Tracking
+        }
+    }
+
+    fn remember_id(&mut self, id: &str) -> Result<(), ProtocolError> {
+        let Some(session) = self.sessions.get_mut(&self.current_connection) else {
+            return Ok(());
+        };
+        if !session.used_ids.insert(id.to_string()) {
+            return Err(ProtocolError::InvalidMessage {
+                message: format!("duplicate message id {id}"),
+            });
+        }
+        Ok(())
+    }
+
     fn require_session(&self) -> Result<(), ProtocolError> {
-        if self.session_id.is_some() {
+        if self.sessions.contains_key(&self.current_connection) {
             Ok(())
         } else {
             Err(ProtocolError::SessionRequired)
