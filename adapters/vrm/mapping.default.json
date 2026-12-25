@@ -1,0 +1,29 @@
+{
+  "backend": "vrm",
+  "channels": {
+    "head.yaw": { "native": "Head.yaw", "scale": 1.0 },
+    "head.pitch": { "native": "Head.pitch", "scale": 1.0 },
+    "head.roll": { "native": "Head.roll", "scale": 1.0 },
+    "eye.left.open": { "native": "Blink_L", "scale": -1.0, "bias": 1.0 },
+    "eye.right.open": { "native": "Blink_R", "scale": -1.0, "bias": 1.0 },
+    "eye.open": { "native": "Blink", "scale": -1.0, "bias": 1.0 },
+    "gaze.x": { "native": "LookX", "scale": 1.0 },
+    "gaze.y": { "native": "LookY", "scale": 1.0 },
+    "mouth.open": { "native": "A", "scale": 1.0 },
+    "mouth.form": { "native": "I", "scale": 1.0 }
+  },
+  "actions": {
+    "nod": { "native": "clip.nod" },
+    "shake": { "native": "clip.shake" },
+    "wave": { "native": "clip.wave" },
+    "bow": { "native": "clip.bow" }
+  },
+  "expressions": {
+    "expression.neutral": { "native": "neutral" },
+    "expression.happy": { "native": "happy" },
+    "expression.sad": { "native": "sad" },
+    "expression.angry": { "native": "angry" },
+    "expression.surprised": { "native": "surprised" },
+    "expression.shy": { "native": "relaxed" }
+  }
+}

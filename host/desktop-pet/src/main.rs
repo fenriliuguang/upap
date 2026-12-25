@@ -1,0 +1,161 @@
+use anyhow::{anyhow, Result};
+use clap::{Parser, ValueEnum};
+use serde_json::json;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use upap_adapter_live2d::Live2dPuppet;
+use upap_adapter_vrm::VrmPuppet;
+use upap_proto::Source;
+use upap_runtime::PuppetBackend;
+use upap_sdk::Client;
+
+#[derive(Parser, Debug)]
+#[command(name = "upap-pet", about = "Minimal UPAP desktop-pet host")]
+struct Args {
+    #[arg(long, value_enum, default_value_t = BackendKind::Live2d)]
+    backend: BackendKind,
+    #[arg(long, default_value_t = false)]
+    linked_eyes: bool,
+    #[arg(long, default_value_t = 18765)]
+    port: u16,
+    #[arg(long, default_value_t = 18766)]
+    inspector_port: u16,
+    #[arg(long, default_value_t = false)]
+    demo: bool,
+    #[arg(long, default_value_t = false)]
+    serve_only: bool,
+}
+
+#[derive(Clone, Debug, ValueEnum)]
+enum BackendKind {
+    Live2d,
+    Vrm,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt().with_env_filter("info").init();
+    let args = Args::parse();
+    let backend = make_backend(args.backend.clone(), args.linked_eyes);
+    let puppet_id = backend.capabilities().puppet.id.clone();
+
+    let server_backend = make_backend(args.backend.clone(), args.linked_eyes);
+    let port = args.port;
+    tokio::spawn(async move {
+        if let Err(err) = upap::serve(
+            server_backend,
+            upap::ServerConfig {
+                host: "127.0.0.1".into(),
+                port,
+            },
+        )
+        .await
+        {
+            tracing::error!("puppet server failed: {err:#}");
+        }
+    });
+
+    let inspector_port = args.inspector_port;
+    tokio::spawn(async move {
+        if let Err(err) = serve_inspector(inspector_port).await {
+            tracing::error!("inspector failed: {err:#}");
+        }
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    println!("puppet={puppet_id}");
+    println!("protocol=ws://127.0.0.1:{}/upap/v1", args.port);
+    println!("inspector=http://127.0.0.1:{}/", args.inspector_port);
+
+    if args.serve_only {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        }
+    }
+
+    run_demo(args.port).await
+}
+
+fn make_backend(kind: BackendKind, linked_eyes: bool) -> Box<dyn PuppetBackend> {
+    match (kind, linked_eyes) {
+        (BackendKind::Live2d, false) => Box::new(Live2dPuppet::demo()),
+        (BackendKind::Live2d, true) => Box::new(Live2dPuppet::linked_eyes()),
+        (BackendKind::Vrm, false) => Box::new(VrmPuppet::demo()),
+        (BackendKind::Vrm, true) => Box::new(VrmPuppet::linked_eyes()),
+    }
+}
+
+async fn run_demo(port: u16) -> Result<()> {
+    let url = format!("ws://127.0.0.1:{port}/upap/v1");
+    let mut client = Client::connect(&url, "desktop-pet", Source::Ai).await?;
+    println!(
+        "connected backend={} actions={}",
+        client.welcome.capabilities.puppet.backend,
+        client.welcome.capabilities.actions.len()
+    );
+
+    client
+        .request("speech.set", json!({ "state": "listening" }))
+        .await?;
+    client
+        .request(
+            "speech.set",
+            json!({ "state": "speaking", "mouthOpen": 0.65, "mouthForm": 0.4 }),
+        )
+        .await?;
+    client
+        .request("action.play", json!({ "action": "expression.happy" }))
+        .await?;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    client
+        .request("action.play", json!({ "action": "nod", "interrupt": true }))
+        .await?;
+    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+    client
+        .request(
+            "track.submit",
+            json!({
+                "trackId": "wink-tilt",
+                "keys": [
+                    { "tMs": 0, "channel": "eye.left.open", "value": 1.0 },
+                    { "tMs": 120, "channel": "eye.left.open", "value": 0.0, "ease": "easeInOut" },
+                    { "tMs": 240, "channel": "eye.left.open", "value": 1.0, "ease": "easeInOut" },
+                    { "tMs": 0, "channel": "head.roll", "value": 0.0 },
+                    { "tMs": 200, "channel": "head.roll", "value": 8.0, "ease": "easeOut" },
+                    { "tMs": 500, "channel": "head.roll", "value": 0.0, "ease": "easeInOut" }
+                ]
+            }),
+        )
+        .await?;
+    tokio::time::sleep(std::time::Duration::from_millis(220)).await;
+    let mid = client.state().await?;
+    println!("derived-state={mid}");
+    client
+        .request("interrupt", json!({ "scope": "all" }))
+        .await?;
+    let end = client.state().await?;
+    println!("after-interrupt={end}");
+    if end["speech"] != "idle" {
+        return Err(anyhow!("interrupt did not reset speech"));
+    }
+    Ok(())
+}
+
+async fn serve_inspector(port: u16) -> Result<()> {
+    let listener = TcpListener::bind(("127.0.0.1", port)).await?;
+    let html = include_str!("../web/index.html");
+    loop {
+        let (mut stream, _) = listener.accept().await?;
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 2048];
+            let _ = stream.read(&mut buf).await;
+            let body = html.as_bytes();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes()).await;
+            let _ = stream.write_all(body).await;
+        });
+    }
+}

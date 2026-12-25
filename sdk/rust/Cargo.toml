@@ -1,0 +1,18 @@
+[package]
+name = "upap-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Thin UPAP v1 controller SDK"
+
+[dependencies]
+upap-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+anyhow.workspace = true
+uuid.workspace = true

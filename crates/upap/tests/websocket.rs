@@ -1,0 +1,63 @@
+use serde_json::json;
+use upap::ServerConfig;
+use upap_adapter_live2d::Live2dPuppet;
+use upap_proto::Source;
+use upap_sdk::Client;
+
+#[tokio::test]
+async fn sdk_drives_live2d_over_websocket() {
+    let port = 18991;
+    tokio::spawn(async move {
+        let _ = upap::serve(
+            Box::new(Live2dPuppet::demo()),
+            ServerConfig {
+                host: "127.0.0.1".into(),
+                port,
+            },
+        )
+        .await;
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+
+    let url = format!("ws://127.0.0.1:{port}/upap/v1");
+    let mut client = Client::connect(&url, "ws-test", Source::Ai)
+        .await
+        .expect("connect");
+    assert_eq!(client.welcome.capabilities.puppet.backend, "live2d");
+
+    let speak = client
+        .request(
+            "speech.set",
+            json!({ "state": "speaking", "mouthOpen": 0.55 }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(speak.ty, "ok");
+
+    let wink = client
+        .request(
+            "track.submit",
+            json!({
+                "trackId": "wink",
+                "keys": [
+                    { "tMs": 0, "channel": "eye.left.open", "value": 1.0 },
+                    { "tMs": 120, "channel": "eye.left.open", "value": 0.0 }
+                ]
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wink.ty, "ok");
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    let state = client.state().await.unwrap();
+    assert_eq!(state["speech"], "speaking");
+    assert!(state["channels"]["eye.left.open"].as_f64().unwrap() < 0.5);
+    assert_eq!(state["owners"]["eye.left.open"], "ai");
+
+    client
+        .request("interrupt", json!({ "scope": "all" }))
+        .await
+        .unwrap();
+    let state = client.state().await.unwrap();
+    assert_eq!(state["speech"], "idle");
+}

@@ -1,0 +1,37 @@
+# UPAP
+
+Universal Puppetry Abstraction Protocol.
+
+Hosts control virtual puppets through registered actions and channels. Live2D, VRM, and later backends stay behind adapters.
+
+## Language policy
+
+- Protocol and first executable description: Rust
+- Web inspector: TypeScript/JavaScript in the browser
+- Live2D Cubism SDK is not bundled; it is separately licensed and not open source
+
+Canonical spec: [`spec/upap-v1.md`](spec/upap-v1.md)  
+Chinese companion: [`spec/upap-v1.zh-CN.md`](spec/upap-v1.zh-CN.md)
+
+## Quick start
+
+```bash
+cargo test --workspace
+cargo run -p upap-desktop-pet -- --backend live2d --demo
+cargo run -p upap-desktop-pet -- --backend vrm --demo
+cargo run -p upap-desktop-pet -- --backend live2d --serve-only
+```
+
+Then open `http://127.0.0.1:18766/` and connect.
+
+Default protocol endpoint: `ws://127.0.0.1:18765/upap/v1`
+
+## Workspace
+
+- `crates/upap-proto` protocol types
+- `crates/upap-runtime` timelines, arbitration, degradation
+- `crates/upap` WebSocket server
+- `adapters/live2d` Live2D parameter surface
+- `adapters/vrm` VRM blendshape surface
+- `host/desktop-pet` minimal host
+- `sdk/rust` thin controller SDK
