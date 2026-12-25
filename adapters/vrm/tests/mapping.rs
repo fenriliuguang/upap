@@ -30,6 +30,8 @@ fn inspects_vrm_json_and_detects_split_eyes() {
     assert!(info.split_eyes);
     let puppet = VrmPuppet::from_model_path(&path, Mapping::default_mapping()).unwrap();
     assert!(puppet.capabilities().channel("eye.left.open").is_some());
+    assert!(puppet.capabilities().channel("mouth.aa").is_some());
+    assert!(puppet.capabilities().action("expression.happy").is_none());
 }
 
 #[test]
@@ -83,6 +85,13 @@ fn inspect_omits_missing_mouth_form() {
     let puppet = VrmPuppet::from_model_path(&path, Mapping::default_mapping()).unwrap();
     assert!(puppet.capabilities().channel("mouth.open").is_some());
     assert!(puppet.capabilities().channel("mouth.form").is_none());
+    assert!(puppet.capabilities().channel("mouth.aa").is_some());
+    assert!(puppet.capabilities().channel("mouth.ou").is_none());
+    assert!(puppet
+        .capabilities()
+        .degrade
+        .iter()
+        .any(|rule| rule.from == "mouth.ou" && rule.to == "mouth.open"));
 }
 
 #[test]

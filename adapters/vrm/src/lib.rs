@@ -75,7 +75,43 @@ impl VrmPuppet {
         if !info.blendshapes.is_empty() {
             puppet.retain_available_blendshapes(&info.blendshapes);
         }
+        puppet.retain_available_expressions(&info.blendshapes);
+        puppet.prune_degrade_rules();
         Ok(puppet)
+    }
+
+    fn prune_degrade_rules(&mut self) {
+        let channels: Vec<String> = self
+            .capabilities
+            .channels
+            .iter()
+            .map(|channel| channel.id.clone())
+            .collect();
+        let actions: Vec<String> = self
+            .capabilities
+            .actions
+            .iter()
+            .map(|action| action.id.clone())
+            .collect();
+        self.capabilities.degrade.retain(|rule| {
+            channels.iter().any(|id| id == &rule.to) || actions.iter().any(|id| id == &rule.to)
+        });
+    }
+
+    fn retain_available_expressions(&mut self, blendshapes: &[String]) {
+        if blendshapes.is_empty() {
+            return;
+        }
+        let mapping = self.mapping.clone();
+        self.capabilities.actions.retain(|action| {
+            if !action.id.starts_with("expression.") {
+                return true;
+            }
+            mapping
+                .expressions
+                .get(&action.id)
+                .is_some_and(|target| expression_matches(blendshapes, &action.id, &target.native))
+        });
     }
 
     fn retain_available_blendshapes(&mut self, blendshapes: &[String]) {
@@ -90,6 +126,37 @@ impl VrmPuppet {
                     .any(|name| name.eq_ignore_ascii_case(&target.native))
             }) || channel.id == "eye.open"
         });
+        for viseme in upap_proto::vocab::VISEMES {
+            if self.capabilities.channel(viseme).is_none()
+                && self.capabilities.channel("mouth.open").is_some()
+                && !self
+                    .capabilities
+                    .degrade
+                    .iter()
+                    .any(|rule| rule.from == *viseme)
+            {
+                self.capabilities.degrade.push(upap_proto::DegradeRule {
+                    from: (*viseme).into(),
+                    to: "mouth.open".into(),
+                });
+            }
+        }
+        if !self.capabilities.has_profile("viseme")
+            && upap_proto::vocab::VISEMES
+                .iter()
+                .any(|viseme| self.capabilities.channel(viseme).is_some())
+        {
+            self.capabilities.puppet.profiles.push("viseme".into());
+        }
+        if !upap_proto::vocab::VISEMES
+            .iter()
+            .any(|viseme| self.capabilities.channel(viseme).is_some())
+        {
+            self.capabilities
+                .puppet
+                .profiles
+                .retain(|profile| profile != "viseme");
+        }
         if self.capabilities.channel("mouth.form").is_none() {
             self.capabilities
                 .actions
@@ -106,6 +173,11 @@ impl VrmPuppet {
             default_channel("gaze.y"),
             default_channel("mouth.open"),
             default_channel("mouth.form"),
+            default_channel("mouth.aa"),
+            default_channel("mouth.ih"),
+            default_channel("mouth.ou"),
+            default_channel("mouth.ee"),
+            default_channel("mouth.oh"),
         ];
         let mut degrade = Vec::new();
         if split_eyes {
@@ -138,6 +210,7 @@ impl VrmPuppet {
                     "face".into(),
                     "speech".into(),
                     "stream".into(),
+                    "viseme".into(),
                 ],
             },
             actions,
@@ -201,4 +274,13 @@ impl PuppetBackend for VrmPuppet {
     fn stop_native_action(&mut self) {
         self.native.retain(|name, _| !name.starts_with("clip."));
     }
+}
+
+fn expression_matches(available: &[String], action_id: &str, native: &str) -> bool {
+    let short = action_id.trim_start_matches("expression.");
+    available.iter().any(|name| {
+        name.eq_ignore_ascii_case(native)
+            || name.eq_ignore_ascii_case(action_id)
+            || name.eq_ignore_ascii_case(short)
+    })
 }

@@ -34,6 +34,11 @@ pub fn run_core_suite(make: impl Fn() -> Box<dyn PuppetBackend>) {
     last_controller_disconnect_returns_to_idle(make());
     two_controllers_keep_independent_sessions(make());
     lipsync_uses_controller_layer_when_higher(make());
+    hello_rejects_wrong_version(make());
+    unknown_action_is_unsupported(make());
+    speech_interrupt_resets_owned_mouth(make());
+    unknown_type_is_rejected(make());
+    bye_ends_session(make());
 }
 
 pub fn run_linked_suite(make: impl Fn() -> Box<dyn PuppetBackend>) {
@@ -44,7 +49,10 @@ pub fn run_fake_suite() {
     run_core_suite(|| Box::new(FakePuppet::full()));
     run_linked_suite(|| Box::new(FakePuppet::linked_eyes()));
     stream_requires_profile();
+    stream_applies_when_declared();
     action_degrade_when_declared();
+    viseme_channels_drive_mouth();
+    viseme_degrades_to_mouth_open();
 }
 
 fn rejects_control_before_hello(backend: Box<dyn PuppetBackend>) {
@@ -324,6 +332,129 @@ fn stream_requires_profile() {
     );
     assert_eq!(reply.ty, "error");
     assert_eq!(reply.payload["code"], "unsupported_capability");
+}
+
+fn hello_rejects_wrong_version(backend: Box<dyn PuppetBackend>) {
+    let mut runtime = Runtime::new(backend);
+    let reply = runtime
+        .handle(Envelope::new(
+            "hello",
+            "hello",
+            json!({
+                "role": "controller",
+                "protocol": "upap",
+                "version": "0.9",
+                "name": "suite",
+                "source": "ai",
+            }),
+        ))
+        .replies[0]
+        .clone();
+    assert_eq!(reply.ty, "error");
+    assert_eq!(reply.payload["code"], "rejected");
+}
+
+fn unknown_action_is_unsupported(backend: Box<dyn PuppetBackend>) {
+    let mut runtime = Runtime::new(backend);
+    hello(&mut runtime, Source::Ai);
+    let reply = request(
+        &mut runtime,
+        "2",
+        "action.play",
+        json!({ "action": "backflip" }),
+    );
+    assert_eq!(reply.ty, "error");
+    assert_eq!(reply.payload["code"], "unsupported_capability");
+}
+
+fn speech_interrupt_resets_owned_mouth(backend: Box<dyn PuppetBackend>) {
+    let mut runtime = Runtime::new(backend);
+    hello(&mut runtime, Source::Ai);
+    request(
+        &mut runtime,
+        "2",
+        "speech.set",
+        json!({ "state": "speaking", "mouthOpen": 0.8, "mouthForm": 0.4 }),
+    );
+    request(&mut runtime, "3", "interrupt", json!({ "scope": "speech" }));
+    let snap = runtime.snapshot();
+    assert_eq!(snap.speech, "idle");
+    assert!(snap.channels["mouth.open"] < 0.05);
+    assert!(snap.channels["mouth.form"].abs() < 0.05);
+    assert_eq!(snap.owners["mouth.open"], "idle");
+}
+
+fn unknown_type_is_rejected(backend: Box<dyn PuppetBackend>) {
+    let mut runtime = Runtime::new(backend);
+    hello(&mut runtime, Source::Ai);
+    let reply = request(&mut runtime, "2", "puppet.dance", json!({}));
+    assert_eq!(reply.ty, "error");
+    assert_eq!(reply.payload["code"], "unknown_type");
+}
+
+fn bye_ends_session(backend: Box<dyn PuppetBackend>) {
+    let mut runtime = Runtime::new(backend);
+    hello(&mut runtime, Source::Ai);
+    let reply = request(&mut runtime, "2", "bye", json!({}));
+    assert_eq!(reply.ty, "ok");
+    assert_eq!(runtime.session_count(), 0);
+    let after = request(&mut runtime, "3", "state.get", json!({}));
+    assert_eq!(after.payload["code"], "session_required");
+}
+
+fn stream_applies_when_declared() {
+    let mut runtime = Runtime::new(Box::new(FakePuppet::full()));
+    hello(&mut runtime, Source::Tracking);
+    let reply = request(
+        &mut runtime,
+        "2",
+        "channel.stream",
+        json!({ "values": { "gaze.x": 0.4 } }),
+    );
+    assert_eq!(reply.ty, "ok");
+    let snap = runtime.snapshot();
+    assert!((snap.channels["gaze.x"] - 0.4).abs() < 0.001);
+}
+
+fn viseme_channels_drive_mouth() {
+    let mut runtime = Runtime::new(Box::new(FakePuppet::full()));
+    hello(&mut runtime, Source::Ai);
+    if runtime.capabilities().channel("mouth.aa").is_none() {
+        return;
+    }
+    let reply = request(
+        &mut runtime,
+        "2",
+        "channel.set",
+        json!({ "values": { "mouth.aa": 0.9 } }),
+    );
+    assert_eq!(reply.ty, "ok");
+    assert!((runtime.snapshot().channels["mouth.aa"] - 0.9).abs() < 0.001);
+}
+
+fn viseme_degrades_to_mouth_open() {
+    let mut puppet = FakePuppet::full();
+    puppet
+        .capabilities_mut()
+        .channels
+        .retain(|channel| channel.id != "mouth.aa");
+    puppet.capabilities_mut().degrade.push(DegradeRule {
+        from: "mouth.aa".into(),
+        to: "mouth.open".into(),
+    });
+    let mut runtime = Runtime::new(Box::new(puppet));
+    hello(&mut runtime, Source::Ai);
+    let result = runtime.handle(Envelope::new(
+        "2",
+        "channel.set",
+        json!({ "values": { "mouth.aa": 0.7 } }),
+    ));
+    assert_eq!(result.replies[0].ty, "ok");
+    assert!(result
+        .replies
+        .iter()
+        .any(|item| item.ty == "event" && item.payload["name"] == "degraded"));
+    assert!((runtime.snapshot().channels["mouth.open"] - 0.7).abs() < 0.001);
 }
 
 fn action_degrade_when_declared() {

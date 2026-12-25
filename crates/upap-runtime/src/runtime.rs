@@ -1,6 +1,7 @@
 use crate::backend::{Pose, PuppetBackend};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use upap_proto::vocab;
 use upap_proto::{
     ActionPlay, ActionStop, Capabilities, ChannelSet, Envelope, EventPayload, Hello, Interrupt,
     InterruptScope, ProtocolError, Source, SpeechSet, StateSnapshot, TrackKey, TrackSubmit,
@@ -248,6 +249,16 @@ impl Runtime {
         if hello.protocol != PROTOCOL {
             return Err(ProtocolError::Rejected {
                 message: format!("unsupported protocol {}", hello.protocol),
+            });
+        }
+        if hello.version != VERSION {
+            return Err(ProtocolError::Rejected {
+                message: format!("unsupported version {}", hello.version),
+            });
+        }
+        if hello.role != "controller" {
+            return Err(ProtocolError::Rejected {
+                message: format!("unsupported role {}", hello.role),
             });
         }
         let session_id = Uuid::new_v4().to_string();
@@ -520,22 +531,7 @@ impl Runtime {
         }
         if matches!(scope, InterruptScope::All | InterruptScope::Speech) {
             self.speech = "idle".into();
-            if let Some(decl) = self.capabilities.channel("mouth.open") {
-                self.write_channel(
-                    Source::Tracking,
-                    "mouth.open",
-                    decl.default,
-                    WriteKind::Hold,
-                );
-            }
-            if let Some(decl) = self.capabilities.channel("mouth.form") {
-                self.write_channel(
-                    Source::Tracking,
-                    "mouth.form",
-                    decl.default,
-                    WriteKind::Hold,
-                );
-            }
+            self.reset_mouth_channels();
             events.push(self.event("speech.changed", json!({ "state": "idle" })));
         }
         if matches!(scope, InterruptScope::All) {
@@ -561,7 +557,13 @@ impl Runtime {
             self.drop_transient_channels(
                 action.source,
                 &action.connection,
-                &["mouth.form", "eye.open", "eye.left.open", "eye.right.open"],
+                &[
+                    "mouth.form",
+                    "eye.open",
+                    "eye.left.open",
+                    "eye.right.open",
+                    "mouth.open",
+                ],
             );
         }
         let name = if interrupted {
@@ -681,7 +683,29 @@ impl Runtime {
             if self.capabilities.channel("eye.right.open").is_some() {
                 self.write_channel(source, "eye.right.open", 1.0, WriteKind::Transient);
             }
+            if self.capabilities.channel("mouth.open").is_some() {
+                self.write_channel(source, "mouth.open", 0.55, WriteKind::Transient);
+            }
         }
+        if expression == "expression.sad" && self.capabilities.channel("eye.open").is_some() {
+            self.write_channel(source, "eye.open", 0.7, WriteKind::Transient);
+        }
+    }
+
+    fn reset_mouth_channels(&mut self) {
+        let previous = self.current_connection.clone();
+        self.current_connection = IDLE_CONNECTION.into();
+        for channel in vocab::MOUTH_CHANNELS {
+            for source in [Source::Idle, Source::Tracking, Source::Ai, Source::Manual] {
+                if let Some(layer) = self.layers.get_mut(&source) {
+                    layer.remove(*channel);
+                }
+            }
+            if let Some(decl) = self.capabilities.channel(channel) {
+                self.write_channel(Source::Idle, channel, decl.default, WriteKind::Hold);
+            }
+        }
+        self.current_connection = previous;
     }
 
     fn apply_idle(&mut self) {

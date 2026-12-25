@@ -26,7 +26,7 @@ A v1 session has one puppet and one or more controllers. Controllers declare a s
 - Local WebSocket, JSON text frames, UTF-8.
 - Bind to `127.0.0.1` by default.
 - Path MUST be `/upap/v1`.
-- Binary frames are reserved.
+- Binary frames are reserved. A v1 puppet MUST reject a binary frame with `invalid_message`.
 - High-rate `channel.stream` is optional and still JSON in v1.
 
 Every message is an envelope:
@@ -54,6 +54,8 @@ Every message is an envelope:
 3. Controller MUST use only declared capabilities, after degradation rules.
 4. Either side MAY send `bye`. Disconnect ends that controller's transient control. When the last controller leaves, the puppet MUST return to idle.
 5. A puppet MUST accept more than one controller at the same time. Each controller keeps its own `source`. Arbitration still follows source priority, not connection order.
+
+`hello.version` MUST be `1.0`. `hello.role` MUST be `controller`.
 
 `hello.payload`:
 
@@ -119,6 +121,8 @@ Actions: `idle`, `nod`, `shake`, `wave`, `bow`.
 Expressions: `expression.neutral`, `expression.happy`, `expression.sad`, `expression.angry`, `expression.surprised`, `expression.shy`.
 
 Channels: `head.yaw`, `head.pitch`, `head.roll`, `eye.left.open`, `eye.right.open`, `eye.open`, `gaze.x`, `gaze.y`, `mouth.open`, `mouth.form`.
+
+Optional viseme profile channels: `mouth.aa`, `mouth.ih`, `mouth.ou`, `mouth.ee`, `mouth.oh`. A puppet that cannot drive a viseme SHOULD degrade it to `mouth.open`.
 
 Speech states: `idle`, `listening`, `thinking`, `speaking`.
 

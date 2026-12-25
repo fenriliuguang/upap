@@ -31,6 +31,14 @@ fn inspects_model3_and_detects_split_eyes() {
     assert!(info.expressions.iter().any(|item| item == "happy"));
     let puppet = Live2dPuppet::from_model_path(&dir, Mapping::default_mapping()).unwrap();
     assert!(puppet.capabilities().channel("eye.left.open").is_some());
+    assert!(puppet.capabilities().action("expression.happy").is_some());
+    assert!(puppet.capabilities().action("expression.sad").is_none());
+    assert!(puppet.capabilities().channel("mouth.open").is_none());
+    assert!(!puppet
+        .capabilities()
+        .degrade
+        .iter()
+        .any(|rule| rule.from == "mouth.aa"));
 }
 
 #[test]
@@ -86,6 +94,11 @@ fn inspect_omits_missing_mouth_form() {
     let puppet = Live2dPuppet::from_model_path(&dir, Mapping::default_mapping()).unwrap();
     assert!(puppet.capabilities().channel("mouth.open").is_some());
     assert!(puppet.capabilities().channel("mouth.form").is_none());
+    assert!(puppet
+        .capabilities()
+        .degrade
+        .iter()
+        .any(|rule| rule.from == "mouth.aa" && rule.to == "mouth.open"));
 }
 
 #[test]

@@ -35,7 +35,17 @@ pub mod vocab {
         "mouth.open",
         "mouth.form",
     ];
+    pub const VISEMES: &[&str] = &["mouth.aa", "mouth.ih", "mouth.ou", "mouth.ee", "mouth.oh"];
     pub const SPEECH_STATES: &[&str] = &["idle", "listening", "thinking", "speaking"];
+    pub const MOUTH_CHANNELS: &[&str] = &[
+        "mouth.open",
+        "mouth.form",
+        "mouth.aa",
+        "mouth.ih",
+        "mouth.ou",
+        "mouth.ee",
+        "mouth.oh",
+    ];
 }
 
 #[derive(
@@ -212,7 +222,10 @@ impl Capabilities {
                 return Ok((rule.to.clone(), Some(rule.clone())));
             }
         }
-        Err(ProtocolError::InvalidAction { id: id.to_string() })
+        Err(ProtocolError::UnsupportedCapability {
+            id: id.to_string(),
+            message: format!("action {id} is not declared"),
+        })
     }
 }
 
@@ -427,6 +440,13 @@ pub fn default_channel(id: &str) -> ChannelDecl {
             unit: "norm".into(),
         },
         "mouth.open" => ChannelDecl {
+            id: id.to_string(),
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            unit: "norm".into(),
+        },
+        id if vocab::VISEMES.contains(&id) => ChannelDecl {
             id: id.to_string(),
             min: 0.0,
             max: 1.0,

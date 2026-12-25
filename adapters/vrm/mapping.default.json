@@ -10,7 +10,12 @@
     "gaze.x": { "native": "LookX", "scale": 1.0 },
     "gaze.y": { "native": "LookY", "scale": 1.0 },
     "mouth.open": { "native": "A", "scale": 1.0 },
-    "mouth.form": { "native": "I", "scale": 1.0 }
+    "mouth.form": { "native": "I", "scale": 1.0 },
+    "mouth.aa": { "native": "A", "scale": 1.0 },
+    "mouth.ih": { "native": "I", "scale": 1.0 },
+    "mouth.ou": { "native": "U", "scale": 1.0 },
+    "mouth.ee": { "native": "E", "scale": 1.0 },
+    "mouth.oh": { "native": "O", "scale": 1.0 }
   },
   "actions": {
     "nod": { "native": "clip.nod" },

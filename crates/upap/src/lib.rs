@@ -112,6 +112,18 @@ async fn handle_connection(
                     }
                     Message::Ping(payload) => sink.send(Message::Pong(payload)).await?,
                     Message::Close(_) => break,
+                    Message::Binary(_) => {
+                        let reply = Envelope::new(
+                            "invalid",
+                            "error",
+                            serde_json::json!({
+                                "code": "invalid_message",
+                                "message": "binary frames are reserved in UPAP v1",
+                                "details": {}
+                            }),
+                        );
+                        sink.send(Message::Text(serde_json::to_string(&reply)?)).await?;
+                    }
                     _ => {}
                 }
             }

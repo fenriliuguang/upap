@@ -6,9 +6,14 @@ use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 use upap_proto::{Envelope, Source, Welcome, DEFAULT_HOST, DEFAULT_PORT, WS_PATH};
 use uuid::Uuid;
 
+mod tools;
+
+pub use tools::capability_tools;
+
 pub struct Client {
     ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
     pub welcome: Welcome,
+    events: Vec<Envelope>,
 }
 
 impl Client {
@@ -31,6 +36,7 @@ impl Client {
             serde_json::to_string(&hello)?,
         ))
         .await?;
+        let mut events = Vec::new();
         let welcome = loop {
             let msg = ws
                 .next()
@@ -41,12 +47,20 @@ impl Client {
                 if envelope.ty == "welcome" {
                     break envelope.parse_payload::<Welcome>()?;
                 }
+                if envelope.ty == "event" {
+                    events.push(envelope);
+                    continue;
+                }
                 if envelope.ty == "error" {
                     return Err(anyhow!("hello failed: {}", envelope.payload));
                 }
             }
         };
-        Ok(Self { ws, welcome })
+        Ok(Self {
+            ws,
+            welcome,
+            events,
+        })
     }
 
     pub async fn connect_local(name: &str, source: Source) -> Result<Self> {
@@ -70,6 +84,7 @@ impl Client {
             if let tokio_tungstenite::tungstenite::Message::Text(text) = msg {
                 let reply: Envelope = serde_json::from_str(&text)?;
                 if reply.ty == "event" {
+                    self.events.push(reply);
                     continue;
                 }
                 if reply.id == envelope.id || reply.ty == "error" {
@@ -79,12 +94,82 @@ impl Client {
         }
     }
 
+    pub async fn play(&mut self, action: &str, interrupt: bool) -> Result<Envelope> {
+        self.request(
+            "action.play",
+            json!({ "action": action, "interrupt": interrupt }),
+        )
+        .await
+    }
+
+    pub async fn stop(&mut self, action: Option<&str>) -> Result<Envelope> {
+        let payload = match action {
+            Some(action) => json!({ "action": action }),
+            None => json!({}),
+        };
+        self.request("action.stop", payload).await
+    }
+
+    pub async fn set_channels(&mut self, values: Value) -> Result<Envelope> {
+        self.request("channel.set", json!({ "values": values }))
+            .await
+    }
+
+    pub async fn stream_channels(&mut self, values: Value) -> Result<Envelope> {
+        self.request("channel.stream", json!({ "values": values }))
+            .await
+    }
+
+    pub async fn speak(
+        &mut self,
+        state: &str,
+        mouth_open: Option<f32>,
+        mouth_form: Option<f32>,
+    ) -> Result<Envelope> {
+        let mut payload = json!({ "state": state });
+        if let Some(mouth_open) = mouth_open {
+            payload["mouthOpen"] = json!(mouth_open);
+        }
+        if let Some(mouth_form) = mouth_form {
+            payload["mouthForm"] = json!(mouth_form);
+        }
+        self.request("speech.set", payload).await
+    }
+
+    pub async fn interrupt(&mut self, scope: &str) -> Result<Envelope> {
+        self.request("interrupt", json!({ "scope": scope })).await
+    }
+
     pub async fn state(&mut self) -> Result<Value> {
         let reply = self.request("state.get", json!({})).await?;
         if reply.ty == "error" {
             return Err(anyhow!("{}", reply.payload));
         }
         Ok(reply.payload)
+    }
+
+    pub fn drain_events(&mut self) -> Vec<Envelope> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub async fn next_event(&mut self) -> Result<Envelope> {
+        if let Some(event) = self.events.first().cloned() {
+            self.events.remove(0);
+            return Ok(event);
+        }
+        loop {
+            let msg = self
+                .ws
+                .next()
+                .await
+                .ok_or_else(|| anyhow!("server closed"))??;
+            if let tokio_tungstenite::tungstenite::Message::Text(text) = msg {
+                let reply: Envelope = serde_json::from_str(&text)?;
+                if reply.ty == "event" {
+                    return Ok(reply);
+                }
+            }
+        }
     }
 
     pub async fn close(&mut self) -> Result<()> {

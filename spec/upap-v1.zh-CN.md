@@ -26,7 +26,7 @@ v1 会话包含一个 puppet 和一个或多个 controller。controller 需要�
 - 本机 WebSocket，JSON 文本帧，UTF-8。
 - 默认绑定 `127.0.0.1`。
 - 路径必须是 `/upap/v1`。
-- 二进制帧保留。
+- 二进制帧保留。v1 puppet 必须以 `invalid_message` 拒绝二进制帧。
 - 高频 `channel.stream` 为可选能力，v1 仍使用 JSON。
 
 每条消息都是如下信封：
@@ -54,6 +54,8 @@ v1 会话包含一个 puppet 和一个或多个 controller。controller 需要�
 3. Controller 只能使用已声明能力，并遵守降级规则。
 4. 任一方可发送 `bye`。断开只结束该 controller 的瞬态控制。最后一个 controller 离开后，puppet 必须回到 idle。
 5. Puppet 必须同时接受多个 controller。每个 controller 保持自己的 `source`。仲裁仍按来源优先级，而不是连接顺序。
+
+`hello.version` 必须为 `1.0`。`hello.role` 必须为 `controller`。
 
 `hello.payload`：
 
@@ -119,6 +121,8 @@ v1 会话包含一个 puppet 和一个或多个 controller。controller 需要�
 表情：`expression.neutral`、`expression.happy`、`expression.sad`、`expression.angry`、`expression.surprised`、`expression.shy`。
 
 通道：`head.yaw`、`head.pitch`、`head.roll`、`eye.left.open`、`eye.right.open`、`eye.open`、`gaze.x`、`gaze.y`、`mouth.open`、`mouth.form`。
+
+可选 viseme 配置通道：`mouth.aa`、`mouth.ih`、`mouth.ou`、`mouth.ee`、`mouth.oh`。无法驱动某个 viseme 的形象应将其降级为 `mouth.open`。
 
 说话状态：`idle`、`listening`、`thinking`、`speaking`。
 

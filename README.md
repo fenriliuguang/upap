@@ -22,6 +22,7 @@ cargo test --workspace
 cargo run -p upap-desktop-pet -- --backend live2d --demo
 cargo run -p upap-desktop-pet -- --backend vrm --demo
 cargo run -p upap-desktop-pet -- --backend live2d --serve-only
+cargo run -p upap --bin upap-debug -- --demo
 ```
 
 Then open `http://127.0.0.1:18766/` and connect.
@@ -38,7 +39,19 @@ Default protocol endpoint: `ws://127.0.0.1:18765/upap/v1`
 - `adapters/live2d` Live2D parameter surface
 - `adapters/vrm` VRM blendshape surface
 - `host/desktop-pet` minimal host
-- `sdk/rust` thin controller SDK
+- `sdk/rust` thin controller SDK and capability tool descriptors
 - `sdk/ts` thin TypeScript/web controller SDK
+- `upap-debug` interactive controller debugger
 
 接入说明见 [`docs/integrate.zh-CN.md`](docs/integrate.zh-CN.md)。
+
+计划进度见 [`docs/plan-status.md`](docs/plan-status.md)（中文对照：[`docs/plan-status.zh-CN.md`](docs/plan-status.zh-CN.md)）。
+
+## License
+
+This project is licensed under the [Apache License 2.0](LICENSE).
+
+本项目使用 [Apache License 2.0](LICENSE)。
+
+Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md)  
+Security: [`SECURITY.md`](SECURITY.md)
