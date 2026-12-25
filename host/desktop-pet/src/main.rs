@@ -1,11 +1,17 @@
 use anyhow::{anyhow, Result};
 use clap::{Parser, ValueEnum};
+use minifb::{Key, Window, WindowOptions};
 use serde_json::json;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use upap_adapter_live2d::Live2dPuppet;
+use upap::{serve_shared, ServerConfig, SharedRuntime};
+use upap_adapter_live2d::{CubismSnapshot, Live2dPuppet};
 use upap_adapter_vrm::VrmPuppet;
 use upap_proto::Source;
+use upap_render::{pose_from_native, render_face, DEFAULT_HEIGHT, DEFAULT_WIDTH};
 use upap_runtime::PuppetBackend;
 use upap_sdk::Client;
 
@@ -24,6 +30,14 @@ struct Args {
     demo: bool,
     #[arg(long, default_value_t = false)]
     serve_only: bool,
+    #[arg(long, default_value_t = false)]
+    window: bool,
+    #[arg(long)]
+    window_frames: Option<u32>,
+    #[arg(long)]
+    dump_frame: Option<PathBuf>,
+    #[arg(long)]
+    cubism_out: Option<PathBuf>,
     #[arg(long)]
     mapping: Option<std::path::PathBuf>,
     #[arg(long)]
@@ -38,6 +52,15 @@ enum BackendKind {
     Vrm,
 }
 
+impl BackendKind {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Live2d => "live2d",
+            Self::Vrm => "vrm",
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter("info").init();
@@ -50,19 +73,14 @@ async fn main() -> Result<()> {
         args.live2d.as_deref(),
     )?;
     let puppet_id = backend.capabilities().puppet.id.clone();
+    let shared = SharedRuntime::new(backend);
 
-    let server_backend = make_backend(
-        args.backend.clone(),
-        args.linked_eyes,
-        args.mapping.as_deref(),
-        args.vrm.as_deref(),
-        args.live2d.as_deref(),
-    )?;
+    let server_runtime = shared.clone();
     let port = args.port;
     tokio::spawn(async move {
-        if let Err(err) = upap::serve(
-            server_backend,
-            upap::ServerConfig {
+        if let Err(err) = serve_shared(
+            server_runtime,
+            ServerConfig {
                 host: "127.0.0.1".into(),
                 port,
             },
@@ -86,13 +104,58 @@ async fn main() -> Result<()> {
     println!("protocol=ws://127.0.0.1:{}/upap/v1", args.port);
     println!("inspector=http://127.0.0.1:{}/", args.inspector_port);
 
+    if args.demo {
+        run_demo(args.port).await?;
+    }
+
+    if let Some(path) = &args.dump_frame {
+        dump_current_frame(&shared, args.backend.as_str(), path).await?;
+        println!("dumped={}", path.display());
+    }
+
+    if let Some(path) = &args.cubism_out {
+        if !args.window && args.window_frames.is_none() && !args.serve_only {
+            let native = shared.native_snapshot().await;
+            CubismSnapshot::from_native(&native)
+                .write_path(path)
+                .map_err(|err| anyhow!(err))?;
+            println!("cubism={}", path.display());
+        }
+    }
+
+    if args.window || args.window_frames.is_some() {
+        run_native_window(
+            shared,
+            args.backend.as_str().to_string(),
+            args.cubism_out.clone(),
+            args.window_frames,
+        )
+        .await?;
+        return Ok(());
+    }
+
     if args.serve_only {
+        if let Some(path) = args.cubism_out.clone() {
+            let cubism_runtime = shared.clone();
+            tokio::spawn(async move {
+                loop {
+                    let native = cubism_runtime.native_snapshot().await;
+                    if let Err(err) = CubismSnapshot::from_native(&native).write_path(&path) {
+                        tracing::error!("cubism snapshot failed: {err}");
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            });
+        }
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
         }
     }
 
-    run_demo(args.port).await
+    if !args.demo && args.dump_frame.is_none() {
+        run_demo(args.port).await?;
+    }
+    Ok(())
 }
 
 fn make_backend(
@@ -134,6 +197,67 @@ fn make_backend(
             }
         }
     }
+}
+
+async fn dump_current_frame(shared: &SharedRuntime, backend: &str, path: &Path) -> Result<()> {
+    let native = shared.native_snapshot().await;
+    let pose = pose_from_native(backend, &native);
+    render_face(&pose, DEFAULT_WIDTH, DEFAULT_HEIGHT)
+        .write_ppm(path)
+        .map_err(|err| anyhow!(err))
+}
+
+async fn run_native_window(
+    shared: SharedRuntime,
+    backend: String,
+    cubism_out: Option<PathBuf>,
+    max_frames: Option<u32>,
+) -> Result<()> {
+    let latest = Arc::new(Mutex::new(shared.native_snapshot().await));
+    let latest_tick = latest.clone();
+    let shared_tick = shared.clone();
+    tokio::spawn(async move {
+        loop {
+            let native = shared_tick.native_snapshot().await;
+            if let Ok(mut slot) = latest_tick.lock() {
+                *slot = native;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(16)).await;
+        }
+    });
+
+    tokio::task::spawn_blocking(move || {
+        let mut window = Window::new(
+            "UPAP desktop pet",
+            DEFAULT_WIDTH as usize,
+            DEFAULT_HEIGHT as usize,
+            WindowOptions::default(),
+        )
+        .map_err(|err| anyhow!("native window failed: {err}"))?;
+        window.set_target_fps(60);
+        let mut frames = 0u32;
+        while window.is_open() && !window.is_key_down(Key::Escape) {
+            let native = latest
+                .lock()
+                .map(|slot| slot.clone())
+                .unwrap_or_else(|_| BTreeMap::new());
+            if let Some(path) = &cubism_out {
+                let _ = CubismSnapshot::from_native(&native).write_path(path);
+            }
+            let pose = pose_from_native(&backend, &native);
+            let frame = render_face(&pose, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+            window
+                .update_with_buffer(&frame.pixels, frame.width as usize, frame.height as usize)
+                .map_err(|err| anyhow!("native window update failed: {err}"))?;
+            frames = frames.saturating_add(1);
+            if max_frames.is_some_and(|limit| frames >= limit) {
+                break;
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|err| anyhow!("native window thread failed: {err}"))?
 }
 
 async fn run_demo(port: u16) -> Result<()> {

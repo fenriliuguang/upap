@@ -1,12 +1,13 @@
 use anyhow::{Context, Result};
 use futures_util::{SinkExt, StreamExt};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, Mutex};
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 use tokio_tungstenite::tungstenite::Message;
 use tracing::{info, warn};
-use upap_proto::{Envelope, DEFAULT_HOST, DEFAULT_PORT, WS_PATH};
+use upap_proto::{Capabilities, Envelope, StateSnapshot, DEFAULT_HOST, DEFAULT_PORT, WS_PATH};
 use upap_runtime::{PuppetBackend, Runtime};
 use uuid::Uuid;
 
@@ -24,7 +25,36 @@ impl Default for ServerConfig {
     }
 }
 
+#[derive(Clone)]
+pub struct SharedRuntime {
+    runtime: Arc<Mutex<Runtime>>,
+}
+
+impl SharedRuntime {
+    pub fn new(backend: Box<dyn PuppetBackend>) -> Self {
+        Self {
+            runtime: Arc::new(Mutex::new(Runtime::new(backend))),
+        }
+    }
+
+    pub async fn native_snapshot(&self) -> BTreeMap<String, f32> {
+        self.runtime.lock().await.native_snapshot()
+    }
+
+    pub async fn snapshot(&self) -> StateSnapshot {
+        self.runtime.lock().await.snapshot()
+    }
+
+    pub async fn capabilities(&self) -> Capabilities {
+        self.runtime.lock().await.capabilities().clone()
+    }
+}
+
 pub async fn serve(backend: Box<dyn PuppetBackend>, config: ServerConfig) -> Result<()> {
+    serve_shared(SharedRuntime::new(backend), config).await
+}
+
+pub async fn serve_shared(shared: SharedRuntime, config: ServerConfig) -> Result<()> {
     let listener = TcpListener::bind((config.host.as_str(), config.port))
         .await
         .with_context(|| format!("bind {}:{}", config.host, config.port))?;
@@ -32,7 +62,7 @@ pub async fn serve(backend: Box<dyn PuppetBackend>, config: ServerConfig) -> Res
         "UPAP puppet listening on ws://{}:{}{}",
         config.host, config.port, WS_PATH
     );
-    let runtime = Arc::new(Mutex::new(Runtime::new(backend)));
+    let runtime = shared.runtime;
     let (events, _) = broadcast::channel::<String>(64);
 
     let tick_runtime = runtime.clone();

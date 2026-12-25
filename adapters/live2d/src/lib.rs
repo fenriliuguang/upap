@@ -4,6 +4,7 @@
 //! This crate implements the Live2D control surface (parameters and expressions)
 //! so a Cubism or VTube Studio binding can consume `native_snapshot()`.
 
+mod cubism;
 mod inspect;
 
 use std::collections::BTreeMap;
@@ -15,6 +16,7 @@ use upap_proto::{
 };
 use upap_runtime::{ApplyReport, Pose, PuppetBackend};
 
+pub use cubism::{apply_native_to_cubism, CubismSink, CubismSnapshot};
 pub use inspect::{inspect_live2d, Live2dInspect};
 pub use upap_adapter_sdk::{Mapping, NativeTarget};
 
@@ -219,5 +221,15 @@ impl PuppetBackend for Live2dPuppet {
 
     fn stop_native_action(&mut self) {
         self.native.retain(|name, _| !name.starts_with("clip."));
+    }
+}
+
+impl Live2dPuppet {
+    pub fn bind_cubism(&self, sink: &mut dyn CubismSink) {
+        apply_native_to_cubism(&self.native, sink);
+    }
+
+    pub fn cubism_snapshot(&self) -> CubismSnapshot {
+        CubismSnapshot::from_native(&self.native)
     }
 }

@@ -22,6 +22,7 @@ cargo test --workspace
 cargo run -p upap-desktop-pet -- --backend live2d --demo
 cargo run -p upap-desktop-pet -- --backend vrm --demo
 cargo run -p upap-desktop-pet -- --backend live2d --serve-only
+cargo run -p upap-desktop-pet -- --backend live2d --window
 cargo run -p upap --bin upap-debug -- --demo
 ```
 
@@ -38,7 +39,8 @@ Default protocol endpoint: `ws://127.0.0.1:18765/upap/v1`
 - `crates/upap` WebSocket server
 - `adapters/live2d` Live2D parameter surface
 - `adapters/vrm` VRM blendshape surface
-- `host/desktop-pet` minimal host
+- `host/desktop-pet` minimal host, native window, and browser inspector
+- `crates/upap-render` software renderer for adapter native snapshots
 - `sdk/rust` thin controller SDK and capability tool descriptors
 - `sdk/ts` thin TypeScript/web controller SDK
 - `sdk/adapter` adapter SDK for mapping files and third-party backends

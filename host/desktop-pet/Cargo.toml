@@ -5,15 +5,17 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Minimal UPAP desktop-pet host and web inspector"
+description = "Minimal UPAP desktop-pet host, native window, and web inspector"
 
 [dependencies]
 upap.workspace = true
 upap-proto.workspace = true
 upap-runtime.workspace = true
+upap-render.workspace = true
 upap-adapter-live2d.workspace = true
 upap-adapter-vrm.workspace = true
 upap-sdk.workspace = true
+minifb = "0.28"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

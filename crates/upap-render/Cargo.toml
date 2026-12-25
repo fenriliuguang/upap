@@ -1,0 +1,10 @@
+[package]
+name = "upap-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Software renderer that draws UPAP native snapshots for Live2D and VRM"
+
+[dependencies]

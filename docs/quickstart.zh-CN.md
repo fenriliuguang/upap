@@ -21,6 +21,15 @@ cargo run -p upap-desktop-pet -- --backend vrm --demo
 cargo run -p upap-desktop-pet -- --backend live2d --serve-only
 ```
 
+打开原生窗口：
+
+```bash
+cargo run -p upap-desktop-pet -- --backend live2d --window
+cargo run -p upap-desktop-pet -- --backend vrm --window
+```
+
+窗口读取适配器的原生快照，用软件渲染器画出当前头部、眼睛和口型。按 Esc 关闭。
+
 另开一个终端可以启动调试器：
 
 ```bash
@@ -38,4 +47,4 @@ cargo run -p upap-desktop-pet -- --backend live2d --live2d /path/to/model --serv
 cargo run -p upap-desktop-pet -- --backend vrm --vrm /path/to/avatar.vrm --serve-only
 ```
 
-Live2D 会读取 `model3.json` 和可选的 `cdi3.json`，据此判断是否支持单眼眨眼。Cubism 运行时仍需你自行按其许可接入。
+Live2D 会读取 `model3.json` 和可选的 `cdi3.json`，据此判断是否支持单眼眨眼。Cubism 运行时仍需你自行按其许可接入。可用 `--cubism-out path.json` 把当前 Cubism 参数和表情写成 sidecar，供外部运行时轮询。
