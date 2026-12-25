@@ -1,8 +1,14 @@
 use serde_json::json;
 use std::collections::BTreeMap;
-use upap_adapter_vrm::VrmPuppet;
+use upap_adapter_vrm::{Mapping, VrmPuppet};
 use upap_proto::{Envelope, Source};
 use upap_runtime::{Pose, PuppetBackend, Runtime};
+
+#[test]
+fn loads_default_mapping_file() {
+    let mapping = Mapping::from_path("mapping.default.json").expect("mapping file");
+    assert_eq!(mapping.channels["mouth.open"].native, "A");
+}
 
 #[test]
 fn maps_open_eye_to_blink_blendshape() {

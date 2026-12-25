@@ -2,6 +2,8 @@
 
 Universal Puppetry Abstraction Protocol.
 
+通用傀儡抽象协议。宿主只根据形象注册的动作和通道发控制，Live2D、VRM 及其他后端留在适配器后面。
+
 Hosts control virtual puppets through registered actions and channels. Live2D, VRM, and later backends stay behind adapters.
 
 ## Language policy

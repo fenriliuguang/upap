@@ -4,6 +4,8 @@
 
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::Path;
 use upap_proto::{
     core_actions, core_expressions, default_channel, Capabilities, DegradeRule, PuppetInfo,
     SpeechDecl,
@@ -37,6 +39,11 @@ fn one() -> f32 {
 impl Mapping {
     pub fn default_mapping() -> Self {
         serde_json::from_str(include_str!("../mapping.default.json")).expect("default vrm mapping")
+    }
+
+    pub fn from_path(path: impl AsRef<Path>) -> Result<Self, String> {
+        let text = fs::read_to_string(path.as_ref()).map_err(|err| err.to_string())?;
+        serde_json::from_str(&text).map_err(|err| err.to_string())
     }
 }
 
