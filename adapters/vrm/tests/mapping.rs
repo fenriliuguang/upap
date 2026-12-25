@@ -1,8 +1,36 @@
 use serde_json::json;
 use std::collections::BTreeMap;
-use upap_adapter_vrm::{Mapping, VrmPuppet};
+use upap_adapter_vrm::{inspect_vrm, Mapping, VrmPuppet};
 use upap_proto::{Envelope, Source};
 use upap_runtime::{Pose, PuppetBackend, Runtime};
+
+#[test]
+fn inspects_vrm_json_and_detects_split_eyes() {
+    let path = std::env::temp_dir().join("upap-demo.vrm.json");
+    std::fs::write(
+        &path,
+        r#"{
+          "extensions": {
+            "VRM": {
+              "meta": { "title": "Inspected VRM" },
+              "blendShapeMaster": {
+                "blendShapeGroups": [
+                  { "name": "Blink_L" },
+                  { "name": "Blink_R" },
+                  { "name": "A" }
+                ]
+              }
+            }
+          }
+        }"#,
+    )
+    .unwrap();
+    let info = inspect_vrm(&path).unwrap();
+    assert_eq!(info.name, "Inspected VRM");
+    assert!(info.split_eyes);
+    let puppet = VrmPuppet::from_model_path(&path, Mapping::default_mapping()).unwrap();
+    assert!(puppet.capabilities().channel("eye.left.open").is_some());
+}
 
 #[test]
 fn loads_default_mapping_file() {

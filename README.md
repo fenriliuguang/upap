@@ -26,6 +26,8 @@ cargo run -p upap-desktop-pet -- --backend live2d --serve-only
 
 Then open `http://127.0.0.1:18766/` and connect.
 
+中文步骤见 [`docs/quickstart.zh-CN.md`](docs/quickstart.zh-CN.md)。
+
 Default protocol endpoint: `ws://127.0.0.1:18765/upap/v1`
 
 ## Workspace

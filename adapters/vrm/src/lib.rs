@@ -2,10 +2,14 @@
 //! A future loader can feed a real `.vrm` file; v1 ships a software puppet
 //! with the same native names so hosts stay backend-agnostic.
 
+mod inspect;
+
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
+
+pub use inspect::{inspect_vrm, VrmInspect};
 use upap_proto::{
     core_actions, core_expressions, default_channel, Capabilities, DegradeRule, PuppetInfo,
     SpeechDecl,
@@ -61,6 +65,14 @@ impl VrmPuppet {
 
     pub fn linked_eyes() -> Self {
         Self::new(false, Mapping::default_mapping())
+    }
+
+    pub fn from_model_path(path: impl AsRef<Path>, mapping: Mapping) -> Result<Self, String> {
+        let info = inspect_vrm(path)?;
+        let mut puppet = Self::new(info.split_eyes, mapping);
+        puppet.capabilities.puppet.id = info.id;
+        puppet.capabilities.puppet.name = info.name;
+        Ok(puppet)
     }
 
     pub fn new(split_eyes: bool, mapping: Mapping) -> Self {

@@ -24,6 +24,10 @@ struct Args {
     demo: bool,
     #[arg(long, default_value_t = false)]
     serve_only: bool,
+    #[arg(long)]
+    mapping: Option<std::path::PathBuf>,
+    #[arg(long)]
+    vrm: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Debug, ValueEnum)]
@@ -36,10 +40,20 @@ enum BackendKind {
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter("info").init();
     let args = Args::parse();
-    let backend = make_backend(args.backend.clone(), args.linked_eyes);
+    let backend = make_backend(
+        args.backend.clone(),
+        args.linked_eyes,
+        args.mapping.as_deref(),
+        args.vrm.as_deref(),
+    )?;
     let puppet_id = backend.capabilities().puppet.id.clone();
 
-    let server_backend = make_backend(args.backend.clone(), args.linked_eyes);
+    let server_backend = make_backend(
+        args.backend.clone(),
+        args.linked_eyes,
+        args.mapping.as_deref(),
+        args.vrm.as_deref(),
+    )?;
     let port = args.port;
     tokio::spawn(async move {
         if let Err(err) = upap::serve(
@@ -76,12 +90,37 @@ async fn main() -> Result<()> {
     run_demo(args.port).await
 }
 
-fn make_backend(kind: BackendKind, linked_eyes: bool) -> Box<dyn PuppetBackend> {
-    match (kind, linked_eyes) {
-        (BackendKind::Live2d, false) => Box::new(Live2dPuppet::demo()),
-        (BackendKind::Live2d, true) => Box::new(Live2dPuppet::linked_eyes()),
-        (BackendKind::Vrm, false) => Box::new(VrmPuppet::demo()),
-        (BackendKind::Vrm, true) => Box::new(VrmPuppet::linked_eyes()),
+fn make_backend(
+    kind: BackendKind,
+    linked_eyes: bool,
+    mapping: Option<&std::path::Path>,
+    vrm: Option<&std::path::Path>,
+) -> Result<Box<dyn PuppetBackend>> {
+    match kind {
+        BackendKind::Live2d => {
+            let mapping = match mapping {
+                Some(path) => {
+                    upap_adapter_live2d::Mapping::from_path(path).map_err(anyhow::Error::msg)?
+                }
+                None => upap_adapter_live2d::Mapping::default_mapping(),
+            };
+            Ok(Box::new(Live2dPuppet::new(!linked_eyes, mapping)))
+        }
+        BackendKind::Vrm => {
+            let mapping = match mapping {
+                Some(path) => {
+                    upap_adapter_vrm::Mapping::from_path(path).map_err(anyhow::Error::msg)?
+                }
+                None => upap_adapter_vrm::Mapping::default_mapping(),
+            };
+            if let Some(path) = vrm {
+                Ok(Box::new(
+                    VrmPuppet::from_model_path(path, mapping).map_err(anyhow::Error::msg)?,
+                ))
+            } else {
+                Ok(Box::new(VrmPuppet::new(!linked_eyes, mapping)))
+            }
+        }
     }
 }
 
