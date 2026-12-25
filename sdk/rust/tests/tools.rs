@@ -17,6 +17,7 @@ fn capability_tools_follow_declared_actions_and_channels() {
             mouth: vec!["amplitude".into()],
         },
         degrade: vec![],
+        mutex_groups: vec![],
         extensions: vec![],
     };
     let tools = capability_tools(&capabilities);

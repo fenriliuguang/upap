@@ -10,5 +10,6 @@ description = "VRM blendshape and head adapter for UPAP"
 [dependencies]
 upap-proto.workspace = true
 upap-runtime.workspace = true
+upap-adapter-sdk.workspace = true
 serde.workspace = true
 serde_json.workspace = true

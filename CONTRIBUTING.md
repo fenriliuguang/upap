@@ -16,7 +16,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-The TypeScript SDK lives in [`sdk/ts`](sdk/ts). The browser inspector is served by the desktop-pet host.
+The TypeScript SDK lives in [`sdk/ts`](sdk/ts). The adapter SDK lives in [`sdk/adapter`](sdk/adapter). The browser inspector is served by the desktop-pet host.
 
 ## Pull requests
 

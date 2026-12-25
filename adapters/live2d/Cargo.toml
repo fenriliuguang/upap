@@ -10,5 +10,6 @@ description = "Live2D parameter-surface adapter for UPAP. Cubism SDK is optional
 [dependencies]
 upap-proto.workspace = true
 upap-runtime.workspace = true
+upap-adapter-sdk.workspace = true
 serde.workspace = true
 serde_json.workspace = true

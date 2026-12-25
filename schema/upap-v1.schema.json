@@ -85,6 +85,17 @@
         "channels": { "type": "array" },
         "speech": { "type": "object" },
         "degrade": { "type": "array" },
+        "mutexGroups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "channels"],
+            "properties": {
+              "id": { "type": "string" },
+              "channels": { "type": "array", "items": { "type": "string" }, "minItems": 2 }
+            }
+          }
+        },
         "extensions": { "type": "array" }
       },
       "additionalProperties": true

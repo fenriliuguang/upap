@@ -1,8 +1,8 @@
 use crate::backend::{ApplyReport, Pose, PuppetBackend};
 use std::collections::BTreeMap;
 use upap_proto::{
-    core_actions, core_expressions, default_channel, Capabilities, DegradeRule, PuppetInfo,
-    SpeechDecl,
+    core_actions, core_expressions, default_channel, viseme_mutex_group, Capabilities, DegradeRule,
+    PuppetInfo, SpeechDecl,
 };
 
 pub struct FakePuppet {
@@ -69,7 +69,7 @@ impl FakePuppet {
         }
         let mut actions = core_actions();
         actions.extend(core_expressions());
-        let capabilities = Capabilities {
+        let mut capabilities = Capabilities {
             puppet: PuppetInfo {
                 id: if split_eyes {
                     "fake-full".into()
@@ -98,8 +98,12 @@ impl FakePuppet {
                 mouth: vec!["amplitude".into()],
             },
             degrade,
+            mutex_groups: vec![],
             extensions: vec![],
         };
+        if let Some(group) = viseme_mutex_group(&capabilities) {
+            capabilities.mutex_groups.push(group);
+        }
         let mut native = BTreeMap::new();
         for channel in &capabilities.channels {
             native.insert(channel.id.clone(), channel.default);

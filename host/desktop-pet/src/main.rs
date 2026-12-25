@@ -108,7 +108,7 @@ fn make_backend(
                 Some(path) => {
                     upap_adapter_live2d::Mapping::from_path(path).map_err(anyhow::Error::msg)?
                 }
-                None => upap_adapter_live2d::Mapping::default_mapping(),
+                None => upap_adapter_live2d::default_mapping(),
             };
             if let Some(path) = live2d {
                 Ok(Box::new(
@@ -123,7 +123,7 @@ fn make_backend(
                 Some(path) => {
                     upap_adapter_vrm::Mapping::from_path(path).map_err(anyhow::Error::msg)?
                 }
-                None => upap_adapter_vrm::Mapping::default_mapping(),
+                None => upap_adapter_vrm::default_mapping(),
             };
             if let Some(path) = vrm {
                 Ok(Box::new(
