@@ -1,6 +1,6 @@
 # UPAP v1 计划状态
 
-这是参考实现的持久计划记录。0.6.0 的 Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/0aeed2a7-d74e-4cc2-b16b-21d2d9330f75
+这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/b7bbde3e-c999-4f84-afe3-c07d082d7b6d
 
 状态对应参考实现 **0.6.0**。协议版本仍为 **UPAP v1**。
 
