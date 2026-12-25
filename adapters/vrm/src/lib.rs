@@ -72,7 +72,29 @@ impl VrmPuppet {
         let mut puppet = Self::new(info.split_eyes, mapping);
         puppet.capabilities.puppet.id = info.id;
         puppet.capabilities.puppet.name = info.name;
+        if !info.blendshapes.is_empty() {
+            puppet.retain_available_blendshapes(&info.blendshapes);
+        }
         Ok(puppet)
+    }
+
+    fn retain_available_blendshapes(&mut self, blendshapes: &[String]) {
+        let mapping = self.mapping.clone();
+        self.capabilities.channels.retain(|channel| {
+            if channel.id.starts_with("head.") || channel.id.starts_with("gaze.") {
+                return true;
+            }
+            mapping.channels.get(&channel.id).is_some_and(|target| {
+                blendshapes
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(&target.native))
+            }) || channel.id == "eye.open"
+        });
+        if self.capabilities.channel("mouth.form").is_none() {
+            self.capabilities
+                .actions
+                .retain(|action| !action.id.starts_with("expression."));
+        }
     }
 
     pub fn new(split_eyes: bool, mapping: Mapping) -> Self {
@@ -168,5 +190,15 @@ impl PuppetBackend for VrmPuppet {
 
     fn native_snapshot(&self) -> BTreeMap<String, f32> {
         self.native.clone()
+    }
+
+    fn play_native_action(&mut self, action_id: &str) {
+        if let Some(target) = self.mapping.actions.get(action_id) {
+            self.native.insert(target.native.clone(), 1.0);
+        }
+    }
+
+    fn stop_native_action(&mut self) {
+        self.native.retain(|name, _| !name.starts_with("clip."));
     }
 }

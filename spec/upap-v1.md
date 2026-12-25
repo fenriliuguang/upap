@@ -52,7 +52,8 @@ Every message is an envelope:
 1. Controller connects and sends `hello`.
 2. Puppet replies `welcome` with `sessionId` and capabilities.
 3. Controller MUST use only declared capabilities, after degradation rules.
-4. Either side MAY send `bye`. Disconnect ends transient control and returns to idle.
+4. Either side MAY send `bye`. Disconnect ends that controller's transient control. When the last controller leaves, the puppet MUST return to idle.
+5. A puppet MUST accept more than one controller at the same time. Each controller keeps its own `source`. Arbitration still follows source priority, not connection order.
 
 `hello.payload`:
 

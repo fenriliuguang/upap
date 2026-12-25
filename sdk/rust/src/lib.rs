@@ -86,4 +86,10 @@ impl Client {
         }
         Ok(reply.payload)
     }
+
+    pub async fn close(&mut self) -> Result<()> {
+        let _ = self.request("bye", json!({})).await;
+        self.ws.close(None).await.context("close websocket")?;
+        Ok(())
+    }
 }

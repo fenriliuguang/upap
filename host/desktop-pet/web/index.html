@@ -6,14 +6,17 @@
   <title>UPAP 桌宠检查器</title>
   <style>
     :root { color-scheme: dark; }
-    body { margin: 0; font-family: sans-serif; background: #161616; color: #eee; }
-    main { display: grid; grid-template-columns: 320px 1fr; min-height: 100vh; }
-    aside { padding: 16px; border-right: 1px solid #333; }
-    canvas { width: 100%; height: 100%; background: #101018; }
+    html, body { height: 100%; }
+    body { margin: 0; font-family: sans-serif; background: #161616; color: #eee; overflow: hidden; }
+    main { display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+    aside { padding: 16px; border-right: 1px solid #333; overflow: auto; }
+    .stage { display: flex; align-items: center; justify-content: center; background: #101018; min-width: 0; }
+    canvas { width: min(100%, calc(100vh * 4 / 3)); height: auto; aspect-ratio: 4 / 3; background: #101018; display: block; }
     button, select { margin: 4px 4px 4px 0; }
     pre { white-space: pre-wrap; font-size: 12px; color: #bbb; }
     .ok { color: #8d8; }
     .err { color: #e88; }
+    h2 { font-size: 13px; color: #aaa; margin: 12px 0 4px; }
   </style>
 </head>
 <body>
@@ -23,27 +26,53 @@
       <p id="status">未连接</p>
       <p>
         <button id="connect">连接</button>
+        <button id="disconnect">断开</button>
+      </p>
+      <h2>动作</h2>
+      <p>
         <button id="nod">点头</button>
-        <button id="happy">微笑</button>
-        <button id="speak">说话</button>
+        <button id="shake">摇头</button>
+        <button id="wave">侧倾</button>
+        <button id="bow">鞠躬</button>
         <button id="wink">侧头眨眼</button>
         <button id="interrupt">打断</button>
       </p>
+      <h2>表情</h2>
+      <p>
+        <button data-exp="expression.happy">微笑</button>
+        <button data-exp="expression.sad">难过</button>
+        <button data-exp="expression.angry">生气</button>
+        <button data-exp="expression.surprised">惊讶</button>
+        <button data-exp="expression.shy">害羞</button>
+        <button data-exp="expression.neutral">平静</button>
+      </p>
+      <h2>说话</h2>
+      <p>
+        <button id="listen">聆听</button>
+        <button id="think">思考</button>
+        <button id="speak">说话</button>
+      </p>
+      <h2>事件</h2>
+      <pre id="events"></pre>
+      <h2>能力与状态</h2>
       <pre id="caps"></pre>
       <pre id="state"></pre>
     </aside>
-    <canvas id="stage" width="800" height="600"></canvas>
+    <div class="stage"><canvas id="stage" width="800" height="600"></canvas></div>
   </main>
   <script>
     const statusEl = document.getElementById("status");
     const capsEl = document.getElementById("caps");
     const stateEl = document.getElementById("state");
+    const eventsEl = document.getElementById("events");
     const canvas = document.getElementById("stage");
     const ctx = canvas.getContext("2d");
+    const protocolPort = "__UPAP_PORT__";
     let ws = null;
     let seq = 0;
     let pending = new Map();
     let snapshot = { channels: {}, speech: "idle", action: null };
+    let events = [];
 
     function send(type, payload) {
       if (!ws || ws.readyState !== 1) {
@@ -57,7 +86,7 @@
     }
 
     function connect() {
-      ws = new WebSocket("ws://127.0.0.1:18765/upap/v1");
+      ws = new WebSocket("ws://127.0.0.1:" + protocolPort + "/upap/v1");
       ws.onopen = async () => {
         statusEl.textContent = "已连接";
         statusEl.className = "ok";
@@ -73,7 +102,12 @@
       };
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
-        if (msg.type === "event") return;
+        if (msg.type === "event") {
+          events.unshift(msg.payload.name + " " + JSON.stringify(msg.payload.data || {}));
+          events = events.slice(0, 8);
+          eventsEl.textContent = events.join("\n");
+          return;
+        }
         const waiter = pending.get(msg.id);
         if (waiter) {
           pending.delete(msg.id);
@@ -85,6 +119,16 @@
         statusEl.textContent = "连接失败，请先启动 upap-pet --serve-only";
         statusEl.className = "err";
       };
+      ws.onclose = () => {
+        statusEl.textContent = "已断开";
+        statusEl.className = "";
+      };
+    }
+
+    async function disconnect() {
+      if (!ws || ws.readyState !== 1) return;
+      try { await send("bye", {}); } catch (_) {}
+      ws.close();
     }
 
     async function poll() {
@@ -107,6 +151,8 @@
       const roll = ch["head.roll"] || 0;
       const left = ch["eye.left.open"] ?? ch["eye.open"] ?? 1;
       const right = ch["eye.right.open"] ?? ch["eye.open"] ?? 1;
+      const gazeX = ch["gaze.x"] || 0;
+      const gazeY = ch["gaze.y"] || 0;
       const mouth = ch["mouth.open"] || 0;
       const form = ch["mouth.form"] || 0;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -117,8 +163,8 @@
       ctx.beginPath();
       ctx.ellipse(0, 0, 140, 170, 0, 0, Math.PI * 2);
       ctx.fill();
-      drawEye(-50, -30, left);
-      drawEye(50, -30, right);
+      drawEye(-50, -30, left, gazeX, gazeY);
+      drawEye(50, -30, right, gazeX, gazeY);
       const smile = Math.max(form, 0);
       const frown = Math.max(-form, 0);
       ctx.strokeStyle = "#633";
@@ -136,20 +182,28 @@
       ctx.fillText("speech: " + snapshot.speech + "  action: " + (snapshot.action || "-") + "  form: " + form.toFixed(2), 16, 24);
     }
 
-    function drawEye(x, y, open) {
+    function drawEye(x, y, open, gazeX, gazeY) {
       ctx.fillStyle = "#fff";
       ctx.beginPath();
       ctx.ellipse(x, y, 22, 16 * Math.max(open, 0.05), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#222";
       ctx.beginPath();
-      ctx.arc(x, y, 7 * Math.max(open, 0.2), 0, Math.PI * 2);
+      ctx.arc(x + gazeX * 8, y + gazeY * 6, 7 * Math.max(open, 0.2), 0, Math.PI * 2);
       ctx.fill();
     }
 
     document.getElementById("connect").onclick = connect;
+    document.getElementById("disconnect").onclick = disconnect;
     document.getElementById("nod").onclick = () => send("action.play", { action: "nod", interrupt: true }).catch(() => {});
-    document.getElementById("happy").onclick = () => send("action.play", { action: "expression.happy", interrupt: true }).catch(() => {});
+    document.getElementById("shake").onclick = () => send("action.play", { action: "shake", interrupt: true }).catch(() => {});
+    document.getElementById("wave").onclick = () => send("action.play", { action: "wave", interrupt: true }).catch(() => {});
+    document.getElementById("bow").onclick = () => send("action.play", { action: "bow", interrupt: true }).catch(() => {});
+    document.querySelectorAll("[data-exp]").forEach((button) => {
+      button.onclick = () => send("action.play", { action: button.dataset.exp, interrupt: true }).catch(() => {});
+    });
+    document.getElementById("listen").onclick = () => send("speech.set", { state: "listening" }).catch(() => {});
+    document.getElementById("think").onclick = () => send("speech.set", { state: "thinking" }).catch(() => {});
     document.getElementById("speak").onclick = () => send("speech.set", { state: "speaking", mouthOpen: 0.7, mouthForm: 0.5 }).catch(() => {});
     document.getElementById("wink").onclick = () => send("track.submit", {
       trackId: "wink-tilt",
@@ -163,6 +217,7 @@
       ]
     }).catch(() => {});
     document.getElementById("interrupt").onclick = () => send("interrupt", { scope: "all" }).catch(() => {});
+    draw();
   </script>
 </body>
 </html>

@@ -8,6 +8,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tracing::{info, warn};
 use upap_proto::{Envelope, DEFAULT_HOST, DEFAULT_PORT, WS_PATH};
 use upap_runtime::{PuppetBackend, Runtime};
+use uuid::Uuid;
 
 pub struct ServerConfig {
     pub host: String,
@@ -82,6 +83,7 @@ async fn handle_connection(
     })
     .await?;
     let (mut sink, mut source) = ws.split();
+    let connection_id = Uuid::new_v4().to_string();
 
     loop {
         tokio::select! {
@@ -92,7 +94,7 @@ async fn handle_connection(
                         let replies = match serde_json::from_str::<Envelope>(&text) {
                             Ok(envelope) => {
                                 let mut guard = runtime.lock().await;
-                                guard.handle(envelope).replies
+                                guard.handle_on(&connection_id, envelope).replies
                             }
                             Err(err) => vec![Envelope::new(
                                 "invalid",
@@ -119,6 +121,13 @@ async fn handle_connection(
                 }
             }
         }
+    }
+    let events_out = {
+        let mut guard = runtime.lock().await;
+        guard.disconnect(&connection_id)
+    };
+    for event in events_out {
+        let _ = events.send(serde_json::to_string(&event).unwrap_or_default());
     }
     Ok(())
 }

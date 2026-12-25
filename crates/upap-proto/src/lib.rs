@@ -202,6 +202,18 @@ impl Capabilities {
             message: format!("channel {id} is not declared"),
         })
     }
+
+    pub fn resolve_action(&self, id: &str) -> Result<(String, Option<DegradeRule>), ProtocolError> {
+        if self.action(id).is_some() {
+            return Ok((id.to_string(), None));
+        }
+        if let Some(rule) = self.degrade.iter().find(|rule| rule.from == id) {
+            if self.action(&rule.to).is_some() {
+                return Ok((rule.to.clone(), Some(rule.clone())));
+            }
+        }
+        Err(ProtocolError::InvalidAction { id: id.to_string() })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

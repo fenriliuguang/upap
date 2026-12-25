@@ -53,6 +53,42 @@ fn maps_yaw_to_live2d_parameter() {
 }
 
 #[test]
+fn live2d_matches_core_suite() {
+    upap_runtime::run_core_suite(|| Box::new(Live2dPuppet::demo()));
+    upap_runtime::run_linked_suite(|| Box::new(Live2dPuppet::linked_eyes()));
+}
+
+#[test]
+fn inspect_omits_missing_mouth_form() {
+    let dir = std::env::temp_dir().join("upap-live2d-partial");
+    let _ = std::fs::create_dir_all(&dir);
+    std::fs::write(
+        dir.join("partial.model3.json"),
+        r#"{
+          "FileReferences": {
+            "Moc": "Partial.moc3",
+            "DisplayInfo": "Partial.cdi3.json"
+          },
+          "Groups": [{ "Name": "EyeBlink", "Ids": ["ParamEyeLOpen", "ParamEyeROpen"] }]
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("Partial.cdi3.json"),
+        r#"{ "Parameters": [
+            { "Id": "ParamAngleX" }, { "Id": "ParamAngleY" }, { "Id": "ParamAngleZ" },
+            { "Id": "ParamEyeLOpen" }, { "Id": "ParamEyeROpen" },
+            { "Id": "ParamEyeBallX" }, { "Id": "ParamEyeBallY" },
+            { "Id": "ParamMouthOpenY" }
+        ] }"#,
+    )
+    .unwrap();
+    let puppet = Live2dPuppet::from_model_path(&dir, Mapping::default_mapping()).unwrap();
+    assert!(puppet.capabilities().channel("mouth.open").is_some());
+    assert!(puppet.capabilities().channel("mouth.form").is_none());
+}
+
+#[test]
 fn host_can_wink_without_native_names() {
     let mut runtime = Runtime::new(Box::new(Live2dPuppet::demo()));
     runtime.handle(Envelope::new(

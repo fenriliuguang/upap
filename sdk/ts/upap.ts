@@ -54,4 +54,12 @@ export class UpapClient {
   state(): Promise<Envelope> {
     return this.request("state.get");
   }
+
+  async close(): Promise<void> {
+    try {
+      await this.request("bye");
+    } finally {
+      this.ws.close();
+    }
+  }
 }

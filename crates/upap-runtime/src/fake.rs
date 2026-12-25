@@ -15,6 +15,10 @@ impl FakePuppet {
         self.capabilities.clone()
     }
 
+    pub fn capabilities_mut(&mut self) -> &mut Capabilities {
+        &mut self.capabilities
+    }
+
     pub fn without_stream() -> Self {
         let mut puppet = Self::full();
         puppet
