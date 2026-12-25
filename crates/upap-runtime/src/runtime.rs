@@ -303,9 +303,7 @@ impl Runtime {
                 id: req.action.clone(),
             })?;
         if self.action.is_some() && !req.interrupt {
-            return Err(ProtocolError::Conflict {
-                message: "another action is active".into(),
-            });
+            return Err(ProtocolError::conflict("another action is active"));
         }
         let mut replies = Vec::new();
         if let Some(rule) = degrade {
@@ -390,6 +388,9 @@ impl Runtime {
             }
             keys.push(key);
         }
+        if let Some(group) = mutex_conflict_in_track(&self.capabilities, &keys) {
+            return Err(ProtocolError::mutex_conflict(&group));
+        }
         let duration_ms = keys.iter().map(|key| key.t_ms).max().unwrap_or(0);
         let source = req.priority.unwrap_or(self.controller_source());
         self.tracks.retain(|track| track.id != req.track_id);
@@ -450,6 +451,7 @@ impl Runtime {
             req.priority.unwrap_or(self.controller_source())
         };
         let mut events = Vec::new();
+        let mut writes = Vec::new();
         for (channel, value) in req.values {
             let (resolved, degrade) = self.capabilities.resolve_channel(&channel)?;
             if let Some(rule) = degrade {
@@ -462,7 +464,14 @@ impl Runtime {
                 .ok_or_else(|| ProtocolError::InvalidChannel {
                     id: resolved.clone(),
                 })?;
-            self.write_channel(source, &resolved, clamped, WriteKind::Hold);
+            writes.push((resolved, clamped));
+        }
+        let resolved_ids: Vec<&str> = writes.iter().map(|(channel, _)| channel.as_str()).collect();
+        if let Some(group) = self.capabilities.mutex_conflict(resolved_ids) {
+            return Err(ProtocolError::mutex_conflict(&group));
+        }
+        for (channel, value) in writes {
+            self.write_channel(source, &channel, value, WriteKind::Hold);
         }
         self.apply();
         let mut replies = vec![Envelope::new(envelope.id.clone(), "ok", json!({}))];
@@ -768,11 +777,26 @@ impl Runtime {
             WriteKind::Hold => slot.hold = Some(incoming),
             WriteKind::Transient => slot.transient = Some(incoming),
         }
+        self.release_mutex_siblings(source, channel);
+    }
+
+    fn release_mutex_siblings(&mut self, source: Source, channel: &str) {
+        let Some(group) = self.capabilities.mutex_group_for_channel(channel).cloned() else {
+            return;
+        };
+        if let Some(layer) = self.layers.get_mut(&source) {
+            for sibling in group.channels {
+                if sibling != channel {
+                    layer.remove(&sibling);
+                }
+            }
+        }
     }
 
     fn resolved_channels(&self) -> (BTreeMap<String, f32>, BTreeMap<String, Source>) {
         let mut channels = BTreeMap::new();
         let mut owners = BTreeMap::new();
+        let mut seqs = BTreeMap::new();
         for decl in &self.capabilities.channels {
             let mut chosen = decl.default;
             let mut owner = Source::Idle;
@@ -793,8 +817,52 @@ impl Runtime {
             }
             channels.insert(decl.id.clone(), chosen);
             owners.insert(decl.id.clone(), owner);
+            seqs.insert(decl.id.clone(), best_seq);
         }
+        self.mask_mutex_losers(&mut channels, &mut owners, &seqs);
         (channels, owners)
+    }
+
+    fn mask_mutex_losers(
+        &self,
+        channels: &mut BTreeMap<String, f32>,
+        owners: &mut BTreeMap<String, Source>,
+        seqs: &BTreeMap<String, u64>,
+    ) {
+        for group in &self.capabilities.mutex_groups {
+            let mut winner: Option<(String, Source, u64)> = None;
+            for channel in &group.channels {
+                let owner = owners.get(channel).copied().unwrap_or(Source::Idle);
+                if owner == Source::Idle {
+                    continue;
+                }
+                let seq = seqs.get(channel).copied().unwrap_or(0);
+                let better = match &winner {
+                    None => true,
+                    Some((_, best_owner, best_seq)) => {
+                        owner > *best_owner || (owner == *best_owner && seq >= *best_seq)
+                    }
+                };
+                if better {
+                    winner = Some((channel.clone(), owner, seq));
+                }
+            }
+            let Some((winner_channel, _, _)) = winner else {
+                continue;
+            };
+            for channel in &group.channels {
+                if channel == &winner_channel {
+                    continue;
+                }
+                if owners.get(channel).copied().unwrap_or(Source::Idle) == Source::Idle {
+                    continue;
+                }
+                if let Some(decl) = self.capabilities.channel(channel) {
+                    channels.insert(channel.clone(), decl.default);
+                    owners.insert(channel.clone(), Source::Idle);
+                }
+            }
+        }
     }
 
     fn apply(&mut self) {
@@ -945,6 +1013,25 @@ impl Runtime {
             .unwrap(),
         )
     }
+}
+
+fn mutex_conflict_in_track(
+    capabilities: &upap_proto::Capabilities,
+    keys: &[TrackKey],
+) -> Option<upap_proto::MutexGroup> {
+    let mut by_time: BTreeMap<u64, Vec<&str>> = BTreeMap::new();
+    for key in keys {
+        by_time
+            .entry(key.t_ms)
+            .or_default()
+            .push(key.channel.as_str());
+    }
+    for channels in by_time.into_values() {
+        if let Some(group) = capabilities.mutex_conflict(channels) {
+            return Some(group);
+        }
+    }
+    None
 }
 
 fn sample_keys(keys: &[&TrackKey], elapsed: u64) -> f32 {

@@ -110,6 +110,12 @@ Every message is an envelope:
       "to": "eye.open"
     }
   ],
+  "mutexGroups": [
+    {
+      "id": "mouth.viseme",
+      "channels": ["mouth.aa", "mouth.ih", "mouth.ou", "mouth.ee", "mouth.oh"]
+    }
+  ],
   "extensions": []
 }
 ```
@@ -127,6 +133,8 @@ Optional viseme profile channels: `mouth.aa`, `mouth.ih`, `mouth.ou`, `mouth.ee`
 Speech states: `idle`, `listening`, `thinking`, `speaking`.
 
 A puppet MAY omit any core item. A puppet MUST declare what it supports. Extensions MUST use a dotted namespace such as `vendor.live2d.cat_ears`.
+
+A puppet MAY declare `mutexGroups`. Each group lists channels that MUST NOT be active together.
 
 ### 5.2 Degradation
 
@@ -195,6 +203,14 @@ Priority, highest first: `manual` > `ai` > `tracking` > `idle`.
 - Idle owns automatic blink, breath, and rest pose when no higher layer claims those channels.
 
 Actions and tracks inherit the controller `source` unless the payload sets `priority`.
+
+Same-layer mutex groups:
+
+- A single `channel.set` or `channel.stream` request MUST NOT write two channels from the same mutex group. The puppet MUST reject that request with `conflict`.
+- A `track.submit` MUST NOT key two channels from the same mutex group at the same `tMs`. The puppet MUST reject that request with `conflict`.
+- A later write to one group member on a layer MUST release the other members of that group on the same layer.
+- After layered arbitration, if more than one group member is still active, the runtime MUST keep the member with the highest source, then the later sequence, and MUST show the other members at their defaults.
+- Writes to channels outside the group are unchanged.
 
 ## 10. State and events
 

@@ -1,0 +1,17 @@
+[package]
+name = "upap-adapter-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "UPAP adapter SDK: mapping files, capability helpers, and a mapped software backend"
+
+[dependencies]
+upap-proto.workspace = true
+upap-runtime.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+upap-runtime.workspace = true

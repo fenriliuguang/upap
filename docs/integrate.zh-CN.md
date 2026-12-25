@@ -11,6 +11,8 @@
 
 同一 puppet 可以同时连接多个 controller。手动层高于 AI，AI 高于追踪。
 
+若能力清单声明了 `mutexGroups`，同一请求不要同时写入同一组的两个通道。较新的同层写入会释放同组其他通道。
+
 ## 最小控制
 
 ```json
@@ -25,6 +27,7 @@
 
 - Live2D：默认映射见 `adapters/live2d/mapping.default.json`。可用 `--live2d` 读取 `model3.json` / `cdi3.json`。
 - VRM：默认映射见 `adapters/vrm/mapping.default.json`。可用 `--vrm` 读取 `.vrm` 或 GLB。
+- 第三方后端：使用 `sdk/adapter` 的 `Mapping`、`face_capabilities` 和 `MappedPuppet`。
 - 自定义映射：`--mapping path/to/mapping.json`
 
 Cubism SDK 需按 Live2D 许可自行接入。当前适配器暴露 `native_snapshot()`，供后续绑定使用。
@@ -33,6 +36,7 @@ Cubism SDK 需按 Live2D 许可自行接入。当前适配器暴露 `native_snap
 
 - Rust：`sdk/rust`
 - TypeScript：`sdk/ts/upap.ts`
+- 适配器：`sdk/adapter`
 - 调试器：`cargo run -p upap --bin upap-debug`
 
 `upap_sdk::capability_tools` 会把能力清单转成给宿主或大模型用的工具描述。这不是官方 MCP 绑定。

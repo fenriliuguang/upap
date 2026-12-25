@@ -179,6 +179,8 @@ pub struct Capabilities {
     #[serde(default)]
     pub degrade: Vec<DegradeRule>,
     #[serde(default)]
+    pub mutex_groups: Vec<MutexGroup>,
+    #[serde(default)]
     pub extensions: Vec<String>,
 }
 
@@ -211,6 +213,44 @@ impl Capabilities {
             id: id.to_string(),
             message: format!("channel {id} is not declared"),
         })
+    }
+
+    pub fn mutex_group_for_channel(&self, channel: &str) -> Option<&MutexGroup> {
+        self.mutex_groups
+            .iter()
+            .find(|group| group.channels.iter().any(|item| item == channel))
+    }
+
+    pub fn mutex_conflict<'a>(
+        &self,
+        channels: impl IntoIterator<Item = &'a str>,
+    ) -> Option<MutexGroup> {
+        let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+        for channel in channels {
+            let Some(group) = self.mutex_group_for_channel(channel) else {
+                continue;
+            };
+            if let Some(previous) = seen.get(group.id.as_str()) {
+                if *previous != channel {
+                    return Some(group.clone());
+                }
+            } else {
+                seen.insert(group.id.as_str(), channel);
+            }
+        }
+        None
+    }
+
+    pub fn sync_mutex_groups(&mut self) {
+        for group in &mut self.mutex_groups {
+            group
+                .channels
+                .retain(|channel| self.channels.iter().any(|decl| decl.id == *channel));
+            group.channels.sort();
+            group.channels.dedup();
+        }
+        self.mutex_groups
+            .retain(|group| group.channels.len() >= 2 && !group.id.is_empty());
     }
 
     pub fn resolve_action(&self, id: &str) -> Result<(String, Option<DegradeRule>), ProtocolError> {
@@ -277,6 +317,29 @@ pub struct SpeechDecl {
 pub struct DegradeRule {
     pub from: String,
     pub to: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MutexGroup {
+    pub id: String,
+    pub channels: Vec<String>,
+}
+
+pub fn viseme_mutex_group(capabilities: &Capabilities) -> Option<MutexGroup> {
+    let channels: Vec<String> = vocab::VISEMES
+        .iter()
+        .filter(|id| capabilities.channel(id).is_some())
+        .map(|id| (*id).to_string())
+        .collect();
+    if channels.len() >= 2 {
+        Some(MutexGroup {
+            id: "mouth.viseme".into(),
+            channels,
+        })
+    } else {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -388,7 +451,7 @@ pub enum ProtocolError {
     #[error("invalid action {id}")]
     InvalidAction { id: String },
     #[error("{message}")]
-    Conflict { message: String },
+    Conflict { message: String, details: Value },
     #[error("{message}")]
     Rejected { message: String },
 }
@@ -413,12 +476,30 @@ impl ProtocolError {
             Self::UnsupportedCapability { id, .. }
             | Self::InvalidChannel { id }
             | Self::InvalidAction { id } => json!({ "id": id }),
+            Self::Conflict { details, .. } => details.clone(),
             _ => json!({}),
         };
         ErrorPayload {
             code: self.code().to_string(),
             message: self.to_string(),
             details,
+        }
+    }
+
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::Conflict {
+            message: message.into(),
+            details: json!({}),
+        }
+    }
+
+    pub fn mutex_conflict(group: &MutexGroup) -> Self {
+        Self::Conflict {
+            message: format!(
+                "mutex group {} allows only one channel in the same request",
+                group.id
+            ),
+            details: json!({ "group": group.id, "channels": group.channels }),
         }
     }
 }

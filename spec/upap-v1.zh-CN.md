@@ -110,6 +110,12 @@ v1 会话包含一个 puppet 和一个或多个 controller。controller 需要�
       "to": "eye.open"
     }
   ],
+  "mutexGroups": [
+    {
+      "id": "mouth.viseme",
+      "channels": ["mouth.aa", "mouth.ih", "mouth.ou", "mouth.ee", "mouth.oh"]
+    }
+  ],
   "extensions": []
 }
 ```
@@ -127,6 +133,8 @@ v1 会话包含一个 puppet 和一个或多个 controller。controller 需要�
 说话状态：`idle`、`listening`、`thinking`、`speaking`。
 
 形象可以缺少任意核心项，但必须声明自己支持什么。扩展必须使用带点号的命名空间，例如 `vendor.live2d.cat_ears`。
+
+形象可以声明 `mutexGroups`。每一组列出不得同时处于活跃状态的通道。
 
 ### 5.2 降级
 
@@ -195,6 +203,14 @@ v1 包含说话状态和口型驱动，不传输音频。宿主自行播放音�
 - 当没有更高层占用时，idle 负责自动眨眼、呼吸和休息姿态。
 
 动作和时间轴继承 controller 的 `source`，除非 payload 显式设置 `priority`。
+
+同层互斥组：
+
+- 单次 `channel.set` 或 `channel.stream` 不得同时写入同一互斥组的两个通道。puppet 必须用 `conflict` 拒绝该请求。
+- `track.submit` 不得在同一 `tMs` 为同一互斥组的两个通道写关键帧。puppet 必须用 `conflict` 拒绝该请求。
+- 同一层上对某个组成员的较新写入，必须释放该层上同组其他成员。
+- 分层仲裁之后，如果仍有多个组成员处于活跃状态，运行时必须保留来源更高、其次序号更新的成员，并把其他成员显示为默认值。
+- 组外通道的写入不受影响。
 
 ## 10. 状态与事件
 

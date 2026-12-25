@@ -39,6 +39,9 @@ pub fn run_core_suite(make: impl Fn() -> Box<dyn PuppetBackend>) {
     speech_interrupt_resets_owned_mouth(make());
     unknown_type_is_rejected(make());
     bye_ends_session(make());
+    mutex_group_later_write_wins(make());
+    mutex_group_request_conflict(make());
+    mutex_group_cross_layer_masks_loser(make());
 }
 
 pub fn run_linked_suite(make: impl Fn() -> Box<dyn PuppetBackend>) {
@@ -455,6 +458,137 @@ fn viseme_degrades_to_mouth_open() {
         .iter()
         .any(|item| item.ty == "event" && item.payload["name"] == "degraded"));
     assert!((runtime.snapshot().channels["mouth.open"] - 0.7).abs() < 0.001);
+}
+
+fn mutex_group_later_write_wins(backend: Box<dyn PuppetBackend>) {
+    let mut runtime = Runtime::new(backend);
+    if runtime
+        .capabilities()
+        .mutex_group_for_channel("mouth.aa")
+        .is_none()
+        || runtime.capabilities().channel("mouth.ih").is_none()
+    {
+        return;
+    }
+    hello(&mut runtime, Source::Ai);
+    let first = request(
+        &mut runtime,
+        "2",
+        "channel.set",
+        json!({ "values": { "mouth.aa": 0.9 } }),
+    );
+    assert_eq!(first.ty, "ok");
+    let second = request(
+        &mut runtime,
+        "3",
+        "channel.set",
+        json!({ "values": { "mouth.ih": 0.6 } }),
+    );
+    assert_eq!(second.ty, "ok");
+    let snap = runtime.snapshot();
+    assert!((snap.channels["mouth.ih"] - 0.6).abs() < 0.001);
+    assert!(snap.channels["mouth.aa"] < 0.05);
+    assert_eq!(snap.owners["mouth.ih"], "ai");
+}
+
+fn mutex_group_request_conflict(backend: Box<dyn PuppetBackend>) {
+    let mut runtime = Runtime::new(backend);
+    if runtime
+        .capabilities()
+        .mutex_group_for_channel("mouth.aa")
+        .is_none()
+        || runtime.capabilities().channel("mouth.ih").is_none()
+    {
+        return;
+    }
+    hello(&mut runtime, Source::Ai);
+    let reply = request(
+        &mut runtime,
+        "2",
+        "channel.set",
+        json!({ "values": { "mouth.aa": 0.8, "mouth.ih": 0.3 } }),
+    );
+    assert_eq!(reply.ty, "error");
+    assert_eq!(reply.payload["code"], "conflict");
+    assert_eq!(reply.payload["details"]["group"], "mouth.viseme");
+    let track = request(
+        &mut runtime,
+        "3",
+        "track.submit",
+        json!({
+            "trackId": "two-visemes",
+            "keys": [
+                { "tMs": 0, "channel": "mouth.aa", "value": 0.7 },
+                { "tMs": 0, "channel": "mouth.ih", "value": 0.4 }
+            ]
+        }),
+    );
+    assert_eq!(track.ty, "error");
+    assert_eq!(track.payload["code"], "conflict");
+}
+
+fn mutex_group_cross_layer_masks_loser(backend: Box<dyn PuppetBackend>) {
+    let mut runtime = Runtime::new(backend);
+    if runtime
+        .capabilities()
+        .mutex_group_for_channel("mouth.aa")
+        .is_none()
+        || runtime.capabilities().channel("mouth.ih").is_none()
+    {
+        return;
+    }
+    runtime.handle_on(
+        "ai",
+        Envelope::new(
+            "h-ai",
+            "hello",
+            json!({
+                "role": "controller",
+                "protocol": "upap",
+                "version": "1.0",
+                "name": "ai",
+                "source": "ai",
+            }),
+        ),
+    );
+    runtime.handle_on(
+        "manual",
+        Envelope::new(
+            "h-manual",
+            "hello",
+            json!({
+                "role": "controller",
+                "protocol": "upap",
+                "version": "1.0",
+                "name": "manual",
+                "source": "manual",
+            }),
+        ),
+    );
+    runtime.handle_on(
+        "ai",
+        Envelope::new(
+            "a1",
+            "channel.set",
+            json!({ "values": { "mouth.aa": 0.85 } }),
+        ),
+    );
+    runtime.handle_on(
+        "manual",
+        Envelope::new(
+            "m1",
+            "channel.set",
+            json!({ "values": { "mouth.ih": 0.5 } }),
+        ),
+    );
+    let snap = runtime.snapshot();
+    assert!((snap.channels["mouth.ih"] - 0.5).abs() < 0.001);
+    assert!(snap.channels["mouth.aa"] < 0.05);
+    assert_eq!(snap.owners["mouth.ih"], "manual");
+    runtime.disconnect("manual");
+    let restored = runtime.snapshot();
+    assert!((restored.channels["mouth.aa"] - 0.85).abs() < 0.001);
+    assert_eq!(restored.owners["mouth.aa"], "ai");
 }
 
 fn action_degrade_when_declared() {

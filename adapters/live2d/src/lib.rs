@@ -6,10 +6,9 @@
 
 mod inspect;
 
-use serde::Deserialize;
-use std::collections::{BTreeMap, HashMap};
-use std::fs;
+use std::collections::BTreeMap;
 use std::path::Path;
+use upap_adapter_sdk::{expression_matches, prune_degrade_rules};
 use upap_proto::{
     core_actions, core_expressions, default_channel, Capabilities, DegradeRule, PuppetInfo,
     SpeechDecl,
@@ -17,39 +16,10 @@ use upap_proto::{
 use upap_runtime::{ApplyReport, Pose, PuppetBackend};
 
 pub use inspect::{inspect_live2d, Live2dInspect};
+pub use upap_adapter_sdk::{Mapping, NativeTarget};
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct Mapping {
-    pub backend: String,
-    #[serde(default)]
-    pub channels: HashMap<String, NativeTarget>,
-    #[serde(default)]
-    pub actions: HashMap<String, NativeTarget>,
-    #[serde(default)]
-    pub expressions: HashMap<String, NativeTarget>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct NativeTarget {
-    pub native: String,
-    #[serde(default = "one")]
-    pub scale: f32,
-}
-
-fn one() -> f32 {
-    1.0
-}
-
-impl Mapping {
-    pub fn default_mapping() -> Self {
-        serde_json::from_str(include_str!("../mapping.default.json"))
-            .expect("default live2d mapping")
-    }
-
-    pub fn from_path(path: impl AsRef<Path>) -> Result<Self, String> {
-        let text = fs::read_to_string(path.as_ref()).map_err(|err| err.to_string())?;
-        serde_json::from_str(&text).map_err(|err| err.to_string())
-    }
+pub fn default_mapping() -> Mapping {
+    Mapping::from_json(include_str!("../mapping.default.json")).expect("default live2d mapping")
 }
 
 pub struct Live2dPuppet {
@@ -61,11 +31,11 @@ pub struct Live2dPuppet {
 
 impl Live2dPuppet {
     pub fn demo() -> Self {
-        Self::new(true, Mapping::default_mapping())
+        Self::new(true, default_mapping())
     }
 
     pub fn linked_eyes() -> Self {
-        Self::new(false, Mapping::default_mapping())
+        Self::new(false, default_mapping())
     }
 
     pub fn from_model_path(path: impl AsRef<Path>, mapping: Mapping) -> Result<Self, String> {
@@ -77,26 +47,8 @@ impl Live2dPuppet {
             puppet.retain_available_channels(&info.parameters);
         }
         puppet.retain_available_expressions(&info.expressions);
-        puppet.prune_degrade_rules();
+        prune_degrade_rules(&mut puppet.capabilities);
         Ok(puppet)
-    }
-
-    fn prune_degrade_rules(&mut self) {
-        let channels: Vec<String> = self
-            .capabilities
-            .channels
-            .iter()
-            .map(|channel| channel.id.clone())
-            .collect();
-        let actions: Vec<String> = self
-            .capabilities
-            .actions
-            .iter()
-            .map(|action| action.id.clone())
-            .collect();
-        self.capabilities.degrade.retain(|rule| {
-            channels.iter().any(|id| id == &rule.to) || actions.iter().any(|id| id == &rule.to)
-        });
     }
 
     fn retain_available_expressions(&mut self, expressions: &[String]) {
@@ -217,6 +169,7 @@ impl Live2dPuppet {
                 mouth: vec!["amplitude".into()],
             },
             degrade,
+            mutex_groups: vec![],
             extensions: vec!["vendor.live2d.parameter".into()],
         };
         Self {
@@ -267,14 +220,4 @@ impl PuppetBackend for Live2dPuppet {
     fn stop_native_action(&mut self) {
         self.native.retain(|name, _| !name.starts_with("clip."));
     }
-}
-
-fn expression_matches(available: &[String], action_id: &str, native: &str) -> bool {
-    let short = action_id.trim_start_matches("expression.");
-    available.iter().any(|name| {
-        name.eq_ignore_ascii_case(native)
-            || name.eq_ignore_ascii_case(action_id)
-            || name.eq_ignore_ascii_case(short)
-            || name.eq_ignore_ascii_case(&format!("exp_{short}"))
-    })
 }
