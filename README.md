@@ -44,3 +44,14 @@ Default protocol endpoint: `ws://127.0.0.1:18765/upap/v1`
 - `upap-debug` interactive controller debugger
 
 接入说明见 [`docs/integrate.zh-CN.md`](docs/integrate.zh-CN.md)。
+
+计划进度见 [`docs/plan-status.md`](docs/plan-status.md)（中文对照：[`docs/plan-status.zh-CN.md`](docs/plan-status.zh-CN.md)）。
+
+## License
+
+This project is licensed under the [Apache License 2.0](LICENSE).
+
+本项目使用 [Apache License 2.0](LICENSE)。
+
+Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md)  
+Security: [`SECURITY.md`](SECURITY.md)
