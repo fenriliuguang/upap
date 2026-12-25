@@ -88,6 +88,10 @@ async fn disconnect_returns_puppet_to_idle() {
         )
         .await
         .unwrap();
+    let events = client.drain_events();
+    assert!(events
+        .iter()
+        .any(|event| event.payload["name"] == "puppet.ready"));
     client.close().await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
 
@@ -96,4 +100,54 @@ async fn disconnect_returns_puppet_to_idle() {
         .expect("reconnect");
     let state = again.state().await.unwrap();
     assert_eq!(state["speech"], "idle");
+}
+
+#[tokio::test]
+async fn rejects_wrong_hello_version_and_binary_frames() {
+    let port = 18994;
+    tokio::spawn(async move {
+        let _ = upap::serve(
+            Box::new(Live2dPuppet::demo()),
+            ServerConfig {
+                host: "127.0.0.1".into(),
+                port,
+            },
+        )
+        .await;
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+
+    let url = format!("ws://127.0.0.1:{port}/upap/v1");
+    let (mut ws, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
+    use futures_util::{SinkExt, StreamExt};
+    ws.send(tokio_tungstenite::tungstenite::Message::Text(
+        serde_json::json!({
+            "v": 1,
+            "id": "h1",
+            "type": "hello",
+            "payload": {
+                "role": "controller",
+                "protocol": "upap",
+                "version": "0.9",
+                "name": "bad-version",
+                "source": "ai"
+            }
+        })
+        .to_string(),
+    ))
+    .await
+    .unwrap();
+    let reply = ws.next().await.unwrap().unwrap();
+    let envelope: upap_proto::Envelope = serde_json::from_str(reply.to_text().unwrap()).unwrap();
+    assert_eq!(envelope.ty, "error");
+    assert_eq!(envelope.payload["code"], "rejected");
+
+    ws.send(tokio_tungstenite::tungstenite::Message::Binary(vec![
+        1, 2, 3,
+    ]))
+    .await
+    .unwrap();
+    let reply = ws.next().await.unwrap().unwrap();
+    let envelope: upap_proto::Envelope = serde_json::from_str(reply.to_text().unwrap()).unwrap();
+    assert_eq!(envelope.payload["code"], "invalid_message");
 }

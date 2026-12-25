@@ -33,3 +33,6 @@ Cubism SDK 需按 Live2D 许可自行接入。当前适配器暴露 `native_snap
 
 - Rust：`sdk/rust`
 - TypeScript：`sdk/ts/upap.ts`
+- 调试器：`cargo run -p upap --bin upap-debug`
+
+`upap_sdk::capability_tools` 会把能力清单转成给宿主或大模型用的工具描述。这不是官方 MCP 绑定。

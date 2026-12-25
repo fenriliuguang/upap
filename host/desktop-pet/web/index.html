@@ -10,8 +10,15 @@
     body { margin: 0; font-family: sans-serif; background: #161616; color: #eee; overflow: hidden; }
     main { display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
     aside { padding: 16px; border-right: 1px solid #333; overflow: auto; }
-    .stage { display: flex; align-items: center; justify-content: center; background: #101018; min-width: 0; }
+    .stage { display: flex; align-items: center; justify-content: center; background: #101018; min-width: 0; min-height: 0; }
     canvas { width: min(100%, calc(100vh * 4 / 3)); height: auto; aspect-ratio: 4 / 3; background: #101018; display: block; }
+    @media (max-width: 800px) {
+      body { overflow: auto; }
+      main { display: flex; flex-direction: column; height: auto; min-height: 100vh; }
+      .stage { order: -1; min-height: 280px; padding: 12px 0; }
+      aside { border-right: 0; border-top: 1px solid #333; overflow: visible; }
+      canvas { width: min(100%, 92vw); }
+    }
     button, select { margin: 4px 4px 4px 0; }
     pre { white-space: pre-wrap; font-size: 12px; color: #bbb; }
     .ok { color: #8d8; }
@@ -35,6 +42,7 @@
         <button id="wave">侧倾</button>
         <button id="bow">鞠躬</button>
         <button id="wink">侧头眨眼</button>
+        <button id="stop">停止动作</button>
         <button id="interrupt">打断</button>
       </p>
       <h2>表情</h2>
@@ -51,6 +59,11 @@
         <button id="listen">聆听</button>
         <button id="think">思考</button>
         <button id="speak">说话</button>
+      </p>
+      <h2>视线</h2>
+      <p>
+        <label>左右 <input id="gazeX" type="range" min="-1" max="1" step="0.05" value="0" /></label><br />
+        <label>上下 <input id="gazeY" type="range" min="-1" max="1" step="0.05" value="0" /></label>
       </p>
       <h2>事件</h2>
       <pre id="events"></pre>
@@ -73,6 +86,11 @@
     let pending = new Map();
     let snapshot = { channels: {}, speech: "idle", action: null };
     let events = [];
+
+    function resetGazeControls() {
+      document.getElementById("gazeX").value = "0";
+      document.getElementById("gazeY").value = "0";
+    }
 
     function send(type, payload) {
       if (!ws || ws.readyState !== 1) {
@@ -122,6 +140,7 @@
       ws.onclose = () => {
         statusEl.textContent = "已断开";
         statusEl.className = "";
+        resetGazeControls();
       };
     }
 
@@ -137,6 +156,10 @@
         const reply = await send("state.get", {});
         snapshot = reply.payload;
         stateEl.textContent = JSON.stringify(snapshot, null, 2);
+        const gazeX = document.getElementById("gazeX");
+        const gazeY = document.getElementById("gazeY");
+        if (document.activeElement !== gazeX) gazeX.value = String(snapshot.channels?.["gaze.x"] ?? 0);
+        if (document.activeElement !== gazeY) gazeY.value = String(snapshot.channels?.["gaze.y"] ?? 0);
       } catch (err) {
         stateEl.textContent = String(err.message || err);
       }
@@ -216,7 +239,16 @@
         { tMs: 520, channel: "head.roll", value: 0, ease: "easeInOut" }
       ]
     }).catch(() => {});
-    document.getElementById("interrupt").onclick = () => send("interrupt", { scope: "all" }).catch(() => {});
+    document.getElementById("interrupt").onclick = () => send("interrupt", { scope: "all" }).then(() => resetGazeControls()).catch(() => {});
+    document.getElementById("stop").onclick = () => send("action.stop", {}).catch(() => {});
+    const sendGaze = () => send("channel.set", {
+      values: {
+        "gaze.x": Number(document.getElementById("gazeX").value),
+        "gaze.y": Number(document.getElementById("gazeY").value)
+      }
+    }).catch(() => {});
+    document.getElementById("gazeX").oninput = sendGaze;
+    document.getElementById("gazeY").oninput = sendGaze;
     draw();
   </script>
 </body>

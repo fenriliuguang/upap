@@ -46,6 +46,11 @@ impl FakePuppet {
             default_channel("gaze.y"),
             default_channel("mouth.open"),
             default_channel("mouth.form"),
+            default_channel("mouth.aa"),
+            default_channel("mouth.ih"),
+            default_channel("mouth.ou"),
+            default_channel("mouth.ee"),
+            default_channel("mouth.oh"),
         ];
         let mut degrade = Vec::new();
         if split_eyes {
@@ -78,6 +83,7 @@ impl FakePuppet {
                     "face".into(),
                     "speech".into(),
                     "stream".into(),
+                    "viseme".into(),
                 ],
             },
             actions,

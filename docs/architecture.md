@@ -17,4 +17,6 @@ The host never sends `ParamAngleX` or `Blink_L`. Those names exist only in adapt
 
 Cubism and other closed runtimes can bind later through the adapter's native snapshot. The protocol does not depend on them.
 
-When a model file is supplied, adapters declare only the channels that file can actually drive. Missing split-eye or action names degrade when a rule exists.
+When a model file is supplied, adapters declare only the channels and expressions that file can actually drive. Missing split-eye, viseme, or action names degrade when a rule exists.
+
+`upap-debug` is the local controller debugger. Hosts and future AI bindings can also read `capability_tools()` instead of inventing engine-specific commands. Official MCP binding stays out of v1.

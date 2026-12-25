@@ -33,5 +33,202 @@
     "ts": { "type": "integer", "minimum": 0 },
     "payload": { "type": "object" }
   },
-  "additionalProperties": true
+  "additionalProperties": true,
+  "allOf": [
+    { "$ref": "#/$defs/payloadByType" }
+  ],
+  "$defs": {
+    "source": { "enum": ["idle", "tracking", "ai", "manual"] },
+    "channelMap": {
+      "type": "object",
+      "additionalProperties": { "type": "number" }
+    },
+    "hello": {
+      "type": "object",
+      "required": ["role", "protocol", "version"],
+      "properties": {
+        "role": { "const": "controller" },
+        "protocol": { "const": "upap" },
+        "version": { "const": "1.0" },
+        "name": { "type": "string" },
+        "source": { "$ref": "#/$defs/source" }
+      },
+      "additionalProperties": true
+    },
+    "welcome": {
+      "type": "object",
+      "required": ["sessionId", "puppetId", "protocol", "version", "capabilities"],
+      "properties": {
+        "sessionId": { "type": "string" },
+        "puppetId": { "type": "string" },
+        "protocol": { "const": "upap" },
+        "version": { "const": "1.0" },
+        "capabilities": { "$ref": "#/$defs/capabilities" }
+      },
+      "additionalProperties": true
+    },
+    "capabilities": {
+      "type": "object",
+      "required": ["puppet", "actions", "channels", "speech"],
+      "properties": {
+        "puppet": {
+          "type": "object",
+          "required": ["id", "name", "backend", "profiles"],
+          "properties": {
+            "id": { "type": "string" },
+            "name": { "type": "string" },
+            "backend": { "type": "string" },
+            "profiles": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "actions": { "type": "array" },
+        "channels": { "type": "array" },
+        "speech": { "type": "object" },
+        "degrade": { "type": "array" },
+        "extensions": { "type": "array" }
+      },
+      "additionalProperties": true
+    },
+    "actionPlay": {
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "action": { "type": "string" },
+        "interrupt": { "type": "boolean" },
+        "priority": { "$ref": "#/$defs/source" }
+      },
+      "additionalProperties": true
+    },
+    "actionStop": {
+      "type": "object",
+      "properties": { "action": { "type": "string" } },
+      "additionalProperties": true
+    },
+    "interrupt": {
+      "type": "object",
+      "properties": {
+        "scope": { "enum": ["all", "actions", "tracks", "speech"] }
+      },
+      "additionalProperties": true
+    },
+    "trackSubmit": {
+      "type": "object",
+      "required": ["trackId", "keys"],
+      "properties": {
+        "trackId": { "type": "string" },
+        "priority": { "$ref": "#/$defs/source" },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["tMs", "channel", "value"],
+            "properties": {
+              "tMs": { "type": "integer", "minimum": 0 },
+              "channel": { "type": "string" },
+              "value": { "type": "number" },
+              "ease": { "enum": ["linear", "easeIn", "easeOut", "easeInOut"] }
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "trackCancel": {
+      "type": "object",
+      "required": ["trackId"],
+      "properties": { "trackId": { "type": "string" } },
+      "additionalProperties": true
+    },
+    "channelWrite": {
+      "type": "object",
+      "required": ["values"],
+      "properties": {
+        "values": { "$ref": "#/$defs/channelMap" },
+        "priority": { "$ref": "#/$defs/source" }
+      },
+      "additionalProperties": true
+    },
+    "speechSet": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": { "enum": ["idle", "listening", "thinking", "speaking"] },
+        "mouthOpen": { "type": "number" },
+        "mouthForm": { "type": "number" }
+      },
+      "additionalProperties": true
+    },
+    "stateSnapshot": {
+      "type": "object",
+      "required": ["speech", "action", "tracks", "channels", "owners"],
+      "properties": {
+        "speech": { "type": "string" },
+        "action": { "type": ["string", "null"] },
+        "tracks": { "type": "array", "items": { "type": "string" } },
+        "channels": { "$ref": "#/$defs/channelMap" },
+        "owners": { "type": "object", "additionalProperties": { "$ref": "#/$defs/source" } }
+      },
+      "additionalProperties": true
+    },
+    "event": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "enum": [
+            "action.started",
+            "action.finished",
+            "action.interrupted",
+            "track.started",
+            "track.finished",
+            "track.cancelled",
+            "speech.changed",
+            "degraded",
+            "puppet.ready"
+          ]
+        },
+        "data": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "enum": [
+            "invalid_message",
+            "unknown_type",
+            "session_required",
+            "unsupported_capability",
+            "invalid_channel",
+            "invalid_action",
+            "conflict",
+            "rejected"
+          ]
+        },
+        "message": { "type": "string" },
+        "details": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "payloadByType": {
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "hello" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/hello" } } } },
+        { "if": { "properties": { "type": { "const": "welcome" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/welcome" } } } },
+        { "if": { "properties": { "type": { "const": "action.play" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/actionPlay" } } } },
+        { "if": { "properties": { "type": { "const": "action.stop" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/actionStop" } } } },
+        { "if": { "properties": { "type": { "const": "interrupt" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/interrupt" } } } },
+        { "if": { "properties": { "type": { "const": "track.submit" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/trackSubmit" } } } },
+        { "if": { "properties": { "type": { "const": "track.cancel" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/trackCancel" } } } },
+        { "if": { "properties": { "type": { "const": "channel.set" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/channelWrite" } } } },
+        { "if": { "properties": { "type": { "const": "channel.stream" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/channelWrite" } } } },
+        { "if": { "properties": { "type": { "const": "speech.set" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/speechSet" } } } },
+        { "if": { "properties": { "type": { "const": "state.snapshot" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/stateSnapshot" } } } },
+        { "if": { "properties": { "type": { "const": "event" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/event" } } } },
+        { "if": { "properties": { "type": { "const": "error" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/error" } } } }
+      ]
+    }
+  }
 }

@@ -22,11 +22,19 @@ tracing-subscriber.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 uuid.workspace = true
+upap-sdk.workspace = true
 
 [dev-dependencies]
-upap-sdk.workspace = true
 upap-adapter-live2d.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+upap-proto.workspace = true
 
 [[bin]]
 name = "upap-server"
 path = "src/main.rs"
+
+[[bin]]
+name = "upap-debug"
+path = "src/debug.rs"

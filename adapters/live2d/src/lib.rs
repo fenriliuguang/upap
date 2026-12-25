@@ -76,7 +76,43 @@ impl Live2dPuppet {
         if info.complete_parameters {
             puppet.retain_available_channels(&info.parameters);
         }
+        puppet.retain_available_expressions(&info.expressions);
+        puppet.prune_degrade_rules();
         Ok(puppet)
+    }
+
+    fn prune_degrade_rules(&mut self) {
+        let channels: Vec<String> = self
+            .capabilities
+            .channels
+            .iter()
+            .map(|channel| channel.id.clone())
+            .collect();
+        let actions: Vec<String> = self
+            .capabilities
+            .actions
+            .iter()
+            .map(|action| action.id.clone())
+            .collect();
+        self.capabilities.degrade.retain(|rule| {
+            channels.iter().any(|id| id == &rule.to) || actions.iter().any(|id| id == &rule.to)
+        });
+    }
+
+    fn retain_available_expressions(&mut self, expressions: &[String]) {
+        if expressions.is_empty() {
+            return;
+        }
+        let mapping = self.mapping.clone();
+        self.capabilities.actions.retain(|action| {
+            if !action.id.starts_with("expression.") {
+                return true;
+            }
+            mapping
+                .expressions
+                .get(&action.id)
+                .is_some_and(|target| expression_matches(expressions, &action.id, &target.native))
+        });
     }
 
     fn retain_available_channels(&mut self, parameters: &[String]) {
@@ -143,6 +179,12 @@ impl Live2dPuppet {
             degrade.push(DegradeRule {
                 from: "eye.right.open".into(),
                 to: "eye.open".into(),
+            });
+        }
+        for viseme in upap_proto::vocab::VISEMES {
+            degrade.push(DegradeRule {
+                from: (*viseme).into(),
+                to: "mouth.open".into(),
             });
         }
         let mut actions = core_actions();
@@ -225,4 +267,14 @@ impl PuppetBackend for Live2dPuppet {
     fn stop_native_action(&mut self) {
         self.native.retain(|name, _| !name.starts_with("clip."));
     }
+}
+
+fn expression_matches(available: &[String], action_id: &str, native: &str) -> bool {
+    let short = action_id.trim_start_matches("expression.");
+    available.iter().any(|name| {
+        name.eq_ignore_ascii_case(native)
+            || name.eq_ignore_ascii_case(action_id)
+            || name.eq_ignore_ascii_case(short)
+            || name.eq_ignore_ascii_case(&format!("exp_{short}"))
+    })
 }
