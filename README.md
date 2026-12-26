@@ -42,7 +42,7 @@ Default protocol endpoint: `ws://127.0.0.1:18765/upap/v1`
 - `adapters/live2d` Live2D parameter surface
 - `adapters/vrm` VRM blendshape and look-at surface for VRM 0.x and VRM 1.0
 - `host/desktop-pet` minimal host, native window, and browser inspector
-- `crates/upap-render` software face renderer and wgpu textured VRM/glTF renderer with skinning and expression material colors
+- `crates/upap-render` software face renderer and wgpu textured VRM/glTF renderer with skinning, expression material colors, and UV transforms
 - `crates/upap-cubism` optional Cubism Core loader; the Core library is user-supplied
 - `sdk/rust` thin controller SDK and capability tool descriptors
 - `sdk/ts` thin TypeScript/web controller SDK
