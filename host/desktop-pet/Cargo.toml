@@ -14,6 +14,7 @@ upap-runtime.workspace = true
 upap-render.workspace = true
 upap-adapter-live2d.workspace = true
 upap-adapter-vrm.workspace = true
+upap-cubism.workspace = true
 upap-sdk.workspace = true
 minifb = "0.28"
 serde.workspace = true

@@ -24,6 +24,7 @@ cargo run -p upap-desktop-pet -- --backend vrm --demo
 cargo run -p upap-desktop-pet -- --backend live2d --serve-only
 cargo run -p upap-desktop-pet -- --backend live2d --window
 cargo run -p upap-desktop-pet -- --backend vrm --vrm /path/to/avatar.vrm --window
+cargo run -p upap-desktop-pet -- --backend live2d --live2d /path/to/model --cubism-core /path/to/libLive2DCubismCore.so --window
 cargo run -p upap --bin upap-debug -- --demo
 ```
 
@@ -42,6 +43,7 @@ Default protocol endpoint: `ws://127.0.0.1:18765/upap/v1`
 - `adapters/vrm` VRM blendshape surface
 - `host/desktop-pet` minimal host, native window, and browser inspector
 - `crates/upap-render` software face renderer and wgpu textured VRM/glTF renderer
+- `crates/upap-cubism` optional Cubism Core loader; the Core library is user-supplied
 - `sdk/rust` thin controller SDK and capability tool descriptors
 - `sdk/ts` thin TypeScript/web controller SDK
 - `sdk/adapter` adapter SDK for mapping files and third-party backends

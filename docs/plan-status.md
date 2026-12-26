@@ -2,7 +2,7 @@
 
 This is the durable plan record for the reference implementation. The Cursor canvas “UPAP v1 规划” is kept in sync with this file: https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/b7bbde3e-c999-4f84-afe3-c07d082d7b6d
 
-Status as of reference implementation **0.6.0**. Protocol version remains **UPAP v1**.
+Status as of reference implementation **0.7.0**. Protocol version remains **UPAP v1**.
 
 ## Phase status
 
@@ -11,18 +11,16 @@ Status as of reference implementation **0.6.0**. Protocol version remains **UPAP
 | P0 Spec freeze | Completed | English spec, Chinese companion, JSON Schema with payload definitions, error codes, core vocabulary, mutex groups | — |
 | P1 Wire protocol and runtime | Completed | Local WebSocket JSON, hello/welcome, capability negotiation, timelines, layered arbitration, same-layer channel mutex groups, fake puppet | — |
 | P2 Conformance tests | Completed | Shared suite covers negotiate, degrade, interrupt, derive, speech, layered arbitration, visemes, session rules, and mutex-group conflicts | — |
-| P3 Live2D adapter | Partial | Parameter/expression mapping, lipsync, degrade, `model3.json` / `cdi3.json` inspection, `native_snapshot()`, Cubism sink and JSON sidecar | Official Cubism SDK runtime is still external. Cubism SDK is not open source and is not bundled |
+| P3 Live2D adapter | Completed | Parameter/expression mapping, lipsync, degrade, `model3.json` / `cdi3.json` inspection, `CubismSink`, JSON sidecar, optional user-supplied Cubism Core runtime and textured Live2D playback | Cubism Core itself stays outside this repository because it is separately licensed and not redistributable |
 | P4 VRM adapter | Completed | Blendshape/head/blink/lipsync mapping, `.vrm` / GLB inspection, viseme mutex groups, textured glTF/VRM playback with wgpu | — |
-| P5 Minimal desktop-pet host | Completed | Same host logic switches Live2D and VRM for speech, nod, derived wink-tilt, and interrupt. Browser inspector and a native window are both available. `--vrm` draws the loaded textured asset | — |
+| P5 Minimal desktop-pet host | Completed | Same host logic switches Live2D and VRM. Browser inspector shows the host-rendered frame. `--vrm` draws the textured asset. `--live2d` draws Cubism drawables when a user-supplied Core is present | — |
 | P6 Thin SDK and docs | Completed | Rust host SDK, TypeScript/web SDK, adapter SDK, mapping format, quickstart, integrate guide, `upap-debug`, `capability_tools` | — |
 
 ## Original plan items still open
 
-These were in the original plan and are not closed by 0.6.0:
+The original v1 plan items are closed in 0.7.0. Cubism Core is loaded at runtime from a path the user supplies. This repository still does not bundle or redistribute Cubism.
 
-- Official Live2D Cubism SDK runtime inside this repository
-
-0.6.0 loads `.vrm` / glTF meshes and textures, applies native blendshapes, and renders with wgpu. A CPU mesh fallback is used only when no wgpu adapter is available. A licensed Cubism process can poll `CubismSnapshot` JSON written by `--cubism-out`.
+0.7.0 loads a `.model3.json` asset through that Core, applies adapter parameters and expression files, and draws the resulting drawables. Without Core, Live2D keeps the parameter surface, software face, and `--cubism-out` sidecar.
 
 ## Out of scope for v1
 
@@ -39,5 +37,5 @@ These were in the original plan and are not closed by 0.6.0:
 
 - Protocol and first executable description: Rust
 - Web inspector and TypeScript SDK: TypeScript/JavaScript
-- Live2D Cubism SDK stays outside this repository because it is separately licensed and not open source
+- Live2D Cubism Core stays outside this repository because it is separately licensed and not redistributable
 - Repository license: [Apache-2.0](../LICENSE)

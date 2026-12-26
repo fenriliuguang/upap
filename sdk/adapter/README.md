@@ -16,4 +16,4 @@ let runtime = Runtime::new(Box::new(MappedPuppet::new(capabilities, mapping)));
 - `MappedPuppet` implements `PuppetBackend` for software puppets.
 - Live2D and VRM keep their model inspectors and native special cases, and reuse this mapping type.
 
-Cubism SDK files stay outside this repository. A licensed Cubism runtime can implement `upap_adapter_live2d::CubismSink` or poll the JSON sidecar written by the desktop-pet host.
+Cubism SDK files stay outside this repository. A licensed Cubism runtime can implement `upap_adapter_live2d::CubismSink`, poll the JSON sidecar written by the desktop-pet host, or supply Cubism Core to `upap-cubism`.

@@ -1,0 +1,12 @@
+[package]
+name = "upap-cubism-mock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Test double for the Cubism Core C API. Not a Live2D product and not a redistributable Core."
+publish = false
+
+[lib]
+crate-type = ["cdylib"]

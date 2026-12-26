@@ -1,0 +1,17 @@
+[package]
+name = "upap-cubism"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Optional Cubism Core loader for UPAP. The Core library is user-supplied and never bundled."
+
+[dependencies]
+image = { version = "=0.25.6", default-features = false, features = ["png", "jpeg"] }
+libloading = "0.8"
+serde_json.workspace = true
+upap-render.workspace = true
+
+[dev-dependencies]
+image = { version = "=0.25.6", default-features = false, features = ["png"] }
