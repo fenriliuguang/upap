@@ -1,19 +1,22 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    load_model, write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
-    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_look,
-    write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
-    write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
-    write_demo_textured_vrm1_normal, write_demo_textured_vrm1_outline,
-    write_demo_textured_vrm1_outline_width, write_demo_textured_vrm1_outline_width_multiply,
+    convert_vrm0_shading, load_model, mtoon_shading, write_demo_textured_vrm,
+    write_demo_textured_vrm1, write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
+    write_demo_textured_vrm1_look, write_demo_textured_vrm1_matcap,
+    write_demo_textured_vrm1_matcap_texture, write_demo_textured_vrm1_matcap_texture_zero,
+    write_demo_textured_vrm1_material, write_demo_textured_vrm1_normal,
+    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_width,
+    write_demo_textured_vrm1_outline_width_multiply,
     write_demo_textured_vrm1_outline_width_multiply_zero,
     write_demo_textured_vrm1_outline_width_thick, write_demo_textured_vrm1_override,
     write_demo_textured_vrm1_rim, write_demo_textured_vrm1_rim_multiply,
     write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_shade,
     write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
-    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
-    write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
+    write_demo_textured_vrm1_shading, write_demo_textured_vrm1_shading_base,
+    write_demo_textured_vrm1_shading_shifted, write_demo_textured_vrm1_skinned,
+    write_demo_textured_vrm1_uv, write_demo_textured_vrm1_uv_animation,
+    write_demo_textured_vrm1_uv_animation_masked_zero,
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
@@ -25,9 +28,10 @@ use upap_render::{
     write_demo_textured_vrm_outline_width_multiply_zero, write_demo_textured_vrm_rim,
     write_demo_textured_vrm_rim_multiply, write_demo_textured_vrm_rim_multiply_zero,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
-    write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_skinned,
-    write_demo_textured_vrm_uv, write_demo_textured_vrm_uv_animation,
-    write_demo_textured_vrm_uv_animation_masked_zero,
+    write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_shading,
+    write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shifted,
+    write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
+    write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
     OutlineWidthMode, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
@@ -370,6 +374,45 @@ fn fixture_vrm1_uv_animation_rotation_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-uv-animation-rotation-{name}.vrm"
     ));
     write_demo_textured_vrm1_uv_animation_rotation(&path).unwrap();
+    path
+}
+
+fn fixture_shading_base_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-shading-base-{name}.vrm"));
+    write_demo_textured_vrm_shading_base(&path).unwrap();
+    path
+}
+
+fn fixture_shading_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-shading-{name}.vrm"));
+    write_demo_textured_vrm_shading(&path).unwrap();
+    path
+}
+
+fn fixture_shading_shifted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-shading-shifted-{name}.vrm"));
+    write_demo_textured_vrm_shading_shifted(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_shading_base_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-shading-base-{name}.vrm"));
+    write_demo_textured_vrm1_shading_base(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_shading_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-shading-{name}.vrm"));
+    write_demo_textured_vrm1_shading(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_shading_shifted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-shading-shifted-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_shading_shifted(&path).unwrap();
     path
 }
 
@@ -1273,6 +1316,73 @@ fn vrm1_expression_override_blocks_blink_and_mouth() {
     assert_ne!(idle.checksum(), smiled.checksum());
     assert_eq!(smiled.checksum(), blocked_blink.checksum());
     assert_eq!(smiled.checksum(), blocked_mouth.checksum());
+}
+
+#[test]
+fn vrm0_shading_conversion_matches_univrm_defaults() {
+    let (shift, toony) = convert_vrm0_shading(0.9, 0.0);
+    assert!((shift + 0.05).abs() < 1e-5);
+    assert!((toony - 0.95).abs() < 1e-5);
+    assert!((mtoon_shading(0.0, 0.0, 1.0) - 1.0).abs() < 1e-5);
+    assert!((mtoon_shading(-0.2, 0.0, 1.0) - 0.0).abs() < 1e-5);
+}
+
+#[test]
+fn vrm_shading_shift_and_toony_change_the_frame() {
+    let base = fixture_shading_base_path("draw");
+    let shaded = fixture_shading_path("draw");
+    let shifted = fixture_shading_shifted_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let shaded_model = load_model(&shaded).unwrap();
+    let shifted_model = load_model(&shifted).unwrap();
+    assert!(!base_model.material_shadings[0].enabled);
+    assert!(shaded_model.material_shadings[0].enabled);
+    assert!(shaded_model.material_shadings[0].vrm0);
+    assert!(shaded_model.material_shadings[0].shift.abs() < 1e-5);
+    assert!((shaded_model.material_shadings[0].toony - 0.9).abs() < 1e-5);
+    assert!((shifted_model.material_shadings[0].shift - 0.8).abs() < 1e-5);
+    assert!(shifted_model.material_shadings[0].toony.abs() < 1e-5);
+    assert!(shifted_model.material_shadings[0].enabled);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut shaded_renderer = PuppetRenderer::from_model_path(&shaded).unwrap();
+    let mut shifted_renderer = PuppetRenderer::from_model_path(&shifted).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let shaded_frame =
+        shaded_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let shifted_frame =
+        shifted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = shaded_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(base_frame.checksum(), shaded_frame.checksum());
+    assert_ne!(shaded_frame.checksum(), shifted_frame.checksum());
+    assert_ne!(shaded_frame.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm1_shading_shift_and_toony_change_the_frame() {
+    let base = fixture_vrm1_shading_base_path("draw");
+    let shaded = fixture_vrm1_shading_path("draw");
+    let shifted = fixture_vrm1_shading_shifted_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let shaded_model = load_model(&shaded).unwrap();
+    let shifted_model = load_model(&shifted).unwrap();
+    assert!(!base_model.material_shadings[0].enabled);
+    assert!(shaded_model.material_shadings[0].enabled);
+    assert!(!shaded_model.material_shadings[0].vrm0);
+    assert!(shaded_model.material_shadings[0].shift.abs() < 1e-5);
+    assert!((shaded_model.material_shadings[0].toony - 0.9).abs() < 1e-5);
+    assert!((shifted_model.material_shadings[0].shift + 0.9).abs() < 1e-5);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut shaded_renderer = PuppetRenderer::from_model_path(&shaded).unwrap();
+    let mut shifted_renderer = PuppetRenderer::from_model_path(&shifted).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let shaded_frame =
+        shaded_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let shifted_frame =
+        shifted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(base_frame.checksum(), shaded_frame.checksum());
+    assert_ne!(shaded_frame.checksum(), shifted_frame.checksum());
 }
 
 #[test]

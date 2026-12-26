@@ -1,4 +1,4 @@
-use crate::model::{animate_uv, outline_meshes, DrawMesh, ModelAsset, TextureImage};
+use crate::model::{animate_uv, mtoon_shading, outline_meshes, DrawMesh, ModelAsset, TextureImage};
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
 
@@ -50,6 +50,7 @@ pub fn render_meshes(
                     emission_texture,
                     uv_animation: mesh.uv_animation,
                     uv_mask_texture,
+                    shading: mesh.shading,
                     time,
                 },
                 a,
@@ -84,6 +85,7 @@ struct RasterCtx<'a> {
     emission_texture: Option<&'a TextureImage>,
     uv_animation: crate::model::MaterialUvAnimation,
     uv_mask_texture: Option<&'a TextureImage>,
+    shading: crate::model::MaterialShading,
     time: f32,
 }
 
@@ -105,6 +107,7 @@ fn raster_triangle(
     let emission_texture = ctx.emission_texture;
     let uv_animation = ctx.uv_animation;
     let uv_mask_texture = ctx.uv_mask_texture;
+    let shading_params = ctx.shading;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -187,9 +190,22 @@ fn raster_triangle(
             if albedo.w < 0.05 {
                 continue;
             }
-            let lambert = normal.dot(light).max(0.18);
-            let shadow = (1.0 - lambert).clamp(0.0, 1.0);
-            let tint = Vec3::ONE.lerp(shade, shadow);
+            let lit = if shading_params.enabled {
+                let (shift, toony) = shading_params.factors();
+                let shading = mtoon_shading(normal.dot(light), shift, toony);
+                let shade_term =
+                    Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
+                shade_term.lerp(Vec3::new(albedo.x, albedo.y, albedo.z), shading)
+            } else {
+                let lambert = normal.dot(light).max(0.18);
+                let shadow = (1.0 - lambert).clamp(0.0, 1.0);
+                let tint = Vec3::ONE.lerp(shade, shadow);
+                Vec3::new(
+                    albedo.x * lambert * tint.x,
+                    albedo.y * lambert * tint.y,
+                    albedo.z * lambert * tint.z,
+                )
+            };
             let view = (camera - world).normalize_or_zero();
             let rim_factor = (1.0 - normal.dot(view).max(0.0)).clamp(0.0, 1.0).powi(2);
             let matcap_sample = if matcap_texture.is_some() {
@@ -199,23 +215,11 @@ fn raster_triangle(
                 Vec3::splat(sphere_matcap(normal, camera))
             };
             frame.pixels[index] = rgb(
-                ((albedo.x * lambert * tint.x
-                    + emission.x
-                    + rim.x * rim_factor
-                    + matcap.x * matcap_sample.x)
-                    * 255.0)
+                ((lit.x + emission.x + rim.x * rim_factor + matcap.x * matcap_sample.x) * 255.0)
                     .clamp(0.0, 255.0) as u8,
-                ((albedo.y * lambert * tint.y
-                    + emission.y
-                    + rim.y * rim_factor
-                    + matcap.y * matcap_sample.y)
-                    * 255.0)
+                ((lit.y + emission.y + rim.y * rim_factor + matcap.y * matcap_sample.y) * 255.0)
                     .clamp(0.0, 255.0) as u8,
-                ((albedo.z * lambert * tint.z
-                    + emission.z
-                    + rim.z * rim_factor
-                    + matcap.z * matcap_sample.z)
-                    * 255.0)
+                ((lit.z + emission.z + rim.z * rim_factor + matcap.z * matcap_sample.z) * 255.0)
                     .clamp(0.0, 255.0) as u8,
             );
         }

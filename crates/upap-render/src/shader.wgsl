@@ -28,6 +28,9 @@ struct VertexInput {
     @location(10) uv_rotation: f32,
     @location(11) uv_mask_blue: f32,
     @location(12) uv_scroll_first: f32,
+    @location(13) shading_shift: f32,
+    @location(14) shading_toony: f32,
+    @location(15) shading_enabled: f32,
 };
 
 struct VertexOutput {
@@ -45,6 +48,9 @@ struct VertexOutput {
     @location(10) uv_rotation: f32,
     @location(11) uv_mask_blue: f32,
     @location(12) uv_scroll_first: f32,
+    @location(13) shading_shift: f32,
+    @location(14) shading_toony: f32,
+    @location(15) shading_enabled: f32,
 };
 
 @vertex
@@ -63,6 +69,9 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.uv_rotation = input.uv_rotation;
     output.uv_mask_blue = input.uv_mask_blue;
     output.uv_scroll_first = input.uv_scroll_first;
+    output.shading_shift = input.shading_shift;
+    output.shading_toony = input.shading_toony;
+    output.shading_enabled = input.shading_enabled;
     output.world_pos = input.position;
     return output;
 }
@@ -72,11 +81,19 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let uv = animated_uv(input);
     let normal = normalize(input.normal);
     let light = normalize(uniforms.light_dir.xyz);
-    let lambert = max(dot(normal, light), 0.18);
-    let shadow = clamp(1.0 - lambert, 0.0, 1.0);
     let shade_mul = textureSample(shade_tex, albedo_samp, uv).rgb;
-    let tint = mix(vec3<f32>(1.0), input.shade * shade_mul, shadow);
+    let shade = input.shade * shade_mul;
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
+    var lit = albedo.rgb;
+    if input.shading_enabled > 0.5 {
+        let shading = mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony);
+        lit = mix(albedo.rgb * shade, albedo.rgb, shading);
+    } else {
+        let lambert = max(dot(normal, light), 0.18);
+        let shadow = clamp(1.0 - lambert, 0.0, 1.0);
+        let tint = mix(vec3<f32>(1.0), shade, shadow);
+        lit = albedo.rgb * lambert * tint;
+    }
     let emission_mul = textureSample(emission_tex, albedo_samp, uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
     let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0), 0.0, 1.0), 2.0);
@@ -86,9 +103,21 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         matcap_sample = textureSample(matcap_tex, albedo_samp, sphere_matcap_uv(normal)).rgb;
     }
     return vec4<f32>(
-        albedo.rgb * lambert * tint + input.emission * emission_mul + input.rim * rim_mul * rim_factor + input.matcap * matcap_sample,
+        lit + input.emission * emission_mul + input.rim * rim_mul * rim_factor + input.matcap * matcap_sample,
         albedo.a,
     );
+}
+
+fn mtoon_shading(dot_nl: f32, shift: f32, toony: f32) -> f32 {
+    let clamped_toony = clamp(toony, 0.0, 1.0);
+    let shading = dot_nl + shift;
+    let low = -1.0 + clamped_toony;
+    let high = 1.0 - clamped_toony;
+    let width = high - low;
+    if abs(width) < 0.00001 {
+        return select(0.0, 1.0, shading >= 0.0);
+    }
+    return clamp((shading - low) / width, 0.0, 1.0);
 }
 
 fn rotate_uv(uv: vec2<f32>, angle: f32) -> vec2<f32> {
@@ -145,6 +174,9 @@ fn vs_outline(input: VertexInput) -> VertexOutput {
     output.uv_rotation = input.uv_rotation;
     output.uv_mask_blue = input.uv_mask_blue;
     output.uv_scroll_first = input.uv_scroll_first;
+    output.shading_shift = input.shading_shift;
+    output.shading_toony = input.shading_toony;
+    output.shading_enabled = input.shading_enabled;
     output.world_pos = input.position;
     return output;
 }

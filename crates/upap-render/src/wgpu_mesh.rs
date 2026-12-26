@@ -23,6 +23,9 @@ struct GpuVertex {
     uv_rotation: f32,
     uv_mask_blue: f32,
     uv_scroll_first: f32,
+    shading_shift: f32,
+    shading_toony: f32,
+    shading_enabled: f32,
 }
 
 #[repr(C)]
@@ -179,7 +182,10 @@ impl WgpuRenderer {
                         9 => Float32x2,
                         10 => Float32,
                         11 => Float32,
-                        12 => Float32
+                        12 => Float32,
+                        13 => Float32,
+                        14 => Float32,
+                        15 => Float32
                     ],
                 }],
             },
@@ -231,7 +237,10 @@ impl WgpuRenderer {
                         9 => Float32x2,
                         10 => Float32,
                         11 => Float32,
-                        12 => Float32
+                        12 => Float32,
+                        13 => Float32,
+                        14 => Float32,
+                        15 => Float32
                     ],
                 }],
             },
@@ -463,6 +472,8 @@ impl WgpuRenderer {
         } else {
             0.0
         };
+        let (shading_shift, shading_toony) = mesh.shading.factors();
+        let shading_enabled = if mesh.shading.enabled { 1.0 } else { 0.0 };
         let vertices = mesh
             .vertices
             .iter()
@@ -488,6 +499,9 @@ impl WgpuRenderer {
                 } else {
                     0.0
                 },
+                shading_shift,
+                shading_toony,
+                shading_enabled,
             })
             .collect::<Vec<_>>();
         let vertex_buffer = self

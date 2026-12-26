@@ -147,6 +147,45 @@ pub struct MaterialUvAnimation {
     pub scroll_first: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialShading {
+    pub enabled: bool,
+    pub vrm0: bool,
+    pub shift: f32,
+    pub toony: f32,
+}
+
+impl Default for MaterialShading {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            vrm0: false,
+            shift: 0.0,
+            toony: 0.9,
+        }
+    }
+}
+
+impl MaterialShading {
+    pub fn factors(self) -> (f32, f32) {
+        if !self.enabled {
+            return (0.0, 0.9);
+        }
+        if self.vrm0 {
+            convert_vrm0_shading(self.toony, self.shift)
+        } else {
+            (self.shift, self.toony.clamp(0.0, 1.0))
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialShadingBind {
+    pub material_index: usize,
+    pub shift: Option<f32>,
+    pub toony: Option<f32>,
+}
+
 impl Default for MaterialUvAnimation {
     fn default() -> Self {
         Self {
@@ -184,6 +223,7 @@ pub struct BlendGroup {
     pub matcap_binds: Vec<MaterialMatcapBind>,
     pub outline_binds: Vec<MaterialOutlineBind>,
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
+    pub shading_binds: Vec<MaterialShadingBind>,
     pub uv_binds: Vec<MaterialUvBind>,
     pub is_binary: bool,
     pub override_blink: ExpressionOverride,
@@ -221,6 +261,7 @@ pub struct ModelAsset {
     pub material_matcap_textures: Vec<Option<usize>>,
     pub material_emission_textures: Vec<Option<usize>>,
     pub material_uv_animations: Vec<MaterialUvAnimation>,
+    pub material_shadings: Vec<MaterialShading>,
 }
 
 #[derive(Debug, Clone)]
@@ -284,6 +325,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 matcap_texture: None,
                 emission_texture: None,
                 uv_animation: MaterialUvAnimation::default(),
+                shading: MaterialShading::default(),
             })
         })
         .collect()
@@ -299,6 +341,7 @@ pub struct DrawMesh {
     pub matcap_texture: Option<usize>,
     pub emission_texture: Option<usize>,
     pub uv_animation: MaterialUvAnimation,
+    pub shading: MaterialShading,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -349,6 +392,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_matcap_textures: material_matcap_textures(&document),
         material_emission_textures: material_emission_textures(&document),
         material_uv_animations: material_uv_animations(&document),
+        material_shadings: material_shadings(&document),
     })
     .map(|mut model| {
         enable_textured_matcaps(&mut model);
@@ -374,6 +418,7 @@ pub fn deform_model(
     let matcaps = posed_material_matcaps(model, &native);
     let outlines = posed_material_outlines(model, &native);
     let outline_widths = posed_material_outline_widths(model, &native);
+    let shadings = posed_material_shadings(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
     let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
@@ -456,6 +501,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| model.material_uv_animations.get(index).copied())
                 .unwrap_or_default();
+            let shading = primitive
+                .material_index
+                .and_then(|index| shadings.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -523,6 +572,7 @@ pub fn deform_model(
                 matcap_texture,
                 emission_texture,
                 uv_animation,
+                shading,
             }
         })
         .collect()
@@ -720,6 +770,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let matcap_binds = vrm0_matcap_binds(document, group);
         let outline_binds = vrm0_outline_binds(document, group);
         let outline_width_binds = vrm0_outline_width_binds(document, group);
+        let shading_binds = vrm0_shading_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
         if !names.is_empty() {
             out.push(BlendGroup {
@@ -732,6 +783,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 matcap_binds,
                 outline_binds,
                 outline_width_binds,
+                shading_binds,
                 uv_binds,
                 is_binary: group
                     .get("isBinary")
@@ -786,6 +838,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 matcap_binds: vrm1_matcap_binds(expression),
                 outline_binds: vrm1_outline_binds(expression),
                 outline_width_binds: Vec::new(),
+                shading_binds: Vec::new(),
                 uv_binds: vrm1_uv_binds(expression),
                 is_binary: expression
                     .get("isBinary")
@@ -1228,6 +1281,100 @@ pub fn sample_uv_animation_mask(
     let offset = ((y * image.width + x) * 4) as usize;
     let channel = if animation.mask_blue { 2 } else { 0 };
     image.rgba.get(offset + channel).copied().unwrap_or(255) as f32 / 255.0
+}
+
+fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                if let Some(shading) = vrm1_shading(mtoon) {
+                    return shading;
+                }
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(shading) = vrm0_shading(item) {
+                        return shading;
+                    }
+                }
+            }
+            MaterialShading::default()
+        })
+        .collect()
+}
+
+fn vrm1_shading(mtoon: &Value) -> Option<MaterialShading> {
+    let shift = mtoon.get("shadingShiftFactor").and_then(Value::as_f64);
+    let toony = mtoon.get("shadingToonyFactor").and_then(Value::as_f64);
+    match (shift, toony) {
+        (None, None) => None,
+        (shift, toony) => Some(MaterialShading {
+            enabled: true,
+            vrm0: false,
+            shift: shift.unwrap_or(0.0) as f32,
+            toony: toony.unwrap_or(0.9) as f32,
+        }),
+    }
+}
+
+fn vrm0_shading(item: &Value) -> Option<MaterialShading> {
+    let shift = item
+        .pointer("/floatProperties/_ShadeShift")
+        .or_else(|| item.pointer("/floatProperties/ShadeShift"))
+        .and_then(Value::as_f64);
+    let toony = item
+        .pointer("/floatProperties/_ShadeToony")
+        .or_else(|| item.pointer("/floatProperties/ShadeToony"))
+        .and_then(Value::as_f64);
+    match (shift, toony) {
+        (None, None) => None,
+        (shift, toony) => Some(MaterialShading {
+            enabled: true,
+            vrm0: true,
+            shift: shift.unwrap_or(0.0) as f32,
+            toony: toony.unwrap_or(0.9) as f32,
+        }),
+    }
+}
+
+pub fn convert_vrm0_shading(toony_0x: f32, shift_0x: f32) -> (f32, f32) {
+    let range_min = shift_0x;
+    let range_max = (1.0 - toony_0x) + toony_0x * shift_0x;
+    let toony = ((2.0 - (range_max - range_min)) * 0.5).clamp(0.0, 1.0);
+    let shift = (-((range_max + range_min) * 0.5)).clamp(-1.0, 1.0);
+    (shift, toony)
+}
+
+pub fn mtoon_shading(dot_nl: f32, shift: f32, toony: f32) -> f32 {
+    let toony = toony.clamp(0.0, 1.0);
+    let shading = dot_nl + shift;
+    let low = -1.0 + toony;
+    let high = 1.0 - toony;
+    let width = high - low;
+    if width.abs() < 1e-5 {
+        if shading >= 0.0 {
+            1.0
+        } else {
+            0.0
+        }
+    } else {
+        ((shading - low) / width).clamp(0.0, 1.0)
+    }
 }
 
 fn material_shade_textures(document: &gltf::Document) -> Vec<Option<usize>> {
@@ -1700,6 +1847,42 @@ fn posed_material_outline_widths(
     widths
 }
 
+fn posed_material_shadings(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialShading> {
+    let mut shadings = model.material_shadings.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.shading_binds {
+            let Some(slot) = shadings.get_mut(bind.material_index) else {
+                continue;
+            };
+            if !slot.enabled {
+                slot.enabled = true;
+                slot.vrm0 = true;
+            }
+            if let Some(shift) = bind.shift {
+                slot.shift += (shift - slot.shift) * weight;
+            }
+            if let Some(toony) = bind.toony {
+                slot.toony += (toony - slot.toony) * weight;
+            }
+        }
+    }
+    shadings
+}
+
 fn lerp_color(from: [f32; 4], to: [f32; 4], weight: f32) -> [f32; 4] {
     [
         from[0] + (to[0] - from[0]) * weight,
@@ -2092,6 +2275,63 @@ fn vrm0_outline_width_binds(
         });
     }
     binds
+}
+
+fn vrm0_shading_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialShadingBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds: Vec<MaterialShadingBind> = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        let is_shift = is_shade_shift_property(property);
+        let is_toony = is_shade_toony_property(property);
+        if !is_shift && !is_toony {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        if let Some(existing) = binds
+            .iter_mut()
+            .find(|bind| bind.material_index == material_index)
+        {
+            if is_shift {
+                existing.shift = Some(raw);
+            } else {
+                existing.toony = Some(raw);
+            }
+            continue;
+        }
+        binds.push(MaterialShadingBind {
+            material_index,
+            shift: is_shift.then_some(raw),
+            toony: is_toony.then_some(raw),
+        });
+    }
+    binds
+}
+
+fn is_shade_shift_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_ShadeShift" | "ShadeShift" | "shadingShiftFactor" | "_ShadingShiftFactor"
+    )
+}
+
+fn is_shade_toony_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_ShadeToony" | "ShadeToony" | "shadingToonyFactor" | "_ShadingToonyFactor"
+    )
 }
 
 fn vrm1_outline_binds(expression: &Value) -> Vec<MaterialOutlineBind> {
