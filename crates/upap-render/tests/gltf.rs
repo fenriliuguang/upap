@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use upap_render::{
     load_model, write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_look,
-    write_demo_textured_vrm_look, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    write_demo_textured_vrm1_skinned, write_demo_textured_vrm_look,
+    write_demo_textured_vrm_skinned, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -25,6 +26,18 @@ fn fixture_look_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_look_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-look-{name}.vrm"));
     write_demo_textured_vrm1_look(&path).unwrap();
+    path
+}
+
+fn fixture_skinned_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-skinned-{name}.vrm"));
+    write_demo_textured_vrm_skinned(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_skinned_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-skinned-{name}.vrm"));
+    write_demo_textured_vrm1_skinned(&path).unwrap();
     path
 }
 
@@ -124,6 +137,44 @@ fn vrm1_look_expressions_follow_gaze_aliases() {
     let preset_looked = renderer.render("vrm", &preset, DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(idle.checksum(), looked.checksum());
     assert_ne!(idle.checksum(), preset_looked.checksum());
+}
+
+#[test]
+fn skinned_vrm_head_yaw_and_mouth_change_the_frame() {
+    let path = fixture_skinned_path("draw");
+    let model = load_model(&path).unwrap();
+    assert_eq!(model.skins.len(), 1);
+    assert_eq!(model.head.head, Some(1));
+    assert!(model.primitives[0].skin.is_some());
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut speaking = BTreeMap::new();
+    speaking.insert("A".into(), 1.0);
+    let spoken = renderer.render("vrm", &speaking, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut turned = BTreeMap::new();
+    turned.insert("Head.yaw".into(), 18.0);
+    let yawed = renderer.render("vrm", &turned, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), spoken.checksum());
+    assert_ne!(idle.checksum(), yawed.checksum());
+}
+
+#[test]
+fn skinned_vrm1_head_bone_drives_textured_playback() {
+    let path = fixture_vrm1_skinned_path("draw");
+    let model = load_model(&path).unwrap();
+    assert_eq!(model.head.head, Some(1));
+    assert!(model.primitives[0].skin.is_some());
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut mapped = BTreeMap::new();
+    mapped.insert("A".into(), 1.0);
+    mapped.insert("Head.yaw".into(), -16.0);
+    let posed = renderer.render("vrm", &mapped, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut preset = BTreeMap::new();
+    preset.insert("aa".into(), 1.0);
+    let preset_spoken = renderer.render("vrm", &preset, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), posed.checksum());
+    assert_ne!(idle.checksum(), preset_spoken.checksum());
 }
 
 #[test]
