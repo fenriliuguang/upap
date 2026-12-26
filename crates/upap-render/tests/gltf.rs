@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    convert_vrm0_shading, load_model, mtoon_shading, outline_lighting_mix, parametric_rim,
-    rim_lighting_mix, vrm0_mtoon_shading, vrm0_shading_grade_factor, write_demo_textured_vrm,
-    write_demo_textured_vrm1, write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
+    convert_vrm0_gi_equalization, convert_vrm0_shading, gi_lighting, load_model, mtoon_shading,
+    outline_lighting_mix, parametric_rim, raw_gi, rim_lighting_mix, vrm0_mtoon_shading,
+    vrm0_shading_grade_factor, write_demo_textured_vrm, write_demo_textured_vrm1,
+    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
     write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
-    write_demo_textured_vrm1_look, write_demo_textured_vrm1_matcap,
-    write_demo_textured_vrm1_matcap_texture, write_demo_textured_vrm1_matcap_texture_zero,
-    write_demo_textured_vrm1_material, write_demo_textured_vrm1_normal,
-    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_lighting_mix,
+    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_look,
+    write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
+    write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
+    write_demo_textured_vrm1_normal, write_demo_textured_vrm1_outline,
+    write_demo_textured_vrm1_outline_lighting_mix,
     write_demo_textured_vrm1_outline_lighting_mix_full,
     write_demo_textured_vrm1_outline_lighting_mix_zero, write_demo_textured_vrm1_outline_width,
     write_demo_textured_vrm1_outline_width_multiply,
@@ -28,10 +30,11 @@ use upap_render::{
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
-    write_demo_textured_vrm_look, write_demo_textured_vrm_matcap,
-    write_demo_textured_vrm_matcap_texture, write_demo_textured_vrm_matcap_texture_zero,
-    write_demo_textured_vrm_material, write_demo_textured_vrm_normal,
-    write_demo_textured_vrm_outline, write_demo_textured_vrm_outline_lighting_mix,
+    write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full, write_demo_textured_vrm_look,
+    write_demo_textured_vrm_matcap, write_demo_textured_vrm_matcap_texture,
+    write_demo_textured_vrm_matcap_texture_zero, write_demo_textured_vrm_material,
+    write_demo_textured_vrm_normal, write_demo_textured_vrm_outline,
+    write_demo_textured_vrm_outline_lighting_mix,
     write_demo_textured_vrm_outline_lighting_mix_full, write_demo_textured_vrm_outline_width,
     write_demo_textured_vrm_outline_width_multiply,
     write_demo_textured_vrm_outline_width_multiply_zero, write_demo_textured_vrm_rim,
@@ -213,6 +216,30 @@ fn fixture_vrm1_rim_lighting_mix_full_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-rim-lighting-mix-full-{name}.vrm"
     ));
     write_demo_textured_vrm1_rim_lighting_mix_full(&path).unwrap();
+    path
+}
+
+fn fixture_gi_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-gi-{name}.vrm"));
+    write_demo_textured_vrm_gi(&path).unwrap();
+    path
+}
+
+fn fixture_gi_full_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-gi-full-{name}.vrm"));
+    write_demo_textured_vrm_gi_full(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_gi_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-gi-{name}.vrm"));
+    write_demo_textured_vrm1_gi(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_gi_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-gi-zero-{name}.vrm"));
+    write_demo_textured_vrm1_gi_zero(&path).unwrap();
     path
 }
 
@@ -1405,6 +1432,68 @@ fn vrm1_outline_lighting_mix_changes_the_frame() {
     let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_eq!(omitted_frame.checksum(), mixed_frame.checksum());
     assert_ne!(zero_frame.checksum(), mixed_frame.checksum());
+}
+
+#[test]
+fn gi_lighting_matches_mtoon_formula() {
+    assert!((convert_vrm0_gi_equalization(0.1) - 0.9).abs() < 1e-5);
+    assert!((convert_vrm0_gi_equalization(0.0) - 1.0).abs() < 1e-5);
+    let up = raw_gi([0.0, 1.0, 0.0]);
+    let down = raw_gi([0.0, -1.0, 0.0]);
+    let uniformed = [
+        (up[0] + down[0]) * 0.5,
+        (up[1] + down[1]) * 0.5,
+        (up[2] + down[2]) * 0.5,
+    ];
+    assert_eq!(gi_lighting([0.0, 1.0, 0.0], 0.0), up);
+    let equalized = gi_lighting([0.0, 1.0, 0.0], 1.0);
+    assert!((equalized[0] - uniformed[0]).abs() < 1e-5);
+    assert!((equalized[1] - uniformed[1]).abs() < 1e-5);
+    assert!((equalized[2] - uniformed[2]).abs() < 1e-5);
+    let mixed = gi_lighting([0.0, 1.0, 0.0], 0.5);
+    assert!((mixed[0] - (up[0] + uniformed[0]) * 0.5).abs() < 1e-5);
+}
+
+#[test]
+fn vrm_gi_equalization_changes_the_frame() {
+    let base = fixture_gi_path("draw");
+    let mixed = fixture_gi_full_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let mixed_model = load_model(&mixed).unwrap();
+    assert!(!base_model.material_gis[0].enabled);
+    assert!(mixed_model.material_gis[0].enabled);
+    assert!((mixed_model.material_gis[0].equalization - 1.0).abs() < 1e-5);
+    assert!(base_model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group.gi_binds.iter().any(|bind| bind.material_index == 0)
+    }));
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut mixed_renderer = PuppetRenderer::from_model_path(&mixed).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mixed_frame = mixed_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = base_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(base_frame.checksum(), mixed_frame.checksum());
+    assert_ne!(base_frame.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm1_gi_equalization_changes_the_frame() {
+    let omitted = fixture_vrm1_gi_path("draw");
+    let zero = fixture_vrm1_gi_zero_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let zero_model = load_model(&zero).unwrap();
+    assert!(omitted_model.material_gis[0].enabled);
+    assert!((omitted_model.material_gis[0].equalization - 0.9).abs() < 1e-5);
+    assert!(zero_model.material_gis[0].enabled);
+    assert!(zero_model.material_gis[0].equalization.abs() < 1e-5);
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(omitted_frame.checksum(), zero_frame.checksum());
 }
 
 #[test]

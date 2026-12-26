@@ -53,7 +53,11 @@ struct MeshUniforms {
     outline_lighting_mix_enabled: f32,
     outline_vrm1: f32,
     outline_color: [f32; 3],
-    _pad: f32,
+    gi_equalization: f32,
+    gi_enabled: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
 }
 
 pub struct WgpuRenderer {
@@ -545,6 +549,8 @@ impl WgpuRenderer {
         } else {
             0.0
         };
+        let gi_equalization = mesh.gi.factor();
+        let gi_enabled = if mesh.gi.enabled { 1.0 } else { 0.0 };
         let vertices = mesh
             .vertices
             .iter()
@@ -651,7 +657,11 @@ impl WgpuRenderer {
                             .first()
                             .map(|vertex| vertex.outline)
                             .unwrap_or([0.0, 0.0, 0.0]),
-                        _pad: 0.0,
+                        gi_equalization,
+                        gi_enabled,
+                        _pad0: 0.0,
+                        _pad1: 0.0,
+                        _pad2: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });

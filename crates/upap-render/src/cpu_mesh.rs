@@ -1,5 +1,5 @@
 use crate::model::{
-    animate_uv, mtoon_shading, outline_lighting_mix, outline_meshes, parametric_rim,
+    animate_uv, gi_lighting, mtoon_shading, outline_lighting_mix, outline_meshes, parametric_rim,
     rim_lighting_mix, vrm0_mtoon_shading, vrm0_shading_grade_factor, DrawMesh, ModelAsset,
     TextureImage,
 };
@@ -59,6 +59,7 @@ pub fn render_meshes(
                     shading: mesh.shading,
                     rim_shape: mesh.rim_shape,
                     outline_lighting_mix: mesh.outline_lighting_mix,
+                    gi: mesh.gi,
                     time,
                 },
                 a,
@@ -107,6 +108,7 @@ pub fn render_meshes(
                     uv_mask_texture,
                     shading: mesh.shading,
                     rim_shape: mesh.rim_shape,
+                    gi: mesh.gi,
                     time,
                 },
                 a,
@@ -145,6 +147,7 @@ struct RasterCtx<'a> {
     uv_mask_texture: Option<&'a TextureImage>,
     shading: crate::model::MaterialShading,
     rim_shape: crate::model::MaterialRimShape,
+    gi: crate::model::MaterialGi,
     time: f32,
 }
 
@@ -170,6 +173,7 @@ fn raster_triangle(
     let uv_mask_texture = ctx.uv_mask_texture;
     let shading_params = ctx.shading;
     let rim_shape = ctx.rim_shape;
+    let gi = ctx.gi;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -291,6 +295,7 @@ fn raster_triangle(
                     lighting,
                 )
             };
+            let lit = apply_gi(lit, albedo, normal, gi);
             let view = (camera - world).normalize_or_zero();
             let (rim_fresnel, rim_lift) = rim_shape.factors();
             let rim_factor = parametric_rim(normal.dot(view), rim_fresnel, rim_lift);
@@ -339,6 +344,7 @@ struct OutlineRasterCtx<'a> {
     shading: crate::model::MaterialShading,
     rim_shape: crate::model::MaterialRimShape,
     outline_lighting_mix: crate::model::MaterialOutlineLightingMix,
+    gi: crate::model::MaterialGi,
     time: f32,
 }
 
@@ -365,6 +371,7 @@ fn raster_outline_triangle(
     let shading_params = ctx.shading;
     let rim_shape = ctx.rim_shape;
     let mix = ctx.outline_lighting_mix;
+    let gi = ctx.gi;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -486,6 +493,7 @@ fn raster_outline_triangle(
                     lighting,
                 )
             };
+            let lit = apply_gi(lit, albedo, normal, gi);
             let mut surface = lit;
             if mix.vrm1 {
                 let view = (camera - world).normalize_or_zero();
@@ -516,6 +524,18 @@ fn raster_outline_triangle(
             );
         }
     }
+}
+
+fn apply_gi(lit: Vec3, albedo: Vec4, normal: Vec3, gi: crate::model::MaterialGi) -> Vec3 {
+    if !gi.enabled {
+        return lit;
+    }
+    let gi_color = Vec3::from_array(gi_lighting(normal.to_array(), gi.factor()));
+    lit + Vec3::new(
+        albedo.x * gi_color.x,
+        albedo.y * gi_color.y,
+        albedo.z * gi_color.z,
+    )
 }
 
 fn sphere_view_normal(normal: Vec3, camera: Vec3) -> Vec3 {
