@@ -111,15 +111,20 @@ fn raster_triangle(
             let emission = Vec3::from_array(a.emission) * b0
                 + Vec3::from_array(b.emission) * b1
                 + Vec3::from_array(c.emission) * b2;
+            let shade = Vec3::from_array(a.shade) * b0
+                + Vec3::from_array(b.shade) * b1
+                + Vec3::from_array(c.shade) * b2;
             let albedo = sample(texture, uv) * color;
             if albedo.w < 0.05 {
                 continue;
             }
             let lambert = normal.dot(light).max(0.18);
+            let shadow = (1.0 - lambert).clamp(0.0, 1.0);
+            let tint = Vec3::ONE.lerp(shade, shadow);
             frame.pixels[index] = rgb(
-                ((albedo.x * lambert + emission.x) * 255.0).clamp(0.0, 255.0) as u8,
-                ((albedo.y * lambert + emission.y) * 255.0).clamp(0.0, 255.0) as u8,
-                ((albedo.z * lambert + emission.z) * 255.0).clamp(0.0, 255.0) as u8,
+                ((albedo.x * lambert * tint.x + emission.x) * 255.0).clamp(0.0, 255.0) as u8,
+                ((albedo.y * lambert * tint.y + emission.y) * 255.0).clamp(0.0, 255.0) as u8,
+                ((albedo.z * lambert * tint.z + emission.z) * 255.0).clamp(0.0, 255.0) as u8,
             );
         }
     }
