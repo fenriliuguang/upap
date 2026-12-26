@@ -27,6 +27,7 @@ struct VertexInput {
     @location(9) uv_scroll: vec2<f32>,
     @location(10) uv_rotation: f32,
     @location(11) uv_mask_blue: f32,
+    @location(12) uv_scroll_first: f32,
 };
 
 struct VertexOutput {
@@ -43,6 +44,7 @@ struct VertexOutput {
     @location(9) uv_scroll: vec2<f32>,
     @location(10) uv_rotation: f32,
     @location(11) uv_mask_blue: f32,
+    @location(12) uv_scroll_first: f32,
 };
 
 @vertex
@@ -60,6 +62,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.uv_scroll = input.uv_scroll;
     output.uv_rotation = input.uv_rotation;
     output.uv_mask_blue = input.uv_mask_blue;
+    output.uv_scroll_first = input.uv_scroll_first;
     output.world_pos = input.position;
     return output;
 }
@@ -88,16 +91,24 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     );
 }
 
+fn rotate_uv(uv: vec2<f32>, angle: f32) -> vec2<f32> {
+    let c = cos(angle);
+    let s = sin(angle);
+    let centered = uv - vec2<f32>(0.5, 0.5);
+    return vec2<f32>(c * centered.x + s * centered.y, -s * centered.x + c * centered.y)
+        + vec2<f32>(0.5, 0.5);
+}
+
 fn animated_uv(input: VertexOutput) -> vec2<f32> {
     let mask_sample = textureSample(uv_mask_tex, albedo_samp, input.uv);
     let mask = select(mask_sample.r, mask_sample.b, input.uv_mask_blue > 0.5);
     let phase = uniforms.time.x * mask;
     let angle = input.uv_rotation * phase;
-    let c = cos(angle);
-    let s = sin(angle);
-    let centered = input.uv - vec2<f32>(0.5, 0.5);
-    let rotated = vec2<f32>(c * centered.x - s * centered.y, s * centered.x + c * centered.y);
-    return rotated + vec2<f32>(0.5, 0.5) + input.uv_scroll * phase;
+    let scroll = input.uv_scroll * phase;
+    if input.uv_scroll_first > 0.5 {
+        return rotate_uv(input.uv + scroll, angle);
+    }
+    return rotate_uv(input.uv, angle) + scroll;
 }
 
 fn sphere_view_normal(normal: vec3<f32>) -> vec3<f32> {
@@ -133,6 +144,7 @@ fn vs_outline(input: VertexInput) -> VertexOutput {
     output.uv_scroll = input.uv_scroll;
     output.uv_rotation = input.uv_rotation;
     output.uv_mask_blue = input.uv_mask_blue;
+    output.uv_scroll_first = input.uv_scroll_first;
     output.world_pos = input.position;
     return output;
 }

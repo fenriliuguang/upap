@@ -22,6 +22,7 @@ struct GpuVertex {
     uv_scroll: [f32; 2],
     uv_rotation: f32,
     uv_mask_blue: f32,
+    uv_scroll_first: f32,
 }
 
 #[repr(C)]
@@ -177,7 +178,8 @@ impl WgpuRenderer {
                         8 => Float32,
                         9 => Float32x2,
                         10 => Float32,
-                        11 => Float32
+                        11 => Float32,
+                        12 => Float32
                     ],
                 }],
             },
@@ -228,7 +230,8 @@ impl WgpuRenderer {
                         8 => Float32,
                         9 => Float32x2,
                         10 => Float32,
-                        11 => Float32
+                        11 => Float32,
+                        12 => Float32
                     ],
                 }],
             },
@@ -476,6 +479,11 @@ impl WgpuRenderer {
                 uv_scroll: mesh.uv_animation.scroll,
                 uv_rotation: mesh.uv_animation.rotation,
                 uv_mask_blue: if mesh.uv_animation.mask_blue {
+                    1.0
+                } else {
+                    0.0
+                },
+                uv_scroll_first: if mesh.uv_animation.scroll_first {
                     1.0
                 } else {
                     0.0

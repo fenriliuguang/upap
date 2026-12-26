@@ -144,6 +144,7 @@ pub struct MaterialUvAnimation {
     pub rotation: f32,
     pub mask_texture: Option<usize>,
     pub mask_blue: bool,
+    pub scroll_first: bool,
 }
 
 impl Default for MaterialUvAnimation {
@@ -153,6 +154,7 @@ impl Default for MaterialUvAnimation {
             rotation: 0.0,
             mask_texture: None,
             mask_blue: true,
+            scroll_first: false,
         }
     }
 }
@@ -1132,6 +1134,7 @@ fn vrm1_uv_animation(document: &gltf::Document, mtoon: &Value) -> Option<Materia
         rotation,
         mask_texture,
         mask_blue: true,
+        scroll_first: false,
     };
     animation
         .is_active()
@@ -1162,9 +1165,13 @@ fn vrm0_uv_animation(document: &gltf::Document, item: &Value) -> Option<Material
         .and_then(|index| texture_source_index(document, index as usize));
     let animation = MaterialUvAnimation {
         scroll: [scroll_x, -scroll_y],
+        // VRM 0.x rotation is CCW in Unity V-up. glTF V-down uses the same
+        // matrix as VRM 1.0 after that axis flip, so the stored angle stays
+        // positive and `animate_uv` applies the spec rotation.
         rotation: rotation_turns * std::f32::consts::TAU,
         mask_texture,
         mask_blue: false,
+        scroll_first: true,
     };
     animation
         .is_active()
@@ -1179,12 +1186,25 @@ pub fn animate_uv(uv: [f32; 2], animation: MaterialUvAnimation, time: f32, mask:
     let phase = time * mask;
     let angle = animation.rotation * phase;
     let (sin, cos) = angle.sin_cos();
-    let x = uv[0] - 0.5;
-    let y = uv[1] - 0.5;
-    [
-        cos * x - sin * y + 0.5 + animation.scroll[0] * phase,
-        sin * x + cos * y + 0.5 + animation.scroll[1] * phase,
-    ]
+    let rotate = |uv: [f32; 2]| {
+        let x = uv[0] - 0.5;
+        let y = uv[1] - 0.5;
+        // VRM 1.0 / KHR_texture_transform, U-right V-down:
+        // x' = cos*x + sin*y, y' = -sin*x + cos*y
+        [cos * x + sin * y + 0.5, -sin * x + cos * y + 0.5]
+    };
+    if animation.scroll_first {
+        rotate([
+            uv[0] + animation.scroll[0] * phase,
+            uv[1] + animation.scroll[1] * phase,
+        ])
+    } else {
+        let rotated = rotate(uv);
+        [
+            rotated[0] + animation.scroll[0] * phase,
+            rotated[1] + animation.scroll[1] * phase,
+        ]
+    }
 }
 
 pub fn sample_uv_animation_mask(
@@ -2960,5 +2980,78 @@ fn image_to_rgba(image: &gltf::image::Data) -> TextureImage {
         width: image.width.max(1),
         height: image.height.max(1),
         rgba,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{animate_uv, MaterialUvAnimation};
+
+    fn vrm1_rotation(rotation: f32) -> MaterialUvAnimation {
+        MaterialUvAnimation {
+            rotation,
+            scroll_first: false,
+            ..MaterialUvAnimation::default()
+        }
+    }
+
+    fn vrm0_scroll_rotate(scroll: [f32; 2], rotation: f32) -> MaterialUvAnimation {
+        MaterialUvAnimation {
+            scroll,
+            rotation,
+            scroll_first: true,
+            mask_blue: false,
+            ..MaterialUvAnimation::default()
+        }
+    }
+
+    #[test]
+    fn vrm1_rotation_matches_spec_matrix() {
+        let animated = animate_uv(
+            [1.0, 0.5],
+            vrm1_rotation(std::f32::consts::FRAC_PI_2),
+            1.0,
+            1.0,
+        );
+        assert!((animated[0] - 0.5).abs() < 1e-5);
+        assert!((animated[1] - 0.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn vrm1_scroll_y_increases_v() {
+        let animated = animate_uv(
+            [0.25, 0.25],
+            MaterialUvAnimation {
+                scroll: [0.0, 1.0],
+                scroll_first: false,
+                ..MaterialUvAnimation::default()
+            },
+            0.5,
+            1.0,
+        );
+        assert!((animated[0] - 0.25).abs() < 1e-5);
+        assert!((animated[1] - 0.75).abs() < 1e-5);
+    }
+
+    #[test]
+    fn vrm0_scrolls_before_rotating() {
+        let animation = vrm0_scroll_rotate([0.0, -1.0], std::f32::consts::FRAC_PI_2);
+        let animated = animate_uv([0.5, 0.5], animation, 1.0, 1.0);
+        // Scroll first: (0.5, -0.5) then quarter-turn with the spec matrix -> (-0.5, 0.5)
+        assert!((animated[0] + 0.5).abs() < 1e-5);
+        assert!((animated[1] - 0.5).abs() < 1e-5);
+
+        let rotated_then_scrolled = animate_uv(
+            [0.5, 0.5],
+            MaterialUvAnimation {
+                scroll_first: false,
+                ..animation
+            },
+            1.0,
+            1.0,
+        );
+        assert!((rotated_then_scrolled[0] - 0.5).abs() < 1e-5);
+        assert!((rotated_then_scrolled[1] + 0.5).abs() < 1e-5);
+        assert_ne!(animated, rotated_then_scrolled);
     }
 }

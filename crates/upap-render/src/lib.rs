@@ -35,6 +35,7 @@ pub use fixture::{
     demo_textured_vrm1_shade_glb, demo_textured_vrm1_shade_multiply_glb,
     demo_textured_vrm1_shade_multiply_zero_glb, demo_textured_vrm1_skinned_glb,
     demo_textured_vrm1_uv_animation_glb, demo_textured_vrm1_uv_animation_masked_zero_glb,
+    demo_textured_vrm1_uv_animation_rotation_glb, demo_textured_vrm1_uv_animation_scroll_y_glb,
     demo_textured_vrm1_uv_glb, demo_textured_vrm_binary_glb, demo_textured_vrm_emission_glb,
     demo_textured_vrm_emission_multiply_glb, demo_textured_vrm_emission_multiply_zero_glb,
     demo_textured_vrm_glb, demo_textured_vrm_look_glb, demo_textured_vrm_matcap_glb,
@@ -46,6 +47,7 @@ pub use fixture::{
     demo_textured_vrm_shade_glb, demo_textured_vrm_shade_multiply_glb,
     demo_textured_vrm_shade_multiply_zero_glb, demo_textured_vrm_skinned_glb,
     demo_textured_vrm_uv_animation_glb, demo_textured_vrm_uv_animation_masked_zero_glb,
+    demo_textured_vrm_uv_animation_rotation_glb, demo_textured_vrm_uv_animation_scroll_y_glb,
     demo_textured_vrm_uv_glb, write_demo_textured_vrm, write_demo_textured_vrm1,
     write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
     write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
@@ -61,6 +63,7 @@ pub use fixture::{
     write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
     write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
+    write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
     write_demo_textured_vrm_look, write_demo_textured_vrm_matcap,
@@ -74,6 +77,7 @@ pub use fixture::{
     write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_skinned,
     write_demo_textured_vrm_uv, write_demo_textured_vrm_uv_animation,
     write_demo_textured_vrm_uv_animation_masked_zero,
+    write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
 };
 pub use model::{
     animate_uv, load_model, outline_meshes, outline_visible, sample_uv_animation_mask, DrawMesh,

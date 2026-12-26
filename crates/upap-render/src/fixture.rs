@@ -558,19 +558,35 @@ pub fn write_demo_textured_vrm1_emission_multiply_zero(
 }
 
 pub fn demo_textured_vrm_uv_animation_glb() -> Vec<u8> {
-    uv_animation_glb(false, None)
+    uv_animation_glb(false, None, UvAnimKind::ScrollX)
 }
 
 pub fn demo_textured_vrm_uv_animation_masked_zero_glb() -> Vec<u8> {
-    uv_animation_glb(false, Some(0))
+    uv_animation_glb(false, Some(0), UvAnimKind::ScrollX)
+}
+
+pub fn demo_textured_vrm_uv_animation_scroll_y_glb() -> Vec<u8> {
+    uv_animation_glb(false, None, UvAnimKind::ScrollY)
+}
+
+pub fn demo_textured_vrm_uv_animation_rotation_glb() -> Vec<u8> {
+    uv_animation_glb(false, None, UvAnimKind::Rotation)
 }
 
 pub fn demo_textured_vrm1_uv_animation_glb() -> Vec<u8> {
-    uv_animation_glb(true, None)
+    uv_animation_glb(true, None, UvAnimKind::ScrollX)
 }
 
 pub fn demo_textured_vrm1_uv_animation_masked_zero_glb() -> Vec<u8> {
-    uv_animation_glb(true, Some(0))
+    uv_animation_glb(true, Some(0), UvAnimKind::ScrollX)
+}
+
+pub fn demo_textured_vrm1_uv_animation_scroll_y_glb() -> Vec<u8> {
+    uv_animation_glb(true, None, UvAnimKind::ScrollY)
+}
+
+pub fn demo_textured_vrm1_uv_animation_rotation_glb() -> Vec<u8> {
+    uv_animation_glb(true, None, UvAnimKind::Rotation)
 }
 
 pub fn write_demo_textured_vrm_uv_animation(path: impl AsRef<Path>) -> Result<(), String> {
@@ -584,6 +600,16 @@ pub fn write_demo_textured_vrm_uv_animation_masked_zero(
         .map_err(|err| err.to_string())
 }
 
+pub fn write_demo_textured_vrm_uv_animation_scroll_y(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_uv_animation_scroll_y_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_uv_animation_rotation(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_uv_animation_rotation_glb())
+        .map_err(|err| err.to_string())
+}
+
 pub fn write_demo_textured_vrm1_uv_animation(path: impl AsRef<Path>) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm1_uv_animation_glb()).map_err(|err| err.to_string())
 }
@@ -592,6 +618,20 @@ pub fn write_demo_textured_vrm1_uv_animation_masked_zero(
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm1_uv_animation_masked_zero_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_uv_animation_scroll_y(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_uv_animation_scroll_y_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_uv_animation_rotation(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_uv_animation_rotation_glb())
         .map_err(|err| err.to_string())
 }
 
@@ -2748,8 +2788,18 @@ fn emission_multiply_png(value: u8) -> Vec<u8> {
     png
 }
 
-fn uv_animation_glb(vrm1: bool, mask: Option<u8>) -> Vec<u8> {
-    let png = uv_animation_png();
+#[derive(Clone, Copy)]
+enum UvAnimKind {
+    ScrollX,
+    ScrollY,
+    Rotation,
+}
+
+fn uv_animation_glb(vrm1: bool, mask: Option<u8>, kind: UvAnimKind) -> Vec<u8> {
+    let png = match kind {
+        UvAnimKind::ScrollY => uv_animation_y_png(),
+        UvAnimKind::ScrollX | UvAnimKind::Rotation => uv_animation_png(),
+    };
     let mask_png = mask.map(uv_animation_mask_png);
     let mut bin = Vec::new();
     let positions: [[f32; 3]; 4] = [
@@ -2852,9 +2902,15 @@ fn uv_animation_glb(vrm1: bool, mask: Option<u8>) -> Vec<u8> {
     if vrm1 {
         json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon"]);
         let mut mtoon = json!({
-            "specVersion": "1.0",
-            "uvAnimationScrollXSpeedFactor": 1.0
+            "specVersion": "1.0"
         });
+        match kind {
+            UvAnimKind::ScrollX => mtoon["uvAnimationScrollXSpeedFactor"] = json!(1.0),
+            UvAnimKind::ScrollY => mtoon["uvAnimationScrollYSpeedFactor"] = json!(1.0),
+            UvAnimKind::Rotation => {
+                mtoon["uvAnimationRotationSpeedFactor"] = json!(std::f32::consts::FRAC_PI_2)
+            }
+        }
         if mask.is_some() {
             mtoon["uvAnimationMaskTexture"] = json!({ "index": 1 });
         }
@@ -2875,11 +2931,15 @@ fn uv_animation_glb(vrm1: bool, mask: Option<u8>) -> Vec<u8> {
         });
     } else {
         json["extensionsUsed"] = json!(["VRM"]);
+        let mut floats = json!({});
+        match kind {
+            UvAnimKind::ScrollX => floats["_UvAnimScrollX"] = json!(1.0),
+            UvAnimKind::ScrollY => floats["_UvAnimScrollY"] = json!(1.0),
+            UvAnimKind::Rotation => floats["_UvAnimRotation"] = json!(0.25),
+        }
         let mut material = json!({
             "name": "FaceMat",
-            "floatProperties": {
-                "_UvAnimScrollX": 1.0
-            }
+            "floatProperties": floats
         });
         if mask.is_some() {
             material["textureProperties"] = json!({
@@ -2913,6 +2973,20 @@ fn uv_animation_png() -> Vec<u8> {
     image
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
         .expect("encode uv animation png");
+    png
+}
+
+fn uv_animation_y_png() -> Vec<u8> {
+    let mut image = RgbaImage::from_pixel(64, 64, Rgba([36, 92, 196, 255]));
+    for y in 0..32 {
+        for x in 0..64 {
+            image.put_pixel(x, y, Rgba([214, 72, 64, 255]));
+        }
+    }
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode uv animation y png");
     png
 }
 

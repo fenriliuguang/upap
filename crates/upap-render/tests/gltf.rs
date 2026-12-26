@@ -14,6 +14,7 @@ use upap_render::{
     write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
     write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
+    write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
     write_demo_textured_vrm_look, write_demo_textured_vrm_matcap,
@@ -26,8 +27,9 @@ use upap_render::{
     write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
     write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_skinned,
     write_demo_textured_vrm_uv, write_demo_textured_vrm_uv_animation,
-    write_demo_textured_vrm_uv_animation_masked_zero, OutlineWidthMode, PuppetRenderer, RenderKind,
-    DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    write_demo_textured_vrm_uv_animation_masked_zero,
+    write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
+    OutlineWidthMode, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -336,6 +338,38 @@ fn fixture_vrm1_uv_animation_masked_zero_path(name: &str) -> std::path::PathBuf 
         "upap-demo-textured-vrm1-uv-animation-masked-zero-{name}.vrm"
     ));
     write_demo_textured_vrm1_uv_animation_masked_zero(&path).unwrap();
+    path
+}
+
+fn fixture_uv_animation_scroll_y_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-uv-animation-scroll-y-{name}.vrm"
+    ));
+    write_demo_textured_vrm_uv_animation_scroll_y(&path).unwrap();
+    path
+}
+
+fn fixture_uv_animation_rotation_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-uv-animation-rotation-{name}.vrm"
+    ));
+    write_demo_textured_vrm_uv_animation_rotation(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_uv_animation_scroll_y_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-uv-animation-scroll-y-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_uv_animation_scroll_y(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_uv_animation_rotation_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-uv-animation-rotation-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_uv_animation_rotation(&path).unwrap();
     path
 }
 
@@ -1034,6 +1068,7 @@ fn vrm_uv_animation_changes_the_frame() {
     let masked_model = load_model(&masked).unwrap();
     assert_eq!(model.material_uv_animations[0].scroll, [1.0, 0.0]);
     assert!(!model.material_uv_animations[0].mask_blue);
+    assert!(model.material_uv_animations[0].scroll_first);
     assert_eq!(masked_model.material_uv_animations[0].mask_texture, Some(1));
     let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
     let mut masked_renderer = PuppetRenderer::from_model_path(&masked).unwrap();
@@ -1053,6 +1088,7 @@ fn vrm1_uv_animation_changes_the_frame() {
     let masked_model = load_model(&masked).unwrap();
     assert_eq!(model.material_uv_animations[0].scroll, [1.0, 0.0]);
     assert!(model.material_uv_animations[0].mask_blue);
+    assert!(!model.material_uv_animations[0].scroll_first);
     assert_eq!(masked_model.material_uv_animations[0].mask_texture, Some(1));
     let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
     let mut masked_renderer = PuppetRenderer::from_model_path(&masked).unwrap();
@@ -1062,6 +1098,54 @@ fn vrm1_uv_animation_changes_the_frame() {
         masked_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
     assert_ne!(start.checksum(), later.checksum());
     assert_eq!(start.checksum(), masked_later.checksum());
+}
+
+#[test]
+fn vrm_uv_animation_scroll_y_changes_the_frame() {
+    let path = fixture_uv_animation_scroll_y_path("draw");
+    let model = load_model(&path).unwrap();
+    assert_eq!(model.material_uv_animations[0].scroll, [0.0, -1.0]);
+    assert!(model.material_uv_animations[0].scroll_first);
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_ne!(start.checksum(), later.checksum());
+}
+
+#[test]
+fn vrm_uv_animation_rotation_changes_the_frame() {
+    let path = fixture_uv_animation_rotation_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!((model.material_uv_animations[0].rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+    assert!(model.material_uv_animations[0].scroll_first);
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 1.0);
+    assert_ne!(start.checksum(), later.checksum());
+}
+
+#[test]
+fn vrm1_uv_animation_scroll_y_changes_the_frame() {
+    let path = fixture_vrm1_uv_animation_scroll_y_path("draw");
+    let model = load_model(&path).unwrap();
+    assert_eq!(model.material_uv_animations[0].scroll, [0.0, 1.0]);
+    assert!(!model.material_uv_animations[0].scroll_first);
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_ne!(start.checksum(), later.checksum());
+}
+
+#[test]
+fn vrm1_uv_animation_rotation_changes_the_frame() {
+    let path = fixture_vrm1_uv_animation_rotation_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!((model.material_uv_animations[0].rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+    assert!(!model.material_uv_animations[0].scroll_first);
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 1.0);
+    assert_ne!(start.checksum(), later.checksum());
 }
 
 #[test]
