@@ -1,6 +1,6 @@
 use crate::model::{
-    animate_uv, mtoon_shading, outline_meshes, parametric_rim, vrm0_mtoon_shading,
-    vrm0_shading_grade_factor, DrawMesh, ModelAsset, TextureImage,
+    animate_uv, mtoon_shading, outline_meshes, parametric_rim, rim_lighting_mix,
+    vrm0_mtoon_shading, vrm0_shading_grade_factor, DrawMesh, ModelAsset, TextureImage,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -210,7 +210,7 @@ fn raster_triangle(
             if albedo.w < 0.05 {
                 continue;
             }
-            let lit = if shading_params.enabled {
+            let (lit, lighting) = if shading_params.enabled {
                 let shading = if shading_params.vrm0 {
                     let texture_r = shading_grade_texture
                         .map(|texture| sample_shift_r(texture, uv))
@@ -229,22 +229,34 @@ fn raster_triangle(
                     }
                     mtoon_shading(normal.dot(light), shift, toony)
                 };
+                let lighting = shade.lerp(Vec3::ONE, shading);
                 let shade_term =
                     Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
-                shade_term.lerp(Vec3::new(albedo.x, albedo.y, albedo.z), shading)
+                (
+                    shade_term.lerp(Vec3::new(albedo.x, albedo.y, albedo.z), shading),
+                    lighting,
+                )
             } else {
                 let lambert = normal.dot(light).max(0.18);
                 let shadow = (1.0 - lambert).clamp(0.0, 1.0);
                 let tint = Vec3::ONE.lerp(shade, shadow);
-                Vec3::new(
-                    albedo.x * lambert * tint.x,
-                    albedo.y * lambert * tint.y,
-                    albedo.z * lambert * tint.z,
+                let lighting = Vec3::new(lambert * tint.x, lambert * tint.y, lambert * tint.z);
+                (
+                    Vec3::new(
+                        albedo.x * lighting.x,
+                        albedo.y * lighting.y,
+                        albedo.z * lighting.z,
+                    ),
+                    lighting,
                 )
             };
             let view = (camera - world).normalize_or_zero();
             let (rim_fresnel, rim_lift) = rim_shape.factors();
             let rim_factor = parametric_rim(normal.dot(view), rim_fresnel, rim_lift);
+            let rim_light = Vec3::from_array(rim_lighting_mix(
+                lighting.to_array(),
+                rim_shape.lighting_mix_factor(),
+            ));
             let matcap_sample = if matcap_texture.is_some() {
                 let sampled = sample(matcap_texture, sphere_matcap_uv(normal, camera));
                 Vec3::new(sampled.x, sampled.y, sampled.z)
@@ -252,11 +264,23 @@ fn raster_triangle(
                 Vec3::splat(sphere_matcap(normal, camera))
             };
             frame.pixels[index] = rgb(
-                ((lit.x + emission.x + rim.x * rim_factor + matcap.x * matcap_sample.x) * 255.0)
+                ((lit.x
+                    + emission.x
+                    + rim.x * rim_factor * rim_light.x
+                    + matcap.x * matcap_sample.x)
+                    * 255.0)
                     .clamp(0.0, 255.0) as u8,
-                ((lit.y + emission.y + rim.y * rim_factor + matcap.y * matcap_sample.y) * 255.0)
+                ((lit.y
+                    + emission.y
+                    + rim.y * rim_factor * rim_light.y
+                    + matcap.y * matcap_sample.y)
+                    * 255.0)
                     .clamp(0.0, 255.0) as u8,
-                ((lit.z + emission.z + rim.z * rim_factor + matcap.z * matcap_sample.z) * 255.0)
+                ((lit.z
+                    + emission.z
+                    + rim.z * rim_factor * rim_light.z
+                    + matcap.z * matcap_sample.z)
+                    * 255.0)
                     .clamp(0.0, 255.0) as u8,
             );
         }
