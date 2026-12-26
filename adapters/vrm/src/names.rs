@@ -16,6 +16,16 @@ const ALIAS_GROUPS: &[&[&str]] = &[
     &["surprised", "Surprised"],
     &["relaxed", "fun", "Fun"],
     &["neutral", "Neutral"],
+    &["LookLeft", "lookLeft", "LOOKLEFT", "look_left", "lookleft"],
+    &[
+        "LookRight",
+        "lookRight",
+        "LOOKRIGHT",
+        "look_right",
+        "lookright",
+    ],
+    &["LookUp", "lookUp", "LOOKUP", "look_up", "lookup"],
+    &["LookDown", "lookDown", "LOOKDOWN", "look_down", "lookdown"],
 ];
 
 pub fn aliases(name: &str) -> &'static [&'static str] {

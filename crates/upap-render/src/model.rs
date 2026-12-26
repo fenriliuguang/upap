@@ -42,12 +42,20 @@ pub struct BlendGroup {
     pub binds: Vec<BlendBind>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct LookAtRig {
+    pub left_eye_nodes: Vec<usize>,
+    pub right_eye_nodes: Vec<usize>,
+    pub origins: BTreeMap<usize, [f32; 3]>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ModelAsset {
     pub name: String,
     pub primitives: Vec<MeshPrimitive>,
     pub textures: Vec<TextureImage>,
     pub groups: Vec<BlendGroup>,
+    pub look_at: LookAtRig,
 }
 
 #[derive(Debug, Clone)]
@@ -74,8 +82,15 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         .default_scene()
         .or_else(|| document.scenes().next())
         .ok_or_else(|| "glTF has no scene".to_string())?;
+    let mut look_at = look_at_rig(&document);
     for node in scene.nodes() {
-        visit_node(node, Mat4::IDENTITY, &buffers, &mut primitives)?;
+        visit_node(
+            node,
+            Mat4::IDENTITY,
+            &buffers,
+            &mut primitives,
+            &mut look_at.origins,
+        )?;
     }
     if primitives.is_empty() {
         return Err("glTF has no triangle meshes".into());
@@ -90,6 +105,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         primitives,
         textures,
         groups: blend_groups(&document),
+        look_at,
     })
 }
 
@@ -100,17 +116,27 @@ pub fn deform_model(
     pitch: f32,
     roll: f32,
 ) -> Vec<DrawMesh> {
-    let weights = morph_weights(model, native);
+    let native = expand_look_native(native);
+    let weights = morph_weights(model, &native);
     let rotation = Mat4::from_rotation_z(roll.to_radians())
         * Mat4::from_rotation_x(pitch.to_radians() * 0.7)
         * Mat4::from_rotation_y(yaw.to_radians() * 0.7);
     let (center, scale) = fit_transform(model);
+    let use_bone_look = !has_look_groups(model);
+    let gaze_x = lookup_native(&native, "LookX").unwrap_or(0.0);
+    let gaze_y = lookup_native(&native, "LookY").unwrap_or(0.0);
     model
         .primitives
         .iter()
         .enumerate()
         .map(|(prim_index, primitive)| {
             let mut vertices = Vec::with_capacity(primitive.positions.len());
+            let eye_origin = if use_bone_look {
+                eye_origin(&model.look_at, primitive.node_index)
+            } else {
+                None
+            };
+            let eye_rotation = eye_origin.map(|_| look_rotation(gaze_x, gaze_y));
             for (index, position) in primitive.positions.iter().enumerate() {
                 let mut pos = Vec3::from_array(*position);
                 let mut normal = Vec3::from_array(primitive.normals[index]);
@@ -122,6 +148,10 @@ pub fn deform_model(
                             }
                         }
                     }
+                }
+                if let (Some(origin), Some(eye_rotation)) = (eye_origin, eye_rotation) {
+                    pos = origin + eye_rotation.transform_vector3(pos - origin);
+                    normal = eye_rotation.transform_vector3(normal).normalize_or_zero();
                 }
                 pos = (pos - center) * scale;
                 pos = rotation.transform_point3(pos);
@@ -147,9 +177,11 @@ fn visit_node(
     parent: Mat4,
     buffers: &[gltf::buffer::Data],
     out: &mut Vec<MeshPrimitive>,
+    origins: &mut BTreeMap<usize, [f32; 3]>,
 ) -> Result<(), String> {
     let local = Mat4::from_cols_array_2d(&node.transform().matrix());
     let world = parent * local;
+    origins.insert(node.index(), world.transform_point3(Vec3::ZERO).to_array());
     if let Some(mesh) = node.mesh() {
         let names = morph_names(&mesh);
         for primitive in mesh.primitives() {
@@ -167,7 +199,7 @@ fn visit_node(
         }
     }
     for child in node.children() {
-        visit_node(child, world, buffers, out)?;
+        visit_node(child, world, buffers, out, origins)?;
     }
     Ok(())
 }
@@ -439,12 +471,154 @@ fn vrm_aliases(name: &str) -> &'static [&'static str] {
         &["surprised", "Surprised"],
         &["relaxed", "fun", "Fun"],
         &["neutral", "Neutral"],
+        &["LookLeft", "lookLeft", "LOOKLEFT", "look_left", "lookleft"],
+        &[
+            "LookRight",
+            "lookRight",
+            "LOOKRIGHT",
+            "look_right",
+            "lookright",
+        ],
+        &["LookUp", "lookUp", "LOOKUP", "look_up", "lookup"],
+        &["LookDown", "lookDown", "LOOKDOWN", "look_down", "lookdown"],
+        &["LookX"],
+        &["LookY"],
     ];
     GROUPS
         .iter()
         .find(|group| group.iter().any(|alias| alias.eq_ignore_ascii_case(name)))
         .copied()
         .unwrap_or(&[])
+}
+
+fn expand_look_native(native: &BTreeMap<String, f32>) -> BTreeMap<String, f32> {
+    let mut expanded = native.clone();
+    let gaze_x = lookup_native(native, "LookX")
+        .unwrap_or_else(|| {
+            lookup_native(native, "LookRight").unwrap_or(0.0)
+                - lookup_native(native, "LookLeft").unwrap_or(0.0)
+        })
+        .clamp(-1.0, 1.0);
+    let gaze_y = lookup_native(native, "LookY")
+        .unwrap_or_else(|| {
+            lookup_native(native, "LookDown").unwrap_or(0.0)
+                - lookup_native(native, "LookUp").unwrap_or(0.0)
+        })
+        .clamp(-1.0, 1.0);
+    expanded.entry("LookX".into()).or_insert(gaze_x);
+    expanded.entry("LookY".into()).or_insert(gaze_y);
+    insert_look_weight(&mut expanded, "LookLeft", (-gaze_x).max(0.0));
+    insert_look_weight(&mut expanded, "LookRight", gaze_x.max(0.0));
+    insert_look_weight(&mut expanded, "LookUp", (-gaze_y).max(0.0));
+    insert_look_weight(&mut expanded, "LookDown", gaze_y.max(0.0));
+    expanded
+}
+
+fn insert_look_weight(native: &mut BTreeMap<String, f32>, name: &str, weight: f32) {
+    if lookup_native(native, name).is_none() {
+        native.insert(name.to_string(), weight);
+    }
+}
+
+fn has_look_groups(model: &ModelAsset) -> bool {
+    model.groups.iter().any(|group| {
+        group.names.iter().any(|name| {
+            matches!(
+                name.to_ascii_lowercase().as_str(),
+                "lookleft"
+                    | "lookright"
+                    | "lookup"
+                    | "lookdown"
+                    | "look_left"
+                    | "look_right"
+                    | "look_up"
+                    | "look_down"
+            )
+        })
+    })
+}
+
+fn eye_origin(rig: &LookAtRig, node_index: usize) -> Option<Vec3> {
+    let eye = if rig.left_eye_nodes.contains(&node_index) {
+        rig.left_eye_nodes.first().copied()
+    } else if rig.right_eye_nodes.contains(&node_index) {
+        rig.right_eye_nodes.first().copied()
+    } else {
+        None
+    }?;
+    rig.origins.get(&eye).copied().map(Vec3::from_array)
+}
+
+fn look_rotation(gaze_x: f32, gaze_y: f32) -> Mat4 {
+    Mat4::from_rotation_y((gaze_x * 10.0).to_radians())
+        * Mat4::from_rotation_x((gaze_y * 10.0).to_radians())
+}
+
+fn look_at_rig(document: &gltf::Document) -> LookAtRig {
+    let mut rig = LookAtRig::default();
+    let Some(extensions) = document.extensions() else {
+        return rig;
+    };
+    if let Some(vrm) = extensions.get("VRM") {
+        collect_vrm0_eyes(document, vrm, &mut rig);
+    }
+    if let Some(vrm) = extensions.get("VRMC_vrm") {
+        collect_vrm1_eyes(document, vrm, &mut rig);
+    }
+    rig
+}
+
+fn collect_vrm0_eyes(document: &gltf::Document, vrm: &Value, rig: &mut LookAtRig) {
+    let Some(bones) = vrm
+        .pointer("/humanoid/humanBones")
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for bone in bones {
+        let Some(name) = bone.get("bone").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(node) = bone.get("node").and_then(Value::as_u64) else {
+            continue;
+        };
+        assign_eye_nodes(document, rig, name, node as usize);
+    }
+}
+
+fn collect_vrm1_eyes(document: &gltf::Document, vrm: &Value, rig: &mut LookAtRig) {
+    for (name, key) in [("leftEye", "leftEye"), ("rightEye", "rightEye")] {
+        if let Some(node) = vrm
+            .pointer(&format!("/humanoid/humanBones/{key}/node"))
+            .and_then(Value::as_u64)
+        {
+            assign_eye_nodes(document, rig, name, node as usize);
+        }
+    }
+}
+
+fn assign_eye_nodes(document: &gltf::Document, rig: &mut LookAtRig, name: &str, node: usize) {
+    let nodes = descendant_nodes(document, node);
+    if name.eq_ignore_ascii_case("leftEye") {
+        rig.left_eye_nodes = nodes;
+    } else if name.eq_ignore_ascii_case("rightEye") {
+        rig.right_eye_nodes = nodes;
+    }
+}
+
+fn descendant_nodes(document: &gltf::Document, root: usize) -> Vec<usize> {
+    let mut nodes = vec![root];
+    let mut index = 0;
+    while index < nodes.len() {
+        let current = nodes[index];
+        if let Some(node) = document.nodes().find(|item| item.index() == current) {
+            for child in node.children() {
+                nodes.push(child.index());
+            }
+        }
+        index += 1;
+    }
+    nodes
 }
 
 fn fit_transform(model: &ModelAsset) -> (Vec3, f32) {

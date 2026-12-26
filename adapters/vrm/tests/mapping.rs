@@ -141,6 +141,91 @@ fn inspects_vrm1_expressions_and_keeps_aliased_channels() {
 }
 
 #[test]
+fn maps_gaze_onto_vrm_look_blendshapes() {
+    let path = std::env::temp_dir().join("upap-demo-vrm-look.vrm.json");
+    std::fs::write(
+        &path,
+        r#"{
+          "extensions": {
+            "VRM": {
+              "meta": { "title": "Look VRM" },
+              "blendShapeMaster": {
+                "blendShapeGroups": [
+                  { "name": "Blink_L" },
+                  { "name": "Blink_R" },
+                  { "name": "A" },
+                  { "name": "LookLeft" },
+                  { "name": "LookRight" },
+                  { "name": "LookUp" },
+                  { "name": "LookDown" }
+                ]
+              }
+            }
+          }
+        }"#,
+    )
+    .unwrap();
+    let mut puppet =
+        VrmPuppet::from_model_path(&path, upap_adapter_vrm::default_mapping()).unwrap();
+    assert!(puppet.capabilities().channel("gaze.x").is_some());
+    let mut channels = BTreeMap::new();
+    channels.insert("gaze.x".into(), 0.8);
+    channels.insert("gaze.y".into(), -0.5);
+    puppet.apply_pose(&Pose {
+        channels,
+        expression: None,
+        action: None,
+    });
+    let native = puppet.native_snapshot();
+    assert!((native["LookX"] - 0.8).abs() < 0.001);
+    assert!((native["LookRight"] - 0.8).abs() < 0.001);
+    assert!((native["LookLeft"] - 0.0).abs() < 0.001);
+    assert!((native["LookUp"] - 0.5).abs() < 0.001);
+    assert!((native["LookDown"] - 0.0).abs() < 0.001);
+}
+
+#[test]
+fn maps_gaze_onto_vrm1_look_expressions() {
+    let path = std::env::temp_dir().join("upap-demo-vrm1-look.vrm.json");
+    std::fs::write(
+        &path,
+        r#"{
+          "extensions": {
+            "VRMC_vrm": {
+              "meta": { "name": "Look VRM1" },
+              "expressions": {
+                "preset": {
+                  "aa": {},
+                  "blinkLeft": {},
+                  "blinkRight": {},
+                  "lookLeft": {},
+                  "lookRight": {},
+                  "lookUp": {},
+                  "lookDown": {}
+                }
+              },
+              "lookAt": { "type": "expression" }
+            }
+          }
+        }"#,
+    )
+    .unwrap();
+    let mut puppet =
+        VrmPuppet::from_model_path(&path, upap_adapter_vrm::default_mapping()).unwrap();
+    let mut channels = BTreeMap::new();
+    channels.insert("gaze.x".into(), -0.6);
+    puppet.apply_pose(&Pose {
+        channels,
+        expression: None,
+        action: None,
+    });
+    let native = puppet.native_snapshot();
+    assert!((native["LookX"] + 0.6).abs() < 0.001);
+    assert!((native["lookLeft"] - 0.6).abs() < 0.001);
+    assert!((native["lookRight"] - 0.0).abs() < 0.001);
+}
+
+#[test]
 fn host_can_wink_without_native_names() {
     let mut runtime = Runtime::new(Box::new(VrmPuppet::demo()));
     runtime.handle(Envelope::new(
