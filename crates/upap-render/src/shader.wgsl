@@ -12,6 +12,7 @@ struct VertexInput {
     @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) color: vec4<f32>,
+    @location(4) emission: vec3<f32>,
 };
 
 struct VertexOutput {
@@ -19,6 +20,7 @@ struct VertexOutput {
     @location(0) normal: vec3<f32>,
     @location(1) uv: vec2<f32>,
     @location(2) color: vec4<f32>,
+    @location(3) emission: vec3<f32>,
 };
 
 @vertex
@@ -28,6 +30,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.normal = input.normal;
     output.uv = input.uv;
     output.color = input.color;
+    output.emission = input.emission;
     return output;
 }
 
@@ -37,5 +40,5 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let light = normalize(uniforms.light_dir.xyz);
     let lambert = max(dot(normal, light), 0.18);
     let albedo = textureSample(albedo_tex, albedo_samp, input.uv) * input.color;
-    return vec4<f32>(albedo.rgb * lambert, albedo.a);
+    return vec4<f32>(albedo.rgb * lambert + input.emission, albedo.a);
 }
