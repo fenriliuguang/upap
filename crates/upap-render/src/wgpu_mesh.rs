@@ -19,6 +19,10 @@ struct GpuVertex {
     rim: [f32; 3],
     matcap: [f32; 3],
     matcap_textured: f32,
+    uv_scroll: [f32; 2],
+    uv_rotation: f32,
+    uv_mask_blue: f32,
+    uv_scroll_first: f32,
 }
 
 #[repr(C)]
@@ -27,6 +31,7 @@ struct Uniforms {
     view_proj: [[f32; 4]; 4],
     light_dir: [f32; 4],
     camera_pos: [f32; 4],
+    time: [f32; 4],
 }
 
 pub struct WgpuRenderer {
@@ -134,6 +139,16 @@ impl WgpuRenderer {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 7,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -160,7 +175,11 @@ impl WgpuRenderer {
                         5 => Float32x3,
                         6 => Float32x3,
                         7 => Float32x3,
-                        8 => Float32
+                        8 => Float32,
+                        9 => Float32x2,
+                        10 => Float32,
+                        11 => Float32,
+                        12 => Float32
                     ],
                 }],
             },
@@ -208,7 +227,11 @@ impl WgpuRenderer {
                         5 => Float32x3,
                         6 => Float32x3,
                         7 => Float32x3,
-                        8 => Float32
+                        8 => Float32,
+                        9 => Float32x2,
+                        10 => Float32,
+                        11 => Float32,
+                        12 => Float32
                     ],
                 }],
             },
@@ -276,13 +299,20 @@ impl WgpuRenderer {
         })
     }
 
-    pub fn render(&self, meshes: &[DrawMesh], width: u32, height: u32) -> Result<Frame, String> {
+    pub fn render(
+        &self,
+        meshes: &[DrawMesh],
+        width: u32,
+        height: u32,
+        time: f32,
+    ) -> Result<Frame, String> {
         let width = width.max(1);
         let height = height.max(1);
         let uniforms = Uniforms {
             view_proj: view_proj(width, height).to_cols_array_2d(),
             light_dir: [-0.35, 0.55, 0.75, 0.0],
             camera_pos: [0.0, 0.12, 2.6, 1.0],
+            time: [time, 0.0, 0.0, 0.0],
         };
         self.queue
             .write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
@@ -446,6 +476,18 @@ impl WgpuRenderer {
                 rim: vertex.rim,
                 matcap: vertex.matcap,
                 matcap_textured,
+                uv_scroll: mesh.uv_animation.scroll,
+                uv_rotation: mesh.uv_animation.rotation,
+                uv_mask_blue: if mesh.uv_animation.mask_blue {
+                    1.0
+                } else {
+                    0.0
+                },
+                uv_scroll_first: if mesh.uv_animation.scroll_first {
+                    1.0
+                } else {
+                    0.0
+                },
             })
             .collect::<Vec<_>>();
         let vertex_buffer = self
@@ -482,6 +524,11 @@ impl WgpuRenderer {
             .emission_texture
             .and_then(|index| self.textures.get(index))
             .unwrap_or(&self.white);
+        let uv_mask_texture = mesh
+            .uv_animation
+            .mask_texture
+            .and_then(|index| self.textures.get(index))
+            .unwrap_or(&self.white);
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("upap-bind"),
             layout: &self.bind_layout,
@@ -513,6 +560,10 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: wgpu::BindingResource::TextureView(&emission_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(&uv_mask_texture.view),
                 },
             ],
         });

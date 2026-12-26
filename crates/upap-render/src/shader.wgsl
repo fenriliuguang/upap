@@ -2,6 +2,7 @@ struct Uniforms {
     view_proj: mat4x4<f32>,
     light_dir: vec4<f32>,
     camera_pos: vec4<f32>,
+    time: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
@@ -11,6 +12,7 @@ struct Uniforms {
 @group(0) @binding(4) var rim_tex: texture_2d<f32>;
 @group(0) @binding(5) var matcap_tex: texture_2d<f32>;
 @group(0) @binding(6) var emission_tex: texture_2d<f32>;
+@group(0) @binding(7) var uv_mask_tex: texture_2d<f32>;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -22,6 +24,10 @@ struct VertexInput {
     @location(6) rim: vec3<f32>,
     @location(7) matcap: vec3<f32>,
     @location(8) matcap_textured: f32,
+    @location(9) uv_scroll: vec2<f32>,
+    @location(10) uv_rotation: f32,
+    @location(11) uv_mask_blue: f32,
+    @location(12) uv_scroll_first: f32,
 };
 
 struct VertexOutput {
@@ -35,6 +41,10 @@ struct VertexOutput {
     @location(6) world_pos: vec3<f32>,
     @location(7) matcap: vec3<f32>,
     @location(8) matcap_textured: f32,
+    @location(9) uv_scroll: vec2<f32>,
+    @location(10) uv_rotation: f32,
+    @location(11) uv_mask_blue: f32,
+    @location(12) uv_scroll_first: f32,
 };
 
 @vertex
@@ -49,23 +59,28 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.rim = input.rim;
     output.matcap = input.matcap;
     output.matcap_textured = input.matcap_textured;
+    output.uv_scroll = input.uv_scroll;
+    output.uv_rotation = input.uv_rotation;
+    output.uv_mask_blue = input.uv_mask_blue;
+    output.uv_scroll_first = input.uv_scroll_first;
     output.world_pos = input.position;
     return output;
 }
 
 @fragment
 fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+    let uv = animated_uv(input);
     let normal = normalize(input.normal);
     let light = normalize(uniforms.light_dir.xyz);
     let lambert = max(dot(normal, light), 0.18);
     let shadow = clamp(1.0 - lambert, 0.0, 1.0);
-    let shade_mul = textureSample(shade_tex, albedo_samp, input.uv).rgb;
+    let shade_mul = textureSample(shade_tex, albedo_samp, uv).rgb;
     let tint = mix(vec3<f32>(1.0), input.shade * shade_mul, shadow);
-    let albedo = textureSample(albedo_tex, albedo_samp, input.uv) * input.color;
-    let emission_mul = textureSample(emission_tex, albedo_samp, input.uv).rgb;
+    let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
+    let emission_mul = textureSample(emission_tex, albedo_samp, uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
     let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0), 0.0, 1.0), 2.0);
-    let rim_mul = textureSample(rim_tex, albedo_samp, input.uv).rgb;
+    let rim_mul = textureSample(rim_tex, albedo_samp, uv).rgb;
     var matcap_sample = vec3<f32>(sphere_matcap(normal));
     if input.matcap_textured > 0.5 {
         matcap_sample = textureSample(matcap_tex, albedo_samp, sphere_matcap_uv(normal)).rgb;
@@ -74,6 +89,26 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         albedo.rgb * lambert * tint + input.emission * emission_mul + input.rim * rim_mul * rim_factor + input.matcap * matcap_sample,
         albedo.a,
     );
+}
+
+fn rotate_uv(uv: vec2<f32>, angle: f32) -> vec2<f32> {
+    let c = cos(angle);
+    let s = sin(angle);
+    let centered = uv - vec2<f32>(0.5, 0.5);
+    return vec2<f32>(c * centered.x + s * centered.y, -s * centered.x + c * centered.y)
+        + vec2<f32>(0.5, 0.5);
+}
+
+fn animated_uv(input: VertexOutput) -> vec2<f32> {
+    let mask_sample = textureSample(uv_mask_tex, albedo_samp, input.uv);
+    let mask = select(mask_sample.r, mask_sample.b, input.uv_mask_blue > 0.5);
+    let phase = uniforms.time.x * mask;
+    let angle = input.uv_rotation * phase;
+    let scroll = input.uv_scroll * phase;
+    if input.uv_scroll_first > 0.5 {
+        return rotate_uv(input.uv + scroll, angle);
+    }
+    return rotate_uv(input.uv, angle) + scroll;
 }
 
 fn sphere_view_normal(normal: vec3<f32>) -> vec3<f32> {
@@ -106,6 +141,10 @@ fn vs_outline(input: VertexInput) -> VertexOutput {
     output.rim = input.rim;
     output.matcap = input.matcap;
     output.matcap_textured = input.matcap_textured;
+    output.uv_scroll = input.uv_scroll;
+    output.uv_rotation = input.uv_rotation;
+    output.uv_mask_blue = input.uv_mask_blue;
+    output.uv_scroll_first = input.uv_scroll_first;
     output.world_pos = input.position;
     return output;
 }
