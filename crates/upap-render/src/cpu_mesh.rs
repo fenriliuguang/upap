@@ -28,6 +28,10 @@ pub fn render_meshes(
         let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
         let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
         let emission_texture = mesh.emission_texture.and_then(|index| textures.get(index));
+        let shading_shift_texture = mesh
+            .shading
+            .shift_texture
+            .and_then(|index| textures.get(index));
         let uv_mask_texture = mesh
             .uv_animation
             .mask_texture
@@ -48,6 +52,7 @@ pub fn render_meshes(
                     rim_texture,
                     matcap_texture,
                     emission_texture,
+                    shading_shift_texture,
                     uv_animation: mesh.uv_animation,
                     uv_mask_texture,
                     shading: mesh.shading,
@@ -83,6 +88,7 @@ struct RasterCtx<'a> {
     rim_texture: Option<&'a TextureImage>,
     matcap_texture: Option<&'a TextureImage>,
     emission_texture: Option<&'a TextureImage>,
+    shading_shift_texture: Option<&'a TextureImage>,
     uv_animation: crate::model::MaterialUvAnimation,
     uv_mask_texture: Option<&'a TextureImage>,
     shading: crate::model::MaterialShading,
@@ -105,6 +111,7 @@ fn raster_triangle(
     let rim_texture = ctx.rim_texture;
     let matcap_texture = ctx.matcap_texture;
     let emission_texture = ctx.emission_texture;
+    let shading_shift_texture = ctx.shading_shift_texture;
     let uv_animation = ctx.uv_animation;
     let uv_mask_texture = ctx.uv_mask_texture;
     let shading_params = ctx.shading;
@@ -191,7 +198,10 @@ fn raster_triangle(
                 continue;
             }
             let lit = if shading_params.enabled {
-                let (shift, toony) = shading_params.factors();
+                let (mut shift, toony) = shading_params.factors();
+                if let Some(texture) = shading_shift_texture {
+                    shift += sample_shift_r(texture, uv) * shading_params.shift_scale;
+                }
                 let shading = mtoon_shading(normal.dot(light), shift, toony);
                 let shade_term =
                     Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
@@ -308,6 +318,10 @@ fn sample_mask_channel(texture: Option<&TextureImage>, uv: [f32; 2], mask_blue: 
     } else {
         sampled.x
     }
+}
+
+fn sample_shift_r(texture: &TextureImage, uv: [f32; 2]) -> f32 {
+    sample(Some(texture), uv).x
 }
 
 fn sample(texture: Option<&TextureImage>, uv: [f32; 2]) -> Vec4 {

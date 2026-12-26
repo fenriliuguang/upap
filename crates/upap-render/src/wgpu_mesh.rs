@@ -37,6 +37,15 @@ struct Uniforms {
     time: [f32; 4],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct MeshUniforms {
+    shading_shift_scale: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+}
+
 pub struct WgpuRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -47,6 +56,7 @@ pub struct WgpuRenderer {
     uniform_buffer: wgpu::Buffer,
     textures: Vec<GpuTexture>,
     white: GpuTexture,
+    black: GpuTexture,
 }
 
 struct GpuTexture {
@@ -149,6 +159,26 @@ impl WgpuRenderer {
                         sample_type: wgpu::TextureSampleType::Float { filterable: true },
                         view_dimension: wgpu::TextureViewDimension::D2,
                         multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 8,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 9,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
                     },
                     count: None,
                 },
@@ -291,6 +321,15 @@ impl WgpuRenderer {
                 rgba: vec![255, 255, 255, 255],
             },
         );
+        let black = upload_texture(
+            &device,
+            &queue,
+            &TextureImage {
+                width: 1,
+                height: 1,
+                rgba: vec![0, 0, 0, 255],
+            },
+        );
         let gpu_textures = textures
             .iter()
             .map(|texture| upload_texture(&device, &queue, texture))
@@ -305,6 +344,7 @@ impl WgpuRenderer {
             uniform_buffer,
             textures: gpu_textures,
             white,
+            black,
         })
     }
 
@@ -543,6 +583,23 @@ impl WgpuRenderer {
             .mask_texture
             .and_then(|index| self.textures.get(index))
             .unwrap_or(&self.white);
+        let shading_shift_texture = mesh
+            .shading
+            .shift_texture
+            .and_then(|index| self.textures.get(index))
+            .unwrap_or(&self.black);
+        let mesh_uniform_buffer =
+            self.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("upap-mesh-uniforms"),
+                    contents: bytemuck::bytes_of(&MeshUniforms {
+                        shading_shift_scale: mesh.shading.shift_scale,
+                        _pad0: 0.0,
+                        _pad1: 0.0,
+                        _pad2: 0.0,
+                    }),
+                    usage: wgpu::BufferUsages::UNIFORM,
+                });
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("upap-bind"),
             layout: &self.bind_layout,
@@ -578,6 +635,14 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 7,
                     resource: wgpu::BindingResource::TextureView(&uv_mask_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(&shading_shift_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: mesh_uniform_buffer.as_entire_binding(),
                 },
             ],
         });

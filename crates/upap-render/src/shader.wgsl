@@ -13,6 +13,16 @@ struct Uniforms {
 @group(0) @binding(5) var matcap_tex: texture_2d<f32>;
 @group(0) @binding(6) var emission_tex: texture_2d<f32>;
 @group(0) @binding(7) var uv_mask_tex: texture_2d<f32>;
+@group(0) @binding(8) var shading_shift_tex: texture_2d<f32>;
+
+struct MeshUniforms {
+    shading_shift_scale: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+};
+
+@group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -86,7 +96,9 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     var lit = albedo.rgb;
     if input.shading_enabled > 0.5 {
-        let shading = mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony);
+        let shift = input.shading_shift
+            + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
+        let shading = mtoon_shading(dot(normal, light), shift, input.shading_toony);
         lit = mix(albedo.rgb * shade, albedo.rgb, shading);
     } else {
         let lambert = max(dot(normal, light), 0.18);

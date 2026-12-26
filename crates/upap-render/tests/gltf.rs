@@ -14,9 +14,10 @@ use upap_render::{
     write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_shade,
     write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
     write_demo_textured_vrm1_shading, write_demo_textured_vrm1_shading_base,
-    write_demo_textured_vrm1_shading_shifted, write_demo_textured_vrm1_skinned,
-    write_demo_textured_vrm1_uv, write_demo_textured_vrm1_uv_animation,
-    write_demo_textured_vrm1_uv_animation_masked_zero,
+    write_demo_textured_vrm1_shading_shift_texture,
+    write_demo_textured_vrm1_shading_shift_texture_zero, write_demo_textured_vrm1_shading_shifted,
+    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
+    write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
@@ -29,7 +30,8 @@ use upap_render::{
     write_demo_textured_vrm_rim_multiply, write_demo_textured_vrm_rim_multiply_zero,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
     write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_shading,
-    write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shifted,
+    write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
+    write_demo_textured_vrm_shading_shift_texture_zero, write_demo_textured_vrm_shading_shifted,
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
@@ -413,6 +415,38 @@ fn fixture_vrm1_shading_shifted_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-shading-shifted-{name}.vrm"
     ));
     write_demo_textured_vrm1_shading_shifted(&path).unwrap();
+    path
+}
+
+fn fixture_shading_shift_texture_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-shading-shift-texture-{name}.vrm"
+    ));
+    write_demo_textured_vrm_shading_shift_texture(&path).unwrap();
+    path
+}
+
+fn fixture_shading_shift_texture_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-shading-shift-texture-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm_shading_shift_texture_zero(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_shading_shift_texture_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-shading-shift-texture-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_shading_shift_texture(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_shading_shift_texture_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-shading-shift-texture-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_shading_shift_texture_zero(&path).unwrap();
     path
 }
 
@@ -1383,6 +1417,41 @@ fn vrm1_shading_shift_and_toony_change_the_frame() {
         shifted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(base_frame.checksum(), shaded_frame.checksum());
     assert_ne!(shaded_frame.checksum(), shifted_frame.checksum());
+}
+
+#[test]
+fn vrm_shading_shift_texture_changes_the_frame() {
+    let full = fixture_shading_shift_texture_path("draw");
+    let zero = fixture_shading_shift_texture_zero_path("draw");
+    let full_model = load_model(&full).unwrap();
+    let zero_model = load_model(&zero).unwrap();
+    assert_eq!(full_model.material_shadings[0].shift_texture, Some(1));
+    assert_eq!(zero_model.material_shadings[0].shift_texture, Some(1));
+    assert!((full_model.material_shadings[0].shift_scale - 1.0).abs() < 1e-5);
+    assert!(full_model.material_shadings[0].enabled);
+    let mut full_renderer = PuppetRenderer::from_model_path(&full).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let full_frame = full_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(full_frame.checksum(), zero_frame.checksum());
+}
+
+#[test]
+fn vrm1_shading_shift_texture_changes_the_frame() {
+    let full = fixture_vrm1_shading_shift_texture_path("draw");
+    let zero = fixture_vrm1_shading_shift_texture_zero_path("draw");
+    let full_model = load_model(&full).unwrap();
+    let zero_model = load_model(&zero).unwrap();
+    assert_eq!(full_model.material_shadings[0].shift_texture, Some(1));
+    assert_eq!(zero_model.material_shadings[0].shift_texture, Some(1));
+    assert!((full_model.material_shadings[0].shift_scale - 1.0).abs() < 1e-5);
+    assert!(full_model.material_shadings[0].enabled);
+    assert!(!full_model.material_shadings[0].vrm0);
+    let mut full_renderer = PuppetRenderer::from_model_path(&full).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let full_frame = full_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(full_frame.checksum(), zero_frame.checksum());
 }
 
 #[test]
