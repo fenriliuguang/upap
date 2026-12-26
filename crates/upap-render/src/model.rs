@@ -164,6 +164,39 @@ pub struct MaterialOutlineLightingMixBind {
     pub target: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialGi {
+    pub equalization: f32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialGi {
+    fn default() -> Self {
+        Self {
+            equalization: 0.0,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+impl MaterialGi {
+    pub fn factor(self) -> f32 {
+        if self.enabled {
+            self.equalization.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialGiBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialUvBind {
     pub material_index: usize,
@@ -314,6 +347,7 @@ pub struct BlendGroup {
     pub outline_binds: Vec<MaterialOutlineBind>,
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
+    pub gi_binds: Vec<MaterialGiBind>,
     pub shading_binds: Vec<MaterialShadingBind>,
     pub rim_shape_binds: Vec<MaterialRimShapeBind>,
     pub uv_binds: Vec<MaterialUvBind>,
@@ -349,6 +383,7 @@ pub struct ModelAsset {
     pub material_outline_widths: Vec<MaterialOutlineWidth>,
     pub material_outline_width_textures: Vec<Option<usize>>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
+    pub material_gis: Vec<MaterialGi>,
     pub material_shade_textures: Vec<Option<usize>>,
     pub material_rim_textures: Vec<Option<usize>>,
     pub material_matcap_textures: Vec<Option<usize>>,
@@ -421,6 +456,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 shading: mesh.shading,
                 rim_shape: mesh.rim_shape,
                 outline_lighting_mix: mesh.outline_lighting_mix,
+                gi: mesh.gi,
             })
         })
         .collect()
@@ -439,6 +475,7 @@ pub struct DrawMesh {
     pub shading: MaterialShading,
     pub rim_shape: MaterialRimShape,
     pub outline_lighting_mix: MaterialOutlineLightingMix,
+    pub gi: MaterialGi,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -485,6 +522,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_widths: material_outline_widths(&document),
         material_outline_width_textures: material_outline_width_textures(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
+        material_gis: material_gis(&document),
         material_shade_textures: material_shade_textures(&document),
         material_rim_textures: material_rim_textures(&document),
         material_matcap_textures: material_matcap_textures(&document),
@@ -518,6 +556,7 @@ pub fn deform_model(
     let outlines = posed_material_outlines(model, &native);
     let outline_widths = posed_material_outline_widths(model, &native);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
+    let gis = posed_material_gis(model, &native);
     let shadings = posed_material_shadings(model, &native);
     let rim_shapes = posed_material_rim_shapes(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
@@ -614,6 +653,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| outline_lighting_mixes.get(index).copied())
                 .unwrap_or_default();
+            let gi = primitive
+                .material_index
+                .and_then(|index| gis.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -684,6 +727,7 @@ pub fn deform_model(
                 shading,
                 rim_shape,
                 outline_lighting_mix,
+                gi,
             }
         })
         .collect()
@@ -882,6 +926,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let outline_binds = vrm0_outline_binds(document, group);
         let outline_width_binds = vrm0_outline_width_binds(document, group);
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
+        let gi_binds = vrm0_gi_binds(document, group);
         let shading_binds = vrm0_shading_binds(document, group);
         let rim_shape_binds = vrm0_rim_shape_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
@@ -897,6 +942,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_binds,
                 outline_width_binds,
                 outline_lighting_mix_binds,
+                gi_binds,
                 shading_binds,
                 rim_shape_binds,
                 uv_binds,
@@ -954,6 +1000,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_binds: vrm1_outline_binds(expression),
                 outline_width_binds: Vec::new(),
                 outline_lighting_mix_binds: Vec::new(),
+                gi_binds: Vec::new(),
                 shading_binds: Vec::new(),
                 rim_shape_binds: Vec::new(),
                 uv_binds: vrm1_uv_binds(expression),
@@ -1618,6 +1665,44 @@ pub fn outline_lighting_mix(surface_shading: [f32; 3], mix: f32) -> [f32; 3] {
     lighting_mix(surface_shading, mix)
 }
 
+pub fn convert_vrm0_gi_equalization(indirect_light_intensity: f32) -> f32 {
+    (1.0 - indirect_light_intensity).clamp(0.0, 1.0)
+}
+
+pub fn raw_gi(normal: [f32; 3]) -> [f32; 3] {
+    let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    let ny = if length > 1e-8 {
+        normal[1] / length
+    } else {
+        0.0
+    };
+    let up = (ny * 0.5 + 0.5).clamp(0.0, 1.0);
+    let sky = [0.42, 0.46, 0.52];
+    let ground = [0.10, 0.09, 0.08];
+    [
+        ground[0] + (sky[0] - ground[0]) * up,
+        ground[1] + (sky[1] - ground[1]) * up,
+        ground[2] + (sky[2] - ground[2]) * up,
+    ]
+}
+
+pub fn gi_lighting(normal: [f32; 3], equalization: f32) -> [f32; 3] {
+    let passthrough = raw_gi(normal);
+    let up = raw_gi([0.0, 1.0, 0.0]);
+    let down = raw_gi([0.0, -1.0, 0.0]);
+    let uniformed = [
+        (up[0] + down[0]) * 0.5,
+        (up[1] + down[1]) * 0.5,
+        (up[2] + down[2]) * 0.5,
+    ];
+    let mix = equalization.clamp(0.0, 1.0);
+    [
+        passthrough[0] + (uniformed[0] - passthrough[0]) * mix,
+        passthrough[1] + (uniformed[1] - passthrough[1]) * mix,
+        passthrough[2] + (uniformed[2] - passthrough[2]) * mix,
+    ]
+}
+
 fn lighting_mix(lighting: [f32; 3], mix: f32) -> [f32; 3] {
     let mix = mix.clamp(0.0, 1.0);
     [
@@ -2034,6 +2119,60 @@ fn vrm0_outline_lighting_mix(item: &Value) -> Option<MaterialOutlineLightingMix>
     })
 }
 
+fn material_gis(document: &gltf::Document) -> Vec<MaterialGi> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                return vrm1_gi(mtoon);
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(gi) = vrm0_gi(item) {
+                        return gi;
+                    }
+                }
+            }
+            MaterialGi::default()
+        })
+        .collect()
+}
+
+fn vrm1_gi(mtoon: &Value) -> MaterialGi {
+    let equalization = mtoon.get("giEqualizationFactor").and_then(Value::as_f64);
+    MaterialGi {
+        equalization: equalization.unwrap_or(0.9) as f32,
+        enabled: true,
+        vrm1: true,
+    }
+}
+
+fn vrm0_gi(item: &Value) -> Option<MaterialGi> {
+    let intensity = item
+        .pointer("/floatProperties/_IndirectLightIntensity")
+        .or_else(|| item.pointer("/floatProperties/IndirectLightIntensity"))
+        .and_then(Value::as_f64)?;
+    Some(MaterialGi {
+        equalization: convert_vrm0_gi_equalization(intensity as f32),
+        enabled: true,
+        vrm1: false,
+    })
+}
+
 fn fitted_outline_width(width: MaterialOutlineWidth, fit_scale: f32) -> f32 {
     match width.mode {
         OutlineWidthMode::Unspecified => OUTLINE_WIDTH,
@@ -2253,6 +2392,33 @@ fn posed_material_outline_lighting_mixes(
         }
     }
     mixes
+}
+
+fn posed_material_gis(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<MaterialGi> {
+    let mut gis = model.material_gis.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.gi_binds {
+            let Some(slot) = gis.get_mut(bind.material_index) else {
+                continue;
+            };
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            slot.equalization += (bind.target - slot.equalization) * weight;
+        }
+    }
+    gis
 }
 
 fn posed_material_shadings(
@@ -2756,6 +2922,52 @@ fn vrm0_outline_lighting_mix_binds(
         });
     }
     binds
+}
+
+fn vrm0_gi_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialGiBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_gi_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        let target = if is_vrm0_gi_intensity_property(property) {
+            convert_vrm0_gi_equalization(raw)
+        } else {
+            raw.clamp(0.0, 1.0)
+        };
+        binds.push(MaterialGiBind {
+            material_index,
+            target,
+        });
+    }
+    binds
+}
+
+fn is_gi_property(name: &str) -> bool {
+    is_vrm0_gi_intensity_property(name)
+        || matches!(
+            name,
+            "giEqualizationFactor" | "_GiEqualization" | "GiEqualization"
+        )
+}
+
+fn is_vrm0_gi_intensity_property(name: &str) -> bool {
+    matches!(name, "_IndirectLightIntensity" | "IndirectLightIntensity")
 }
 
 fn is_outline_lighting_mix_property(name: &str) -> bool {
