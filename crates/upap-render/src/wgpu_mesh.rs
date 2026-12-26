@@ -15,6 +15,7 @@ struct GpuVertex {
     uv: [f32; 2],
     color: [f32; 4],
     emission: [f32; 3],
+    shade: [f32; 3],
 }
 
 #[repr(C)]
@@ -110,7 +111,8 @@ impl WgpuRenderer {
                         1 => Float32x3,
                         2 => Float32x2,
                         3 => Float32x4,
-                        4 => Float32x3
+                        4 => Float32x3,
+                        5 => Float32x3
                     ],
                 }],
             },
@@ -264,6 +266,7 @@ impl WgpuRenderer {
                         uv: vertex.uv,
                         color: vertex.color,
                         emission: vertex.emission,
+                        shade: vertex.shade,
                     })
                     .collect::<Vec<_>>();
                 let vertex_buffer =

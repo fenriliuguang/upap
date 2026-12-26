@@ -77,6 +77,12 @@ pub struct MaterialEmissionBind {
 }
 
 #[derive(Debug, Clone)]
+pub struct MaterialShadeBind {
+    pub material_index: usize,
+    pub target: [f32; 3],
+}
+
+#[derive(Debug, Clone)]
 pub struct MaterialUvBind {
     pub material_index: usize,
     pub scale: [f32; 2],
@@ -89,6 +95,7 @@ pub struct BlendGroup {
     pub binds: Vec<BlendBind>,
     pub material_binds: Vec<MaterialColorBind>,
     pub emission_binds: Vec<MaterialEmissionBind>,
+    pub shade_binds: Vec<MaterialShadeBind>,
     pub uv_binds: Vec<MaterialUvBind>,
 }
 
@@ -111,6 +118,7 @@ pub struct ModelAsset {
     pub head: HeadRig,
     pub material_colors: Vec<[f32; 4]>,
     pub material_emissions: Vec<[f32; 3]>,
+    pub material_shades: Vec<[f32; 3]>,
 }
 
 #[derive(Debug, Clone)]
@@ -120,6 +128,7 @@ pub struct DrawVertex {
     pub uv: [f32; 2],
     pub color: [f32; 4],
     pub emission: [f32; 3],
+    pub shade: [f32; 3],
 }
 
 #[derive(Debug, Clone)]
@@ -166,6 +175,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         head,
         material_colors: material_colors(&document),
         material_emissions: material_emissions(&document),
+        material_shades: material_shades(&document),
     })
 }
 
@@ -180,6 +190,7 @@ pub fn deform_model(
     let weights = morph_weights(model, &native);
     let colors = posed_material_colors(model, &native);
     let emissions = posed_material_emissions(model, &native);
+    let shades = posed_material_shades(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
     let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
@@ -214,6 +225,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| emissions.get(index).copied())
                 .unwrap_or([0.0, 0.0, 0.0]);
+            let shade = primitive
+                .material_index
+                .and_then(|index| shades.get(index).copied())
+                .unwrap_or([1.0, 1.0, 1.0]);
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -250,6 +265,7 @@ pub fn deform_model(
                     ],
                     color,
                     emission,
+                    shade,
                 });
             }
             DrawMesh {
@@ -442,6 +458,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         }
         let material_binds = vrm0_material_binds(document, group);
         let emission_binds = vrm0_emission_binds(document, group);
+        let shade_binds = vrm0_shade_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
         if !names.is_empty() {
             out.push(BlendGroup {
@@ -449,6 +466,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 binds,
                 material_binds,
                 emission_binds,
+                shade_binds,
                 uv_binds,
             });
         }
@@ -491,6 +509,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 binds,
                 material_binds: vrm1_material_binds(expression),
                 emission_binds: vrm1_emission_binds(expression),
+                shade_binds: vrm1_shade_binds(expression),
                 uv_binds: vrm1_uv_binds(expression),
             });
         }
@@ -516,6 +535,43 @@ fn material_emissions(document: &gltf::Document) -> Vec<[f32; 3]> {
     document
         .materials()
         .map(|material| material.emissive_factor())
+        .collect()
+}
+
+fn material_shades(document: &gltf::Document) -> Vec<[f32; 3]> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(shade) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                .and_then(|mtoon| emission_from_value(mtoon.get("shadeColorFactor")))
+            {
+                return shade;
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(shade) = item
+                        .pointer("/vectorProperties/_ShadeColor")
+                        .and_then(|value| emission_from_value(Some(value)))
+                    {
+                        return shade;
+                    }
+                }
+            }
+            [1.0, 1.0, 1.0]
+        })
         .collect()
 }
 
@@ -565,6 +621,30 @@ fn posed_material_emissions(model: &ModelAsset, native: &BTreeMap<String, f32>) 
         }
     }
     emissions
+}
+
+fn posed_material_shades(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<[f32; 3]> {
+    let mut shades = model.material_shades.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.shade_binds {
+            let Some(slot) = shades.get_mut(bind.material_index) else {
+                continue;
+            };
+            *slot = lerp_emission(*slot, bind.target, weight);
+        }
+    }
+    shades
 }
 
 fn lerp_color(from: [f32; 4], to: [f32; 4], weight: f32) -> [f32; 4] {
@@ -732,6 +812,62 @@ fn vrm1_emission_binds(expression: &Value) -> Vec<MaterialEmissionBind> {
     binds
 }
 
+fn vrm0_shade_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialShadeBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_shade_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(target) = emission_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialShadeBind {
+            material_index,
+            target,
+        });
+    }
+    binds
+}
+
+fn vrm1_shade_binds(expression: &Value) -> Vec<MaterialShadeBind> {
+    let Some(items) = expression
+        .get("materialColorBinds")
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let kind = item.get("type").and_then(Value::as_str).unwrap_or("color");
+        if !kind.eq_ignore_ascii_case("shadeColor") {
+            continue;
+        }
+        let Some(material_index) = item.get("material").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(target) = emission_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialShadeBind {
+            material_index: material_index as usize,
+            target,
+        });
+    }
+    binds
+}
+
 fn vrm0_uv_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialUvBind> {
     let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
         return Vec::new();
@@ -796,6 +932,13 @@ fn is_emission_property(name: &str) -> bool {
     matches!(
         name,
         "_EmissionColor" | "EmissionColor" | "_Emission" | "emissiveFactor" | "_EmissiveColor"
+    )
+}
+
+fn is_shade_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_ShadeColor" | "ShadeColor" | "shadeColorFactor" | "_ShadeColorFactor"
     )
 }
 
