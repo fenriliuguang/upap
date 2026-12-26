@@ -59,8 +59,8 @@ fn inspect_json(path: &Path, json: &Value) -> VrmInspect {
     blendshapes.sort();
     blendshapes.dedup();
 
-    let split_eyes = has_name(&blendshapes, &["Blink_L", "blinkLeft", "BlinkLeft"])
-        && has_name(&blendshapes, &["Blink_R", "blinkRight", "BlinkRight"]);
+    let split_eyes = crate::names::has_any(&blendshapes, &["Blink_L", "blinkLeft", "BlinkLeft"])
+        && crate::names::has_any(&blendshapes, &["Blink_R", "blinkRight", "BlinkRight"]);
     let name = json
         .pointer("/extensions/VRM/meta/title")
         .or_else(|| json.pointer("/extensions/VRMC_vrm/meta/name"))
@@ -109,12 +109,4 @@ fn collect_vrm1_expressions(json: &Value, out: &mut Vec<String>) {
     {
         out.extend(custom.keys().cloned());
     }
-}
-
-fn has_name(names: &[String], candidates: &[&str]) -> bool {
-    names.iter().any(|name| {
-        candidates
-            .iter()
-            .any(|candidate| name.eq_ignore_ascii_case(candidate))
-    })
 }

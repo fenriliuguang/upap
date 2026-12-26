@@ -74,9 +74,9 @@ fn pose_from_live2d(native: &BTreeMap<String, f32>) -> FacePose {
 }
 
 fn pose_from_vrm(native: &BTreeMap<String, f32>) -> FacePose {
-    let blink = first(native, &["Blink"], 0.0);
-    let eye_left = 1.0 - first(native, &["Blink_L", "blinkLeft"], blink);
-    let eye_right = 1.0 - first(native, &["Blink_R", "blinkRight"], blink);
+    let blink = first(native, &["Blink", "blink"], 0.0);
+    let eye_left = 1.0 - first(native, &["Blink_L", "blinkLeft", "blink_l"], blink);
+    let eye_right = 1.0 - first(native, &["Blink_R", "blinkRight", "blink_r"], blink);
     let aa = first(native, &["A", "aa"], 0.0);
     let ih = first(native, &["I", "ih"], 0.0);
     FacePose {
@@ -114,11 +114,20 @@ fn expression_from_live2d(native: &BTreeMap<String, f32>) -> Option<String> {
 fn expression_from_vrm(native: &BTreeMap<String, f32>) -> Option<String> {
     const PAIRS: &[(&str, &str)] = &[
         ("happy", "expression.happy"),
+        ("joy", "expression.happy"),
+        ("Joy", "expression.happy"),
         ("sad", "expression.sad"),
+        ("sorrow", "expression.sad"),
+        ("Sorrow", "expression.sad"),
         ("angry", "expression.angry"),
+        ("Angry", "expression.angry"),
         ("surprised", "expression.surprised"),
+        ("Surprised", "expression.surprised"),
         ("relaxed", "expression.shy"),
+        ("fun", "expression.shy"),
+        ("Fun", "expression.shy"),
         ("neutral", "expression.neutral"),
+        ("Neutral", "expression.neutral"),
     ];
     active_expression(native, PAIRS)
 }
