@@ -163,6 +163,7 @@ impl CubismModel {
                     .collect(),
                 texture: usize::try_from(drawable.texture).ok(),
                 shade_texture: None,
+                rim_texture: None,
             });
         }
         if meshes.is_empty() {

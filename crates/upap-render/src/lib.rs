@@ -8,9 +8,10 @@
 //! meshes, applies VRM expression material color binds, UV transforms,
 //! emission color binds, shade color binds, rim color binds, matcap
 //! color binds, outline color binds, outline widths, outline width
-//! multiply textures, and shade multiply textures, applies morph normal
-//! deltas, snaps binary expressions, applies VRM expression overrides,
-//! and draws with wgpu when an adapter is available.
+//! multiply textures, shade multiply textures, and rim multiply
+//! textures, applies morph normal deltas, snaps binary expressions,
+//! applies VRM expression overrides, and draws with wgpu when an
+//! adapter is available.
 
 mod cpu_mesh;
 mod fixture;
@@ -26,14 +27,16 @@ pub use fixture::{
     demo_textured_vrm1_normal_glb, demo_textured_vrm1_outline_glb,
     demo_textured_vrm1_outline_width_glb, demo_textured_vrm1_outline_width_multiply_glb,
     demo_textured_vrm1_outline_width_multiply_zero_glb, demo_textured_vrm1_outline_width_thick_glb,
-    demo_textured_vrm1_override_glb, demo_textured_vrm1_rim_glb, demo_textured_vrm1_shade_glb,
-    demo_textured_vrm1_shade_multiply_glb, demo_textured_vrm1_shade_multiply_zero_glb,
-    demo_textured_vrm1_skinned_glb, demo_textured_vrm1_uv_glb, demo_textured_vrm_binary_glb,
-    demo_textured_vrm_emission_glb, demo_textured_vrm_glb, demo_textured_vrm_look_glb,
-    demo_textured_vrm_matcap_glb, demo_textured_vrm_material_glb, demo_textured_vrm_normal_glb,
-    demo_textured_vrm_outline_glb, demo_textured_vrm_outline_width_glb,
-    demo_textured_vrm_outline_width_multiply_glb,
+    demo_textured_vrm1_override_glb, demo_textured_vrm1_rim_glb,
+    demo_textured_vrm1_rim_multiply_glb, demo_textured_vrm1_rim_multiply_zero_glb,
+    demo_textured_vrm1_shade_glb, demo_textured_vrm1_shade_multiply_glb,
+    demo_textured_vrm1_shade_multiply_zero_glb, demo_textured_vrm1_skinned_glb,
+    demo_textured_vrm1_uv_glb, demo_textured_vrm_binary_glb, demo_textured_vrm_emission_glb,
+    demo_textured_vrm_glb, demo_textured_vrm_look_glb, demo_textured_vrm_matcap_glb,
+    demo_textured_vrm_material_glb, demo_textured_vrm_normal_glb, demo_textured_vrm_outline_glb,
+    demo_textured_vrm_outline_width_glb, demo_textured_vrm_outline_width_multiply_glb,
     demo_textured_vrm_outline_width_multiply_zero_glb, demo_textured_vrm_rim_glb,
+    demo_textured_vrm_rim_multiply_glb, demo_textured_vrm_rim_multiply_zero_glb,
     demo_textured_vrm_shade_glb, demo_textured_vrm_shade_multiply_glb,
     demo_textured_vrm_shade_multiply_zero_glb, demo_textured_vrm_skinned_glb,
     demo_textured_vrm_uv_glb, write_demo_textured_vrm, write_demo_textured_vrm1,
@@ -44,7 +47,8 @@ pub use fixture::{
     write_demo_textured_vrm1_outline_width_multiply,
     write_demo_textured_vrm1_outline_width_multiply_zero,
     write_demo_textured_vrm1_outline_width_thick, write_demo_textured_vrm1_override,
-    write_demo_textured_vrm1_rim, write_demo_textured_vrm1_shade,
+    write_demo_textured_vrm1_rim, write_demo_textured_vrm1_rim_multiply,
+    write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_shade,
     write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv, write_demo_textured_vrm_binary,
     write_demo_textured_vrm_emission, write_demo_textured_vrm_look, write_demo_textured_vrm_matcap,
@@ -52,6 +56,7 @@ pub use fixture::{
     write_demo_textured_vrm_outline, write_demo_textured_vrm_outline_width,
     write_demo_textured_vrm_outline_width_multiply,
     write_demo_textured_vrm_outline_width_multiply_zero, write_demo_textured_vrm_rim,
+    write_demo_textured_vrm_rim_multiply, write_demo_textured_vrm_rim_multiply_zero,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
     write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_skinned,
     write_demo_textured_vrm_uv,

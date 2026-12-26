@@ -2,7 +2,7 @@
 
 This is the durable plan record for the reference implementation. The Cursor canvas “UPAP v1 规划” is kept in sync with this file: https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/b7bbde3e-c999-4f84-afe3-c07d082d7b6d
 
-Status as of reference implementation **0.22.0**. Protocol version remains **UPAP v1**.
+Status as of reference implementation **0.23.0**. Protocol version remains **UPAP v1**.
 
 ## Phase status
 
@@ -12,7 +12,7 @@ Status as of reference implementation **0.22.0**. Protocol version remains **UPA
 | P1 Wire protocol and runtime | Completed | Local WebSocket JSON, hello/welcome, capability negotiation, timelines, layered arbitration, same-layer channel mutex groups, fake puppet | — |
 | P2 Conformance tests | Completed | Shared suite covers negotiate, degrade, interrupt, derive, speech, layered arbitration, visemes, session rules, and mutex-group conflicts | — |
 | P3 Live2D adapter | Completed | Parameter/expression mapping, lipsync, degrade, `model3.json` / `cdi3.json` inspection, `CubismSink`, JSON sidecar, optional user-supplied Cubism Core runtime and textured Live2D playback | Cubism Core itself stays outside this repository because it is separately licensed and not redistributable |
-| P4 VRM adapter | Completed | Blendshape/head/blink/lipsync/look-at mapping, `.vrm` / GLB inspection for VRM 0.x and VRM 1.0, viseme mutex groups, skinned textured glTF/VRM playback with wgpu, morph position and normal deltas, humanoid head/neck pose, expression material color binds, expression UV transforms, expression emission color binds, expression shade color binds, expression rim color binds, expression matcap color binds, expression outline color binds, outline widths, outline width multiply textures, shade multiply textures, binary expressions, expression overrides | — |
+| P4 VRM adapter | Completed | Blendshape/head/blink/lipsync/look-at mapping, `.vrm` / GLB inspection for VRM 0.x and VRM 1.0, viseme mutex groups, skinned textured glTF/VRM playback with wgpu, morph position and normal deltas, humanoid head/neck pose, expression material color binds, expression UV transforms, expression emission color binds, expression shade color binds, expression rim color binds, expression matcap color binds, expression outline color binds, outline widths, outline width multiply textures, shade multiply textures, rim multiply textures, binary expressions, expression overrides | — |
 | P5 Minimal desktop-pet host | Completed | Same host logic switches Live2D and VRM. Browser inspector shows the host-rendered frame. `--vrm` draws the textured asset. `--live2d` draws Cubism drawables when a user-supplied Core is present | — |
 | P6 Thin SDK and docs | Completed | Rust host SDK, TypeScript/web SDK, adapter SDK, mapping format, quickstart, integrate guide, `upap-debug`, `capability_tools` | — |
 
@@ -51,6 +51,8 @@ The original v1 plan items are closed in 0.7.0. Cubism Core is loaded at runtime
 0.21.0 closes the remaining VRM outline width multiply gap: 0.20.0 already expanded the outline hull from a declared width, but every vertex used that width unchanged. The renderer now reads VRM 0.x `_OutlineWidthTexture` and VRM 1.0 `outlineWidthMultiplyTexture`, then multiplies each vertex width by the texture green channel, so a masked outline changes the textured frame. Materials that omit the texture keep the previous unmasked hull. Morphs, material colors, UV transforms, emission colors, shade colors, rim colors, matcap colors, outline colors, outline widths, binary expressions, expression overrides, look-at, skinning, and head pose stay in place.
 
 0.22.0 closes the remaining VRM shade multiply gap: 0.14.0 already mixed shadowed pixels toward the declared shade color, but every pixel used that color unchanged. The renderer now reads VRM 0.x `_ShadeTexture` and VRM 1.0 `shadeMultiplyTexture`, then multiplies the shade color by the texture, so a shaded multiply map changes the textured frame. Materials that omit the texture keep the previous untextured shade. Morphs, material colors, UV transforms, emission colors, shade colors, rim colors, matcap colors, outline colors, outline widths, outline width multiply textures, binary expressions, expression overrides, look-at, skinning, and head pose stay in place.
+
+0.23.0 closes the remaining VRM rim multiply gap: 0.15.0 already lit silhouette pixels with the declared rim color, but every pixel used that color unchanged. The renderer now reads VRM 0.x `_RimTexture` and VRM 1.0 `rimMultiplyTexture`, then multiplies the rim color by the texture, so a rim multiply map changes the textured frame. Materials that omit the texture keep the previous untextured rim. Morphs, material colors, UV transforms, emission colors, shade colors, shade multiply textures, rim colors, matcap colors, outline colors, outline widths, outline width multiply textures, binary expressions, expression overrides, look-at, skinning, and head pose stay in place.
 
 ## Out of scope for v1
 
