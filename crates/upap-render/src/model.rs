@@ -190,6 +190,7 @@ pub struct ModelAsset {
     pub material_outline_widths: Vec<MaterialOutlineWidth>,
     pub material_outline_width_textures: Vec<Option<usize>>,
     pub material_shade_textures: Vec<Option<usize>>,
+    pub material_rim_textures: Vec<Option<usize>>,
 }
 
 #[derive(Debug, Clone)]
@@ -249,6 +250,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 indices: mesh.indices.clone(),
                 texture: None,
                 shade_texture: None,
+                rim_texture: None,
             })
         })
         .collect()
@@ -260,6 +262,7 @@ pub struct DrawMesh {
     pub indices: Vec<u32>,
     pub texture: Option<usize>,
     pub shade_texture: Option<usize>,
+    pub rim_texture: Option<usize>,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -306,6 +309,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_widths: material_outline_widths(&document),
         material_outline_width_textures: material_outline_width_textures(&document),
         material_shade_textures: material_shade_textures(&document),
+        material_rim_textures: material_rim_textures(&document),
     })
 }
 
@@ -391,6 +395,9 @@ pub fn deform_model(
             let shade_texture = primitive
                 .material_index
                 .and_then(|index| model.material_shade_textures.get(index).copied().flatten());
+            let rim_texture = primitive
+                .material_index
+                .and_then(|index| model.material_rim_textures.get(index).copied().flatten());
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -444,6 +451,7 @@ pub fn deform_model(
                 indices: primitive.indices.clone(),
                 texture: primitive.texture,
                 shade_texture,
+                rim_texture,
             }
         })
         .collect()
@@ -942,6 +950,57 @@ fn vrm0_shade_texture(document: &gltf::Document, item: &Value) -> Option<usize> 
     let texture_index = item
         .pointer("/textureProperties/_ShadeTexture")
         .or_else(|| item.pointer("/textureProperties/ShadeTexture"))
+        .and_then(Value::as_u64)? as usize;
+    texture_source_index(document, texture_index)
+}
+
+fn material_rim_textures(document: &gltf::Document) -> Vec<Option<usize>> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                if let Some(index) = vrm1_rim_texture(document, mtoon) {
+                    return Some(index);
+                }
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(index) = vrm0_rim_texture(document, item) {
+                        return Some(index);
+                    }
+                }
+            }
+            None
+        })
+        .collect()
+}
+
+fn vrm1_rim_texture(document: &gltf::Document, mtoon: &Value) -> Option<usize> {
+    let texture_index = mtoon
+        .get("rimMultiplyTexture")
+        .and_then(|texture| texture.get("index"))
+        .and_then(Value::as_u64)? as usize;
+    texture_source_index(document, texture_index)
+}
+
+fn vrm0_rim_texture(document: &gltf::Document, item: &Value) -> Option<usize> {
+    let texture_index = item
+        .pointer("/textureProperties/_RimTexture")
+        .or_else(|| item.pointer("/textureProperties/RimTexture"))
         .and_then(Value::as_u64)? as usize;
     texture_source_index(document, texture_index)
 }

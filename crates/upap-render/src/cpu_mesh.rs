@@ -24,6 +24,7 @@ pub fn render_meshes(
     for mesh in meshes {
         let texture = mesh.texture.and_then(|index| textures.get(index));
         let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
+        let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -37,6 +38,7 @@ pub fn render_meshes(
                     camera,
                     texture,
                     shade_texture,
+                    rim_texture,
                 },
                 a,
                 b,
@@ -59,6 +61,7 @@ struct RasterCtx<'a> {
     camera: Vec3,
     texture: Option<&'a TextureImage>,
     shade_texture: Option<&'a TextureImage>,
+    rim_texture: Option<&'a TextureImage>,
 }
 
 fn raster_triangle(
@@ -74,6 +77,7 @@ fn raster_triangle(
     let camera = ctx.camera;
     let texture = ctx.texture;
     let shade_texture = ctx.shade_texture;
+    let rim_texture = ctx.rim_texture;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
     let pc = project(view_proj, c.position, frame.width, frame.height);
@@ -132,9 +136,11 @@ fn raster_triangle(
                 + Vec3::from_array(b.shade) * b1
                 + Vec3::from_array(c.shade) * b2)
                 * Vec3::new(shade_mul.x, shade_mul.y, shade_mul.z);
-            let rim = Vec3::from_array(a.rim) * b0
+            let rim_mul = sample(rim_texture, uv);
+            let rim = (Vec3::from_array(a.rim) * b0
                 + Vec3::from_array(b.rim) * b1
-                + Vec3::from_array(c.rim) * b2;
+                + Vec3::from_array(c.rim) * b2)
+                * Vec3::new(rim_mul.x, rim_mul.y, rim_mul.z);
             let matcap = Vec3::from_array(a.matcap) * b0
                 + Vec3::from_array(b.matcap) * b1
                 + Vec3::from_array(c.matcap) * b2;
