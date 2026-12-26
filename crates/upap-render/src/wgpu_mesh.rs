@@ -1,4 +1,4 @@
-use crate::model::{DrawMesh, TextureImage};
+use crate::model::{outline_meshes, DrawMesh, TextureImage};
 use crate::raster::Frame;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
@@ -32,6 +32,7 @@ pub struct WgpuRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
+    outline_pipeline: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
@@ -146,6 +147,53 @@ impl WgpuRenderer {
             multiview: None,
             cache: None,
         });
+        let outline_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("upap-outline-pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_outline"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<GpuVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![
+                        0 => Float32x3,
+                        1 => Float32x3,
+                        2 => Float32x2,
+                        3 => Float32x4,
+                        4 => Float32x3,
+                        5 => Float32x3,
+                        6 => Float32x3,
+                        7 => Float32x3
+                    ],
+                }],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_outline"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: COLOR_FORMAT,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::Less,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+            cache: None,
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -176,6 +224,7 @@ impl WgpuRenderer {
             device,
             queue,
             pipeline,
+            outline_pipeline,
             bind_layout,
             sampler,
             uniform_buffer,
@@ -258,65 +307,14 @@ impl WgpuRenderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
+            let outlines = outline_meshes(meshes);
+            pass.set_pipeline(&self.outline_pipeline);
+            for mesh in &outlines {
+                self.draw_mesh(&mut pass, mesh);
+            }
             pass.set_pipeline(&self.pipeline);
             for mesh in meshes {
-                if mesh.vertices.is_empty() || mesh.indices.is_empty() {
-                    continue;
-                }
-                let vertices = mesh
-                    .vertices
-                    .iter()
-                    .map(|vertex| GpuVertex {
-                        position: vertex.position,
-                        normal: vertex.normal,
-                        uv: vertex.uv,
-                        color: vertex.color,
-                        emission: vertex.emission,
-                        shade: vertex.shade,
-                        rim: vertex.rim,
-                        matcap: vertex.matcap,
-                    })
-                    .collect::<Vec<_>>();
-                let vertex_buffer =
-                    self.device
-                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some("upap-vertices"),
-                            contents: bytemuck::cast_slice(&vertices),
-                            usage: wgpu::BufferUsages::VERTEX,
-                        });
-                let index_buffer =
-                    self.device
-                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some("upap-indices"),
-                            contents: bytemuck::cast_slice(&mesh.indices),
-                            usage: wgpu::BufferUsages::INDEX,
-                        });
-                let texture = mesh
-                    .texture
-                    .and_then(|index| self.textures.get(index))
-                    .unwrap_or(&self.white);
-                let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("upap-bind"),
-                    layout: &self.bind_layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: self.uniform_buffer.as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(&texture.view),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::Sampler(&self.sampler),
-                        },
-                    ],
-                });
-                pass.set_bind_group(0, &bind_group, &[]);
-                pass.set_vertex_buffer(0, vertex_buffer.slice(..));
-                pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..mesh.indices.len() as u32, 0, 0..1);
+                self.draw_mesh(&mut pass, mesh);
             }
         }
 
@@ -381,6 +379,66 @@ impl WgpuRenderer {
         drop(mapped);
         readback.unmap();
         Ok(frame)
+    }
+
+    fn draw_mesh(&self, pass: &mut wgpu::RenderPass<'_>, mesh: &DrawMesh) {
+        if mesh.vertices.is_empty() || mesh.indices.is_empty() {
+            return;
+        }
+        let vertices = mesh
+            .vertices
+            .iter()
+            .map(|vertex| GpuVertex {
+                position: vertex.position,
+                normal: vertex.normal,
+                uv: vertex.uv,
+                color: vertex.color,
+                emission: vertex.emission,
+                shade: vertex.shade,
+                rim: vertex.rim,
+                matcap: vertex.matcap,
+            })
+            .collect::<Vec<_>>();
+        let vertex_buffer = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("upap-vertices"),
+                contents: bytemuck::cast_slice(&vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+        let index_buffer = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("upap-indices"),
+                contents: bytemuck::cast_slice(&mesh.indices),
+                usage: wgpu::BufferUsages::INDEX,
+            });
+        let texture = mesh
+            .texture
+            .and_then(|index| self.textures.get(index))
+            .unwrap_or(&self.white);
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("upap-bind"),
+            layout: &self.bind_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+        pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..mesh.indices.len() as u32, 0, 0..1);
     }
 }
 

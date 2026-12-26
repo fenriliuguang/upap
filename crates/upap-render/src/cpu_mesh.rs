@@ -1,4 +1,4 @@
-use crate::model::{DrawMesh, ModelAsset, TextureImage};
+use crate::model::{outline_meshes, DrawMesh, ModelAsset, TextureImage};
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
 
@@ -13,6 +13,14 @@ pub fn render_meshes(
     let view_proj = view_proj(width, height);
     let light = Vec3::new(-0.35, 0.55, 0.75).normalize();
     let camera = Vec3::new(0.0, 0.12, 2.6);
+    for mesh in outline_meshes(meshes) {
+        for triangle in mesh.indices.chunks_exact(3) {
+            let a = &mesh.vertices[triangle[0] as usize];
+            let b = &mesh.vertices[triangle[1] as usize];
+            let c = &mesh.vertices[triangle[2] as usize];
+            raster_outline_triangle(&mut frame, &mut depth, view_proj, a, b, c);
+        }
+    }
     for mesh in meshes {
         let texture = mesh.texture.and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
@@ -156,6 +164,65 @@ fn raster_triangle(
                     + matcap.z * matcap_factor)
                     * 255.0)
                     .clamp(0.0, 255.0) as u8,
+            );
+        }
+    }
+}
+
+fn raster_outline_triangle(
+    frame: &mut Frame,
+    depth: &mut [f32],
+    view_proj: glam::Mat4,
+    a: &crate::model::DrawVertex,
+    b: &crate::model::DrawVertex,
+    c: &crate::model::DrawVertex,
+) {
+    let pa = project(view_proj, a.position, frame.width, frame.height);
+    let pb = project(view_proj, b.position, frame.width, frame.height);
+    let pc = project(view_proj, c.position, frame.width, frame.height);
+    let min_x = pa.x.min(pb.x).min(pc.x).floor().max(0.0) as i32;
+    let max_x =
+        pa.x.max(pb.x)
+            .max(pc.x)
+            .ceil()
+            .min(frame.width as f32 - 1.0) as i32;
+    let min_y = pa.y.min(pb.y).min(pc.y).floor().max(0.0) as i32;
+    let max_y =
+        pa.y.max(pb.y)
+            .max(pc.y)
+            .ceil()
+            .min(frame.height as f32 - 1.0) as i32;
+    let area = edge(pa, pb, pc.x, pc.y);
+    if area.abs() < 0.001 {
+        return;
+    }
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            let w0 = edge(pb, pc, px, py);
+            let w1 = edge(pc, pa, px, py);
+            let w2 = edge(pa, pb, px, py);
+            if !((w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0) || (w0 <= 0.0 && w1 <= 0.0 && w2 <= 0.0)) {
+                continue;
+            }
+            let inv = 1.0 / area;
+            let b0 = w0 * inv;
+            let b1 = w1 * inv;
+            let b2 = w2 * inv;
+            let z = pa.z * b0 + pb.z * b1 + pc.z * b2;
+            let index = (y as u32 * frame.width + x as u32) as usize;
+            if z >= depth[index] {
+                continue;
+            }
+            depth[index] = z;
+            let color = Vec4::from_array(a.color) * b0
+                + Vec4::from_array(b.color) * b1
+                + Vec4::from_array(c.color) * b2;
+            frame.pixels[index] = rgb(
+                (color.x * 255.0).clamp(0.0, 255.0) as u8,
+                (color.y * 255.0).clamp(0.0, 255.0) as u8,
+                (color.z * 255.0).clamp(0.0, 255.0) as u8,
             );
         }
     }

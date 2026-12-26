@@ -71,3 +71,23 @@ fn sphere_matcap(normal: vec3<f32>) -> f32 {
     let view_n = vec3<f32>(dot(normal, right), dot(normal, up), dot(normal, -forward));
     return clamp(1.0 - length(view_n.xy), 0.0, 1.0);
 }
+
+@vertex
+fn vs_outline(input: VertexInput) -> VertexOutput {
+    var output: VertexOutput;
+    output.clip_position = uniforms.view_proj * vec4<f32>(input.position, 1.0);
+    output.normal = input.normal;
+    output.uv = input.uv;
+    output.color = input.color;
+    output.emission = input.emission;
+    output.shade = input.shade;
+    output.rim = input.rim;
+    output.matcap = input.matcap;
+    output.world_pos = input.position;
+    return output;
+}
+
+@fragment
+fn fs_outline(input: VertexOutput) -> @location(0) vec4<f32> {
+    return vec4<f32>(input.color.rgb, 1.0);
+}
