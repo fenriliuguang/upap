@@ -201,6 +201,7 @@ pub struct MaterialRimShape {
     pub lift: f32,
     pub lighting_mix: f32,
     pub lighting_mix_enabled: bool,
+    pub vrm1: bool,
 }
 
 impl Default for MaterialRimShape {
@@ -211,6 +212,7 @@ impl Default for MaterialRimShape {
             lift: 0.0,
             lighting_mix: 0.0,
             lighting_mix_enabled: false,
+            vrm1: false,
         }
     }
 }
@@ -1412,6 +1414,10 @@ fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
 }
 
 fn material_rim_shapes(document: &gltf::Document) -> Vec<MaterialRimShape> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
     let vrm0_props = document
         .extensions()
         .and_then(|extensions| extensions.get("VRM"))
@@ -1439,7 +1445,10 @@ fn material_rim_shapes(document: &gltf::Document) -> Vec<MaterialRimShape> {
                     }
                 }
             }
-            MaterialRimShape::default()
+            MaterialRimShape {
+                vrm1,
+                ..MaterialRimShape::default()
+            }
         })
         .collect()
 }
@@ -1456,6 +1465,7 @@ fn vrm1_rim_shape(mtoon: &Value) -> MaterialRimShape {
         lift: lift.unwrap_or(0.0) as f32,
         lighting_mix: lighting_mix.unwrap_or(1.0) as f32,
         lighting_mix_enabled: true,
+        vrm1: true,
     }
 }
 
@@ -1480,6 +1490,7 @@ fn vrm0_rim_shape(item: &Value) -> Option<MaterialRimShape> {
             lift: lift.unwrap_or(0.0) as f32,
             lighting_mix: lighting_mix.unwrap_or(0.0) as f32,
             lighting_mix_enabled: lighting_mix.is_some(),
+            vrm1: false,
         }),
     }
 }

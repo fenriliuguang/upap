@@ -262,9 +262,14 @@ fn raster_triangle(
             } else {
                 Vec3::splat(sphere_matcap(normal, camera))
             };
-            let rim_term = (rim * rim_factor + matcap * matcap_sample)
-                * Vec3::new(rim_mul.x, rim_mul.y, rim_mul.z)
-                * rim_light;
+            let rim_mul = Vec3::new(rim_mul.x, rim_mul.y, rim_mul.z);
+            let parametric_rim = rim * rim_factor;
+            let matcap_term = matcap * matcap_sample;
+            let rim_term = if rim_shape.vrm1 {
+                (parametric_rim + matcap_term) * rim_mul * rim_light
+            } else {
+                parametric_rim * rim_mul * rim_light + matcap_term
+            };
             frame.pixels[index] = rgb(
                 ((lit.x + emission.x + rim_term.x) * 255.0).clamp(0.0, 255.0) as u8,
                 ((lit.y + emission.y + rim_term.y) * 255.0).clamp(0.0, 255.0) as u8,

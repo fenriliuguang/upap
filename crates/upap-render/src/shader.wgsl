@@ -24,6 +24,10 @@ struct MeshUniforms {
     rim_shape_enabled: f32,
     rim_lighting_mix: f32,
     rim_lighting_mix_enabled: f32,
+    rim_vrm1: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -132,7 +136,13 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     if input.matcap_textured > 0.5 {
         matcap_sample = textureSample(matcap_tex, albedo_samp, sphere_matcap_uv(normal)).rgb;
     }
-    let rim_term = (input.rim * rim_factor + input.matcap * matcap_sample) * rim_mul * rim_lighting;
+    let parametric_rim = input.rim * rim_factor;
+    let matcap_term = input.matcap * matcap_sample;
+    let rim_term = select(
+        parametric_rim * rim_mul * rim_lighting + matcap_term,
+        (parametric_rim + matcap_term) * rim_mul * rim_lighting,
+        mesh_uniforms.rim_vrm1 > 0.5,
+    );
     return vec4<f32>(
         lit + input.emission * emission_mul + rim_term,
         albedo.a,
