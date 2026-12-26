@@ -109,6 +109,9 @@ fn raster_triangle(
                 + Vec4::from_array(b.color) * b1
                 + Vec4::from_array(c.color) * b2;
             let albedo = sample(texture, uv) * color;
+            if albedo.w < 0.05 {
+                continue;
+            }
             let lambert = normal.dot(light).max(0.18);
             frame.pixels[index] = rgb(
                 (albedo.x * lambert * 255.0).clamp(0.0, 255.0) as u8,

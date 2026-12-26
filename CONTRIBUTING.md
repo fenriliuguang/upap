@@ -16,7 +16,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-The TypeScript SDK lives in [`sdk/ts`](sdk/ts). The adapter SDK lives in [`sdk/adapter`](sdk/adapter). The software face renderer and wgpu textured VRM/glTF renderer live in [`crates/upap-render`](crates/upap-render). The browser inspector and native window are served by the desktop-pet host.
+The TypeScript SDK lives in [`sdk/ts`](sdk/ts). The adapter SDK lives in [`sdk/adapter`](sdk/adapter). The software face renderer and wgpu textured VRM/glTF renderer live in [`crates/upap-render`](crates/upap-render). Optional Cubism Core loading lives in [`crates/upap-cubism`](crates/upap-cubism); do not add Cubism binaries to this repository. The browser inspector and native window are served by the desktop-pet host.
 
 ## Pull requests
 

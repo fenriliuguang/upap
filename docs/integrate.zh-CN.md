@@ -30,7 +30,7 @@
 - 第三方后端：使用 `sdk/adapter` 的 `Mapping`、`face_capabilities` 和 `MappedPuppet`。
 - 自定义映射：`--mapping path/to/mapping.json`
 
-Cubism SDK 需按 Live2D 许可自行接入。适配器暴露 `native_snapshot()`、`CubismSink` 和 `CubismSnapshot`。桌宠宿主可用 `--window` 打开原生窗口：无模型文件时走软件头模，提供 `--vrm` 时用 wgpu 绘制贴图资产。也可用 `--cubism-out` 写出给外部 Cubism 进程轮询的 JSON。
+Cubism Core 需按 Live2D 许可自行下载，仓库不打包。适配器暴露 `native_snapshot()`、`CubismSink` 和 `CubismSnapshot`。桌宠宿主可用 `--window` 打开原生窗口：无模型文件时走软件头模，提供 `--vrm` 时用 wgpu 绘制贴图资产，提供 `--live2d` 与 `--cubism-core` 时加载 moc3 并绘制 Live2D 贴图。检查器通过 `/frame.png` 显示同一帧。未提供 Core 时，可用 `--cubism-out` 写出给外部 Cubism 进程轮询的 JSON。
 
 ## SDK
 

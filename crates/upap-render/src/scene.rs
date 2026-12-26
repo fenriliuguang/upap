@@ -1,5 +1,5 @@
 use crate::cpu_mesh::render_model_cpu;
-use crate::model::{deform_model, load_model, ModelAsset};
+use crate::model::{deform_model, load_model, DrawMesh, ModelAsset, TextureImage};
 use crate::pose::pose_from_native;
 use crate::raster::{render_face, Frame};
 use crate::wgpu_mesh::WgpuRenderer;
@@ -25,6 +25,7 @@ impl RenderKind {
 
 pub struct PuppetRenderer {
     model: Option<ModelAsset>,
+    textures: Vec<TextureImage>,
     wgpu: Option<WgpuRenderer>,
     kind: RenderKind,
 }
@@ -33,8 +34,24 @@ impl PuppetRenderer {
     pub fn software() -> Self {
         Self {
             model: None,
+            textures: Vec::new(),
             wgpu: None,
             kind: RenderKind::SoftwareFace,
+        }
+    }
+
+    pub fn from_textures(textures: Vec<TextureImage>) -> Self {
+        let wgpu = WgpuRenderer::new(&textures).ok();
+        let kind = if wgpu.is_some() {
+            RenderKind::Wgpu
+        } else {
+            RenderKind::CpuMesh
+        };
+        Self {
+            model: None,
+            textures,
+            wgpu,
+            kind,
         }
     }
 
@@ -47,6 +64,7 @@ impl PuppetRenderer {
             RenderKind::CpuMesh
         };
         Ok(Self {
+            textures: model.textures.clone(),
             model: Some(model),
             wgpu,
             kind,
@@ -79,5 +97,14 @@ impl PuppetRenderer {
             }
         }
         render_model_cpu(model, &meshes, width, height)
+    }
+
+    pub fn render_meshes(&mut self, meshes: &[DrawMesh], width: u32, height: u32) -> Frame {
+        if let Some(wgpu) = &self.wgpu {
+            if let Ok(frame) = wgpu.render(meshes, width, height) {
+                return frame;
+            }
+        }
+        crate::cpu_mesh::render_meshes(meshes, &self.textures, width, height)
     }
 }

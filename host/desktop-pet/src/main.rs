@@ -10,8 +10,9 @@ use tokio::net::TcpListener;
 use upap::{serve_shared, ServerConfig, SharedRuntime};
 use upap_adapter_live2d::{CubismSnapshot, Live2dPuppet};
 use upap_adapter_vrm::VrmPuppet;
+use upap_cubism::{resolve_core_path, CubismModel};
 use upap_proto::Source;
-use upap_render::{PuppetRenderer, DEFAULT_HEIGHT, DEFAULT_WIDTH};
+use upap_render::{Frame, PuppetRenderer, DEFAULT_HEIGHT, DEFAULT_WIDTH};
 use upap_runtime::PuppetBackend;
 use upap_sdk::Client;
 
@@ -39,6 +40,8 @@ struct Args {
     #[arg(long)]
     cubism_out: Option<PathBuf>,
     #[arg(long)]
+    cubism_core: Option<PathBuf>,
+    #[arg(long)]
     mapping: Option<std::path::PathBuf>,
     #[arg(long)]
     vrm: Option<std::path::PathBuf>,
@@ -61,6 +64,27 @@ impl BackendKind {
     }
 }
 
+struct HostScene {
+    renderer: PuppetRenderer,
+    cubism: Option<CubismModel>,
+}
+
+impl HostScene {
+    fn render(&mut self, backend: &str, native: &BTreeMap<String, f32>) -> Frame {
+        if let Some(model) = self.cubism.as_mut() {
+            if model.apply_native(native).is_ok() {
+                if let Ok(meshes) = model.draw_meshes() {
+                    return self
+                        .renderer
+                        .render_meshes(&meshes, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+                }
+            }
+        }
+        self.renderer
+            .render(backend, native, DEFAULT_WIDTH, DEFAULT_HEIGHT)
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
@@ -80,8 +104,16 @@ async fn main() -> Result<()> {
     )?;
     let puppet_id = backend.capabilities().puppet.id.clone();
     let shared = SharedRuntime::new(backend);
-    let mut renderer = make_renderer(args.backend.as_str(), args.vrm.as_deref());
-    println!("renderer={}", renderer.kind().as_str());
+    let mut scene = make_scene(
+        args.backend.as_str(),
+        args.vrm.as_deref(),
+        args.live2d.as_deref(),
+        args.cubism_core.as_deref(),
+    );
+    println!("renderer={}", scene.renderer.kind().as_str());
+    if scene.cubism.is_some() {
+        println!("cubism=loaded");
+    }
 
     let server_runtime = shared.clone();
     let port = args.port;
@@ -99,10 +131,12 @@ async fn main() -> Result<()> {
         }
     });
 
+    let latest_png = Arc::new(Mutex::new(Vec::<u8>::new()));
     let inspector_port = args.inspector_port;
     let protocol_port = args.port;
+    let inspector_png = latest_png.clone();
     tokio::spawn(async move {
-        if let Err(err) = serve_inspector(inspector_port, protocol_port).await {
+        if let Err(err) = serve_inspector(inspector_port, protocol_port, inspector_png).await {
             tracing::error!("inspector failed: {err:#}");
         }
     });
@@ -117,7 +151,7 @@ async fn main() -> Result<()> {
     }
 
     if let Some(path) = &args.dump_frame {
-        dump_current_frame(&shared, &mut renderer, args.backend.as_str(), path).await?;
+        dump_current_frame(&shared, &mut scene, args.backend.as_str(), path).await?;
         println!("dumped={}", path.display());
     }
 
@@ -134,10 +168,11 @@ async fn main() -> Result<()> {
     if args.window || args.window_frames.is_some() {
         run_native_window(
             shared,
-            renderer,
+            scene,
             args.backend.as_str().to_string(),
             args.cubism_out.clone(),
             args.window_frames,
+            latest_png,
         )
         .await?;
         return Ok(());
@@ -156,6 +191,13 @@ async fn main() -> Result<()> {
                 }
             });
         }
+        spawn_frame_loop(
+            shared.clone(),
+            scene,
+            args.backend.as_str().to_string(),
+            latest_png,
+        )
+        .await;
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
         }
@@ -208,39 +250,116 @@ fn make_backend(
     }
 }
 
-fn make_renderer(backend: &str, vrm: Option<&Path>) -> PuppetRenderer {
+fn make_scene(
+    backend: &str,
+    vrm: Option<&Path>,
+    live2d: Option<&Path>,
+    cubism_core: Option<&Path>,
+) -> HostScene {
     if backend == "vrm" {
         if let Some(path) = vrm {
             match PuppetRenderer::from_model_path(path) {
-                Ok(renderer) => return renderer,
+                Ok(renderer) => {
+                    return HostScene {
+                        renderer,
+                        cubism: None,
+                    }
+                }
                 Err(err) => {
                     tracing::warn!("textured VRM load failed, using software face: {err}");
                 }
             }
         }
     }
-    PuppetRenderer::software()
+    if backend == "live2d" {
+        if let Some(model_path) = live2d {
+            let model_dir = if model_path.is_dir() {
+                Some(model_path)
+            } else {
+                model_path.parent()
+            };
+            if let Some(core_path) = resolve_core_path(cubism_core, model_dir) {
+                match CubismModel::load(&core_path, model_path) {
+                    Ok(model) => {
+                        println!("cubism-core={}", core_path.display());
+                        return HostScene {
+                            renderer: PuppetRenderer::from_textures(model.textures().to_vec()),
+                            cubism: Some(model),
+                        };
+                    }
+                    Err(err) => {
+                        tracing::warn!("Cubism runtime load failed, using software face: {err}");
+                    }
+                }
+            } else {
+                tracing::info!(
+                    "Cubism Core was not supplied; Live2D stays on the parameter surface and software face"
+                );
+            }
+        }
+    }
+    HostScene {
+        renderer: PuppetRenderer::software(),
+        cubism: None,
+    }
 }
 
 async fn dump_current_frame(
     shared: &SharedRuntime,
-    renderer: &mut PuppetRenderer,
+    scene: &mut HostScene,
     backend: &str,
     path: &Path,
 ) -> Result<()> {
     let native = shared.native_snapshot().await;
-    renderer
-        .render(backend, &native, DEFAULT_WIDTH, DEFAULT_HEIGHT)
+    scene
+        .render(backend, &native)
         .write_ppm(path)
         .map_err(|err| anyhow!(err))
 }
 
+fn publish_png(latest_png: &Arc<Mutex<Vec<u8>>>, frame: &Frame) {
+    if let Ok(png) = frame.encode_png() {
+        if let Ok(mut slot) = latest_png.lock() {
+            *slot = png;
+        }
+    }
+}
+
+async fn spawn_frame_loop(
+    shared: SharedRuntime,
+    mut scene: HostScene,
+    backend: String,
+    latest_png: Arc<Mutex<Vec<u8>>>,
+) {
+    let latest = Arc::new(Mutex::new(shared.native_snapshot().await));
+    let latest_tick = latest.clone();
+    tokio::spawn(async move {
+        loop {
+            let native = shared.native_snapshot().await;
+            if let Ok(mut slot) = latest_tick.lock() {
+                *slot = native;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(16)).await;
+        }
+    });
+    tokio::task::spawn_blocking(move || loop {
+        let native = latest
+            .lock()
+            .map(|slot| slot.clone())
+            .unwrap_or_else(|_| BTreeMap::new());
+        let frame = scene.render(&backend, &native);
+        publish_png(&latest_png, &frame);
+        std::thread::sleep(std::time::Duration::from_millis(16));
+    });
+}
+
 async fn run_native_window(
     shared: SharedRuntime,
-    mut renderer: PuppetRenderer,
+    mut scene: HostScene,
     backend: String,
     cubism_out: Option<PathBuf>,
     max_frames: Option<u32>,
+    latest_png: Arc<Mutex<Vec<u8>>>,
 ) -> Result<()> {
     let latest = Arc::new(Mutex::new(shared.native_snapshot().await));
     let latest_tick = latest.clone();
@@ -273,7 +392,8 @@ async fn run_native_window(
             if let Some(path) = &cubism_out {
                 let _ = CubismSnapshot::from_native(&native).write_path(path);
             }
-            let frame = renderer.render(&backend, &native, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+            let frame = scene.render(&backend, &native);
+            publish_png(&latest_png, &frame);
             window
                 .update_with_buffer(&frame.pixels, frame.width as usize, frame.height as usize)
                 .map_err(|err| anyhow!("native window update failed: {err}"))?;
@@ -344,16 +464,41 @@ async fn run_demo(port: u16) -> Result<()> {
     Ok(())
 }
 
-async fn serve_inspector(port: u16, protocol_port: u16) -> Result<()> {
+async fn serve_inspector(
+    port: u16,
+    protocol_port: u16,
+    latest_png: Arc<Mutex<Vec<u8>>>,
+) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
     let html =
         include_str!("../web/index.html").replace("__UPAP_PORT__", &protocol_port.to_string());
     loop {
         let (mut stream, _) = listener.accept().await?;
         let html = html.clone();
+        let latest_png = latest_png.clone();
         tokio::spawn(async move {
             let mut buf = vec![0u8; 2048];
-            let _ = stream.read(&mut buf).await;
+            let n = stream.read(&mut buf).await.unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..n]);
+            let path = request.split_whitespace().nth(1).unwrap_or("/");
+            if path.starts_with("/frame.png") {
+                let body = latest_png
+                    .lock()
+                    .map(|slot| slot.clone())
+                    .unwrap_or_default();
+                if body.is_empty() {
+                    let response = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    let _ = stream.write_all(response.as_bytes()).await;
+                    return;
+                }
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(header.as_bytes()).await;
+                let _ = stream.write_all(&body).await;
+                return;
+            }
             let body = html.as_bytes();
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

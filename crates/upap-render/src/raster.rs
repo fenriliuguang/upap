@@ -25,6 +25,27 @@ impl Frame {
         })
     }
 
+    pub fn encode_png(&self) -> io::Result<Vec<u8>> {
+        let mut rgba = Vec::with_capacity(self.pixels.len() * 4);
+        for pixel in &self.pixels {
+            rgba.push(((pixel >> 16) & 0xff) as u8);
+            rgba.push(((pixel >> 8) & 0xff) as u8);
+            rgba.push((pixel & 0xff) as u8);
+            rgba.push(255);
+        }
+        let image = image::RgbaImage::from_raw(self.width, self.height, rgba).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "frame buffer size mismatch")
+        })?;
+        let mut bytes = Vec::new();
+        image
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .map_err(io::Error::other)?;
+        Ok(bytes)
+    }
+
     pub fn write_ppm(&self, path: impl AsRef<Path>) -> io::Result<()> {
         let mut file = File::create(path)?;
         write!(file, "P6\n{} {}\n255\n", self.width, self.height)?;

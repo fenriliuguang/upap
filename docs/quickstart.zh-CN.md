@@ -28,7 +28,7 @@ cargo run -p upap-desktop-pet -- --backend live2d --window
 cargo run -p upap-desktop-pet -- --backend vrm --window
 ```
 
-窗口读取适配器的原生快照。未提供模型文件时，软件渲染器画出当前头部、眼睛和口型。提供 `--vrm avatar.vrm` 时，宿主加载网格和贴图，按 blendshape 变形，并用 wgpu 绘制。按 Esc 关闭。
+窗口读取适配器的原生快照。未提供模型文件时，软件渲染器画出当前头部、眼睛和口型。提供 `--vrm avatar.vrm` 时，宿主加载网格和贴图，按 blendshape 变形，并用 wgpu 绘制。提供 `--live2d` 和你自行下载的 `--cubism-core` 时，宿主通过 Cubism Core 加载 moc3 并绘制贴图模型。浏览器检查器显示同一帧。按 Esc 关闭。
 
 另开一个终端可以启动调试器：
 
@@ -46,8 +46,9 @@ cargo run -p upap --bin upap-debug
 cargo run -p upap-desktop-pet -- --backend live2d --live2d /path/to/model --serve-only
 cargo run -p upap-desktop-pet -- --backend vrm --vrm /path/to/avatar.vrm --serve-only
 cargo run -p upap-desktop-pet -- --backend vrm --vrm /path/to/avatar.vrm --window
+cargo run -p upap-desktop-pet -- --backend live2d --live2d /path/to/model --cubism-core /path/to/libLive2DCubismCore.so --window
 ```
 
-Live2D 会读取 `model3.json` 和可选的 `cdi3.json`，据此判断是否支持单眼眨眼。Cubism 运行时仍需你自行按其许可接入。可用 `--cubism-out path.json` 把当前 Cubism 参数和表情写成 sidecar，供外部运行时轮询。
+Live2D 会读取 `model3.json` 和可选的 `cdi3.json`，据此判断是否支持单眼眨眼。Cubism Core 需按 Live2D 许可自行下载，仓库不打包。可用 `--cubism-core` 或环境变量 `UPAP_CUBISM_CORE` 指向该库。未提供 Core 时，仍可用 `--cubism-out path.json` 把当前 Cubism 参数和表情写成 sidecar，供外部运行时轮询。
 
 VRM 会读取 `.vrm` / GLB 的网格、贴图和 morph target。说话、眨眼和表情通过适配器写出的原生 blendshape 驱动模型变形。

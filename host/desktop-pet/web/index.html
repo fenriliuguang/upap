@@ -167,7 +167,9 @@
       setTimeout(poll, 50);
     }
 
-    function draw() {
+    setInterval(draw, 50);
+
+    function drawSoftwareFace() {
       const ch = snapshot.channels || {};
       const yaw = ch["head.yaw"] || 0;
       const pitch = ch["head.pitch"] || 0;
@@ -203,6 +205,18 @@
       ctx.restore();
       ctx.fillStyle = "#aaa";
       ctx.fillText("speech: " + snapshot.speech + "  action: " + (snapshot.action || "-") + "  form: " + form.toFixed(2), 16, 24);
+    }
+
+    function draw() {
+      const image = new Image();
+      image.onload = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#aaa";
+        ctx.fillText("speech: " + snapshot.speech + "  action: " + (snapshot.action || "-"), 16, 24);
+      };
+      image.onerror = () => drawSoftwareFace();
+      image.src = "/frame.png?ts=" + Date.now();
     }
 
     function drawEye(x, y, open, gazeX, gazeY) {

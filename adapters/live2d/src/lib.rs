@@ -3,6 +3,7 @@
 //! Cubism SDK is not bundled: it is not open source and has its own license.
 //! This crate implements the Live2D control surface (parameters and expressions)
 //! so a Cubism or VTube Studio binding can consume `native_snapshot()`.
+//! Optional in-process playback lives in `upap-cubism` and loads a user-supplied Core.
 
 mod cubism;
 mod inspect;
