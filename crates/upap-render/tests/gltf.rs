@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    load_model, write_demo_textured_vrm, write_demo_textured_vrm1, PuppetRenderer, RenderKind,
-    DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    load_model, write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_look,
+    write_demo_textured_vrm_look, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -13,6 +13,18 @@ fn fixture_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-{name}.vrm"));
     write_demo_textured_vrm1(&path).unwrap();
+    path
+}
+
+fn fixture_look_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-look-{name}.vrm"));
+    write_demo_textured_vrm_look(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_look_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-look-{name}.vrm"));
+    write_demo_textured_vrm1_look(&path).unwrap();
     path
 }
 
@@ -76,6 +88,42 @@ fn vrm1_node_binds_and_preset_aliases_drive_the_mesh() {
     let preset_spoken = renderer.render("vrm", &preset, DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(idle.checksum(), spoken.checksum());
     assert_ne!(idle.checksum(), preset_spoken.checksum());
+}
+
+#[test]
+fn vrm_look_blendshapes_follow_gaze() {
+    let path = fixture_look_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "LookRight")
+            && group.binds.iter().any(|bind| bind.morph_index == 2)
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut gaze = BTreeMap::new();
+    gaze.insert("LookX".into(), 1.0);
+    let looked = renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), looked.checksum());
+}
+
+#[test]
+fn vrm1_look_expressions_follow_gaze_aliases() {
+    let path = fixture_vrm1_look_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "lookRight")
+            && group.binds.iter().any(|bind| bind.mesh_index == 0)
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut mapped = BTreeMap::new();
+    mapped.insert("LookX".into(), 1.0);
+    let looked = renderer.render("vrm", &mapped, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut preset = BTreeMap::new();
+    preset.insert("lookRight".into(), 1.0);
+    let preset_looked = renderer.render("vrm", &preset, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), looked.checksum());
+    assert_ne!(idle.checksum(), preset_looked.checksum());
 }
 
 #[test]

@@ -25,12 +25,16 @@ fn vrm_blink_and_visemes_drive_the_face_pose() {
     native.insert("Blink_R".into(), 0.0);
     native.insert("A".into(), 0.8);
     native.insert("happy".into(), 1.0);
+    native.insert("LookX".into(), 0.4);
+    native.insert("lookUp".into(), 0.25);
     let pose = pose_from_native("vrm", &native);
     assert_eq!(pose.yaw, -8.0);
     assert!((pose.eye_left - 0.0).abs() < f32::EPSILON);
     assert!((pose.eye_right - 1.0).abs() < f32::EPSILON);
     assert_eq!(pose.mouth_open, 0.8);
     assert_eq!(pose.expression.as_deref(), Some("expression.happy"));
+    assert!((pose.gaze_x - 0.4).abs() < f32::EPSILON);
+    assert!((pose.gaze_y + 0.25).abs() < f32::EPSILON);
 }
 
 #[test]

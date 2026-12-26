@@ -1,4 +1,4 @@
-//! VRM adapter. Maps UPAP channels onto head pose and blendshapes.
+//! VRM adapter. Maps UPAP channels onto head pose, blendshapes, and look-at.
 //! `--vrm` inspects a real `.vrm` / GLB file for capabilities. The renderer
 //! loads the same file for textured mesh playback.
 
@@ -225,6 +225,7 @@ impl PuppetBackend for VrmPuppet {
                 native.insert(self.resolve_native(&target.native), 1.0);
             }
         }
+        apply_look(&self.available, &mut native);
         self.native = native.clone();
         ApplyReport { native }
     }
@@ -242,4 +243,23 @@ impl PuppetBackend for VrmPuppet {
     fn stop_native_action(&mut self) {
         self.native.retain(|name, _| !name.starts_with("clip."));
     }
+}
+
+fn apply_look(available: &[String], native: &mut BTreeMap<String, f32>) {
+    let gaze_x = native.get("LookX").copied().unwrap_or(0.0).clamp(-1.0, 1.0);
+    let gaze_y = native.get("LookY").copied().unwrap_or(0.0).clamp(-1.0, 1.0);
+    insert_look(available, native, "LookLeft", (-gaze_x).max(0.0));
+    insert_look(available, native, "LookRight", gaze_x.max(0.0));
+    insert_look(available, native, "LookUp", (-gaze_y).max(0.0));
+    insert_look(available, native, "LookDown", gaze_y.max(0.0));
+}
+
+fn insert_look(
+    available: &[String],
+    native: &mut BTreeMap<String, f32>,
+    mapped: &str,
+    weight: f32,
+) {
+    let name = names::available_name(available, mapped).unwrap_or(mapped);
+    native.insert(name.to_string(), weight);
 }

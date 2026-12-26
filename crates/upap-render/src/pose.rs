@@ -86,8 +86,18 @@ fn pose_from_vrm(native: &BTreeMap<String, f32>) -> FacePose {
         roll: first(native, &["Head.roll"], 0.0),
         eye_left: eye_left.clamp(0.0, 1.0),
         eye_right: eye_right.clamp(0.0, 1.0),
-        gaze_x: first(native, &["LookX"], 0.0),
-        gaze_y: first(native, &["LookY"], 0.0),
+        gaze_x: look_axis(
+            native,
+            &["LookX"],
+            &["LookRight", "lookRight", "lookright"],
+            &["LookLeft", "lookLeft", "lookleft"],
+        ),
+        gaze_y: look_axis(
+            native,
+            &["LookY"],
+            &["LookDown", "lookDown", "lookdown"],
+            &["LookUp", "lookUp", "lookup"],
+        ),
         mouth_open: aa.max(first(native, &["O", "oh"], 0.0) * 0.7),
         mouth_form: ih,
         viseme_aa: aa,
@@ -147,4 +157,16 @@ fn first(native: &BTreeMap<String, f32>, names: &[&str], fallback: f32) -> f32 {
         .iter()
         .find_map(|name| native.get(*name).copied())
         .unwrap_or(fallback)
+}
+
+fn look_axis(
+    native: &BTreeMap<String, f32>,
+    signed: &[&str],
+    positive: &[&str],
+    negative: &[&str],
+) -> f32 {
+    if let Some(value) = signed.iter().find_map(|name| native.get(*name).copied()) {
+        return value;
+    }
+    first(native, positive, 0.0) - first(native, negative, 0.0)
 }
