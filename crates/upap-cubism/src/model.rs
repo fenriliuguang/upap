@@ -151,6 +151,7 @@ impl CubismModel {
                     rim: [0.0, 0.0, 0.0],
                     matcap: [0.0, 0.0, 0.0],
                     outline: [0.0, 0.0, 0.0],
+                    outline_width: 0.0,
                 });
             }
             meshes.push(DrawMesh {

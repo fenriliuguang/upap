@@ -101,6 +101,36 @@ pub struct MaterialOutlineBind {
     pub target: [f32; 3],
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OutlineWidthMode {
+    #[default]
+    Unspecified,
+    None,
+    World,
+    Screen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialOutlineWidth {
+    pub mode: OutlineWidthMode,
+    pub factor: f32,
+}
+
+impl Default for MaterialOutlineWidth {
+    fn default() -> Self {
+        Self {
+            mode: OutlineWidthMode::Unspecified,
+            factor: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialOutlineWidthBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialUvBind {
     pub material_index: usize,
@@ -126,6 +156,7 @@ pub struct BlendGroup {
     pub rim_binds: Vec<MaterialRimBind>,
     pub matcap_binds: Vec<MaterialMatcapBind>,
     pub outline_binds: Vec<MaterialOutlineBind>,
+    pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
     pub uv_binds: Vec<MaterialUvBind>,
     pub is_binary: bool,
     pub override_blink: ExpressionOverride,
@@ -156,6 +187,7 @@ pub struct ModelAsset {
     pub material_rims: Vec<[f32; 3]>,
     pub material_matcaps: Vec<[f32; 3]>,
     pub material_outlines: Vec<[f32; 3]>,
+    pub material_outline_widths: Vec<MaterialOutlineWidth>,
 }
 
 #[derive(Debug, Clone)]
@@ -169,6 +201,7 @@ pub struct DrawVertex {
     pub rim: [f32; 3],
     pub matcap: [f32; 3],
     pub outline: [f32; 3],
+    pub outline_width: f32,
 }
 
 pub const OUTLINE_WIDTH: f32 = 0.04;
@@ -184,7 +217,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
             if !mesh
                 .vertices
                 .iter()
-                .any(|vertex| outline_visible(vertex.outline))
+                .any(|vertex| outline_visible(vertex.outline) && vertex.outline_width > 0.001)
             {
                 return None;
             }
@@ -202,8 +235,9 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                     };
                     // Push the hull slightly behind the camera so the original
                     // mesh still wins the depth test on the interior.
-                    expanded.position =
-                        (position + direction * OUTLINE_WIDTH - Vec3::Z * 0.002).to_array();
+                    expanded.position = (position + direction * vertex.outline_width.max(0.0)
+                        - Vec3::Z * 0.002)
+                        .to_array();
                     expanded.color = [vertex.outline[0], vertex.outline[1], vertex.outline[2], 1.0];
                     expanded
                 })
@@ -265,6 +299,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_rims: material_rims(&document),
         material_matcaps: material_matcaps(&document),
         material_outlines: material_outlines(&document),
+        material_outline_widths: material_outline_widths(&document),
     })
 }
 
@@ -284,6 +319,7 @@ pub fn deform_model(
     let rims = posed_material_rims(model, &native);
     let matcaps = posed_material_matcaps(model, &native);
     let outlines = posed_material_outlines(model, &native);
+    let outline_widths = posed_material_outline_widths(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
     let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
@@ -334,6 +370,11 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| outlines.get(index).copied())
                 .unwrap_or([0.0, 0.0, 0.0]);
+            let outline_width = primitive
+                .material_index
+                .and_then(|index| outline_widths.get(index).copied())
+                .map(|width| fitted_outline_width(width, scale))
+                .unwrap_or(OUTLINE_WIDTH);
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -377,6 +418,7 @@ pub fn deform_model(
                     rim,
                     matcap,
                     outline,
+                    outline_width,
                 });
             }
             DrawMesh {
@@ -579,6 +621,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let rim_binds = vrm0_rim_binds(document, group);
         let matcap_binds = vrm0_matcap_binds(document, group);
         let outline_binds = vrm0_outline_binds(document, group);
+        let outline_width_binds = vrm0_outline_width_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
         if !names.is_empty() {
             out.push(BlendGroup {
@@ -590,6 +633,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 rim_binds,
                 matcap_binds,
                 outline_binds,
+                outline_width_binds,
                 uv_binds,
                 is_binary: group
                     .get("isBinary")
@@ -643,6 +687,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 rim_binds: vrm1_rim_binds(expression),
                 matcap_binds: vrm1_matcap_binds(expression),
                 outline_binds: vrm1_outline_binds(expression),
+                outline_width_binds: Vec::new(),
                 uv_binds: vrm1_uv_binds(expression),
                 is_binary: expression
                     .get("isBinary")
@@ -831,6 +876,112 @@ fn material_outlines(document: &gltf::Document) -> Vec<[f32; 3]> {
         .collect()
 }
 
+fn material_outline_widths(document: &gltf::Document) -> Vec<MaterialOutlineWidth> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                if let Some(width) = vrm1_outline_width(mtoon) {
+                    return width;
+                }
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(width) = vrm0_outline_width(item) {
+                        return width;
+                    }
+                }
+            }
+            MaterialOutlineWidth::default()
+        })
+        .collect()
+}
+
+fn vrm1_outline_width(mtoon: &Value) -> Option<MaterialOutlineWidth> {
+    let mode = mtoon.get("outlineWidthMode").and_then(Value::as_str);
+    let factor = mtoon.get("outlineWidthFactor").and_then(Value::as_f64);
+    match (mode, factor) {
+        (None, None) => None,
+        (Some(mode), factor) => Some(MaterialOutlineWidth {
+            mode: parse_outline_width_mode(mode),
+            factor: factor.unwrap_or(0.0) as f32,
+        }),
+        (None, Some(factor)) => Some(MaterialOutlineWidth {
+            mode: OutlineWidthMode::World,
+            factor: factor as f32,
+        }),
+    }
+}
+
+fn vrm0_outline_width(item: &Value) -> Option<MaterialOutlineWidth> {
+    let mode = item
+        .pointer("/floatProperties/_OutlineWidthMode")
+        .or_else(|| item.pointer("/floatProperties/OutlineWidthMode"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32);
+    let width = item
+        .pointer("/floatProperties/_OutlineWidth")
+        .or_else(|| item.pointer("/floatProperties/OutlineWidth"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32);
+    match (mode, width) {
+        (None, None) => None,
+        (Some(mode), _) if mode < 0.5 => Some(MaterialOutlineWidth {
+            mode: OutlineWidthMode::None,
+            factor: 0.0,
+        }),
+        (mode, width) => {
+            let mode = mode.unwrap_or(1.0);
+            let width = width.unwrap_or(0.0);
+            if mode >= 1.5 {
+                Some(MaterialOutlineWidth {
+                    mode: OutlineWidthMode::Screen,
+                    factor: width,
+                })
+            } else {
+                Some(MaterialOutlineWidth {
+                    mode: OutlineWidthMode::World,
+                    // UniVRM world outlines treat `_OutlineWidth` as centimetres.
+                    factor: width * 0.01,
+                })
+            }
+        }
+    }
+}
+
+fn parse_outline_width_mode(mode: &str) -> OutlineWidthMode {
+    if mode.eq_ignore_ascii_case("none") {
+        OutlineWidthMode::None
+    } else if mode.eq_ignore_ascii_case("screenCoordinates") {
+        OutlineWidthMode::Screen
+    } else {
+        OutlineWidthMode::World
+    }
+}
+
+fn fitted_outline_width(width: MaterialOutlineWidth, fit_scale: f32) -> f32 {
+    match width.mode {
+        OutlineWidthMode::Unspecified => OUTLINE_WIDTH,
+        OutlineWidthMode::None => 0.0,
+        OutlineWidthMode::World => (width.factor * fit_scale).max(0.0),
+        OutlineWidthMode::Screen => (width.factor * 0.08).max(0.0),
+    }
+}
+
 fn posed_material_colors(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<[f32; 4]> {
     let mut colors = model.material_colors.clone();
     for group in &model.groups {
@@ -973,6 +1124,44 @@ fn posed_material_outlines(model: &ModelAsset, native: &BTreeMap<String, f32>) -
         }
     }
     outlines
+}
+
+fn posed_material_outline_widths(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialOutlineWidth> {
+    let mut widths = model.material_outline_widths.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.outline_width_binds {
+            let Some(slot) = widths.get_mut(bind.material_index) else {
+                continue;
+            };
+            if slot.mode == OutlineWidthMode::Unspecified {
+                slot.mode = OutlineWidthMode::World;
+            }
+            if slot.mode == OutlineWidthMode::None {
+                continue;
+            }
+            let target = if slot.mode == OutlineWidthMode::Screen {
+                bind.target
+            } else {
+                bind.target * 0.01
+            };
+            slot.factor += (target - slot.factor) * weight;
+        }
+    }
+    widths
 }
 
 fn lerp_color(from: [f32; 4], to: [f32; 4], weight: f32) -> [f32; 4] {
@@ -1337,6 +1526,38 @@ fn vrm0_outline_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialO
     binds
 }
 
+fn vrm0_outline_width_binds(
+    document: &gltf::Document,
+    group: &Value,
+) -> Vec<MaterialOutlineWidthBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_outline_width_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialOutlineWidthBind {
+            material_index,
+            target: raw,
+        });
+    }
+    binds
+}
+
 fn vrm1_outline_binds(expression: &Value) -> Vec<MaterialOutlineBind> {
     let Some(items) = expression
         .get("materialColorBinds")
@@ -1457,6 +1678,25 @@ fn is_outline_property(name: &str) -> bool {
         name,
         "_OutlineColor" | "OutlineColor" | "outlineColorFactor" | "_OutlineColorFactor"
     )
+}
+
+fn is_outline_width_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_OutlineWidth" | "OutlineWidth" | "outlineWidthFactor" | "_OutlineWidthFactor"
+    )
+}
+
+fn scalar_from_value(value: Option<&Value>) -> Option<f32> {
+    let value = value?;
+    if let Some(number) = value.as_f64() {
+        return Some(number as f32);
+    }
+    value
+        .as_array()
+        .and_then(|items| items.first())
+        .and_then(Value::as_f64)
+        .map(|number| number as f32)
 }
 
 fn is_uv_transform_property(name: &str) -> bool {
