@@ -2,9 +2,10 @@
 //!
 //! Hosts stay backend-agnostic. Without a model file this crate draws a
 //! software desktop-pet head. With a `.vrm` / glTF asset it loads meshes and
-//! textures, applies blendshapes from the native snapshot, expands look-at
-//! channels onto VRM look shapes or humanoid eye meshes, and draws with wgpu
-//! when an adapter is available.
+//! textures, applies blendshapes from the native snapshot, skins meshes when
+//! the asset has joints, poses humanoid head and neck bones from head
+//! channels, expands look-at channels onto VRM look shapes or humanoid eye
+//! meshes, and draws with wgpu when an adapter is available.
 
 mod cpu_mesh;
 mod fixture;
@@ -15,9 +16,11 @@ mod scene;
 mod wgpu_mesh;
 
 pub use fixture::{
-    demo_textured_vrm1_glb, demo_textured_vrm1_look_glb, demo_textured_vrm_glb,
-    demo_textured_vrm_look_glb, write_demo_textured_vrm, write_demo_textured_vrm1,
-    write_demo_textured_vrm1_look, write_demo_textured_vrm_look,
+    demo_textured_vrm1_glb, demo_textured_vrm1_look_glb, demo_textured_vrm1_skinned_glb,
+    demo_textured_vrm_glb, demo_textured_vrm_look_glb, demo_textured_vrm_skinned_glb,
+    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_look,
+    write_demo_textured_vrm1_skinned, write_demo_textured_vrm_look,
+    write_demo_textured_vrm_skinned,
 };
 pub use model::{load_model, DrawMesh, DrawVertex, ModelAsset, TextureImage};
 pub use pose::{pose_from_native, FacePose};

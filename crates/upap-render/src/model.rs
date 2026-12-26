@@ -4,6 +4,32 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 #[derive(Debug, Clone)]
+pub struct NodePose {
+    pub parent: Option<usize>,
+    pub children: Vec<usize>,
+    pub local: Mat4,
+}
+
+#[derive(Debug, Clone)]
+pub struct SkinAsset {
+    pub joints: Vec<usize>,
+    pub inverse_bind: Vec<Mat4>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SkinWeights {
+    pub skin_index: usize,
+    pub joints: Vec<[u16; 4]>,
+    pub weights: Vec<[f32; 4]>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct HeadRig {
+    pub head: Option<usize>,
+    pub neck: Option<usize>,
+}
+
+#[derive(Debug, Clone)]
 pub struct TextureImage {
     pub width: u32,
     pub height: u32,
@@ -27,6 +53,7 @@ pub struct MeshPrimitive {
     pub morphs: Vec<MorphTarget>,
     pub texture: Option<usize>,
     pub base_color: [f32; 4],
+    pub skin: Option<SkinWeights>,
 }
 
 #[derive(Debug, Clone)]
@@ -56,6 +83,9 @@ pub struct ModelAsset {
     pub textures: Vec<TextureImage>,
     pub groups: Vec<BlendGroup>,
     pub look_at: LookAtRig,
+    pub nodes: Vec<NodePose>,
+    pub skins: Vec<SkinAsset>,
+    pub head: HeadRig,
 }
 
 #[derive(Debug, Clone)]
@@ -82,15 +112,14 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         .default_scene()
         .or_else(|| document.scenes().next())
         .ok_or_else(|| "glTF has no scene".to_string())?;
+    let nodes = collect_nodes(&document);
+    let skins = load_skins(&document, &buffers);
+    let rest_globals = posed_globals(&nodes, &HeadRig::default(), [0.0, 0.0, 0.0]);
     let mut look_at = look_at_rig(&document);
+    look_at.origins = node_origins(&rest_globals);
+    let head = head_rig(&document);
     for node in scene.nodes() {
-        visit_node(
-            node,
-            Mat4::IDENTITY,
-            &buffers,
-            &mut primitives,
-            &mut look_at.origins,
-        )?;
+        visit_node(node, &buffers, &skins, &mut primitives)?;
     }
     if primitives.is_empty() {
         return Err("glTF has no triangle meshes".into());
@@ -106,6 +135,9 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         textures,
         groups: blend_groups(&document),
         look_at,
+        nodes,
+        skins,
+        head,
     })
 }
 
@@ -118,13 +150,19 @@ pub fn deform_model(
 ) -> Vec<DrawMesh> {
     let native = expand_look_native(native);
     let weights = morph_weights(model, &native);
-    let rotation = Mat4::from_rotation_z(roll.to_radians())
-        * Mat4::from_rotation_x(pitch.to_radians() * 0.7)
-        * Mat4::from_rotation_y(yaw.to_radians() * 0.7);
+    let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
+    let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
+        Mat4::IDENTITY
+    } else {
+        Mat4::from_rotation_z(roll.to_radians())
+            * Mat4::from_rotation_x(pitch.to_radians() * 0.7)
+            * Mat4::from_rotation_y(yaw.to_radians() * 0.7)
+    };
     let (center, scale) = fit_transform(model);
     let use_bone_look = !has_look_groups(model);
     let gaze_x = lookup_native(&native, "LookX").unwrap_or(0.0);
     let gaze_y = lookup_native(&native, "LookY").unwrap_or(0.0);
+    let posed_origins = node_origins(&posed);
     model
         .primitives
         .iter()
@@ -132,7 +170,7 @@ pub fn deform_model(
         .map(|(prim_index, primitive)| {
             let mut vertices = Vec::with_capacity(primitive.positions.len());
             let eye_origin = if use_bone_look {
-                eye_origin(&model.look_at, primitive.node_index)
+                eye_origin(&model.look_at, primitive.node_index, &posed_origins)
             } else {
                 None
             };
@@ -149,6 +187,10 @@ pub fn deform_model(
                         }
                     }
                 }
+                let (world_pos, world_normal) =
+                    pose_vertex(model, primitive, index, pos, normal, &posed);
+                pos = world_pos;
+                normal = world_normal;
                 if let (Some(origin), Some(eye_rotation)) = (eye_origin, eye_rotation) {
                     pos = origin + eye_rotation.transform_vector3(pos - origin);
                     normal = eye_rotation.transform_vector3(normal).normalize_or_zero();
@@ -174,16 +216,13 @@ pub fn deform_model(
 
 fn visit_node(
     node: gltf::Node<'_>,
-    parent: Mat4,
     buffers: &[gltf::buffer::Data],
+    skins: &[SkinAsset],
     out: &mut Vec<MeshPrimitive>,
-    origins: &mut BTreeMap<usize, [f32; 3]>,
 ) -> Result<(), String> {
-    let local = Mat4::from_cols_array_2d(&node.transform().matrix());
-    let world = parent * local;
-    origins.insert(node.index(), world.transform_point3(Vec3::ZERO).to_array());
     if let Some(mesh) = node.mesh() {
         let names = morph_names(&mesh);
+        let skin_index = node.skin().map(|skin| skin.index());
         for primitive in mesh.primitives() {
             if primitive.mode() != gltf::mesh::Mode::Triangles {
                 continue;
@@ -193,13 +232,13 @@ fn visit_node(
                 mesh.index(),
                 &primitive,
                 &names,
-                world,
+                skin_index.filter(|index| skins.get(*index).is_some()),
                 buffers,
             )?);
         }
     }
     for child in node.children() {
-        visit_node(child, world, buffers, out, origins)?;
+        visit_node(child, buffers, skins, out)?;
     }
     Ok(())
 }
@@ -209,30 +248,19 @@ fn load_primitive(
     mesh_index: usize,
     primitive: &gltf::Primitive<'_>,
     morph_names: &[String],
-    world: Mat4,
+    skin_index: Option<usize>,
     buffers: &[gltf::buffer::Data],
 ) -> Result<MeshPrimitive, String> {
     let reader = primitive.reader(|buffer| Some(&buffers[buffer.index()]));
     let positions = reader
         .read_positions()
         .ok_or_else(|| "mesh primitive is missing POSITION".to_string())?
-        .map(|position| {
-            world
-                .transform_point3(Vec3::from_array(position))
-                .to_array()
-        })
         .collect::<Vec<_>>();
     if positions.is_empty() {
         return Err("mesh primitive has no vertices".into());
     }
     let normals = if let Some(iter) = reader.read_normals() {
-        iter.map(|normal| {
-            world
-                .transform_vector3(Vec3::from_array(normal))
-                .normalize_or_zero()
-                .to_array()
-        })
-        .collect::<Vec<_>>()
+        iter.collect::<Vec<_>>()
     } else {
         vec![[0.0, 0.0, 1.0]; positions.len()]
     };
@@ -249,9 +277,7 @@ fn load_primitive(
     let mut morphs = Vec::new();
     for (index, target) in reader.read_morph_targets().enumerate() {
         let deltas = if let Some(positions) = target.0 {
-            positions
-                .map(|delta| world.transform_vector3(Vec3::from_array(delta)).to_array())
-                .collect()
+            positions.collect()
         } else {
             vec![[0.0, 0.0, 0.0]; positions.len()]
         };
@@ -263,6 +289,8 @@ fn load_primitive(
             position_deltas: deltas,
         });
     }
+    let skin =
+        skin_index.and_then(|skin_index| load_skin_weights(&reader, skin_index, positions.len()));
     let material = primitive.material();
     let pbr = material.pbr_metallic_roughness();
     let texture = pbr
@@ -278,6 +306,27 @@ fn load_primitive(
         morphs,
         texture,
         base_color: pbr.base_color_factor(),
+        skin,
+    })
+}
+
+fn load_skin_weights<'a, 's, F>(
+    reader: &gltf::mesh::Reader<'a, 's, F>,
+    skin_index: usize,
+    vertex_count: usize,
+) -> Option<SkinWeights>
+where
+    F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
+{
+    let joints = reader.read_joints(0)?.into_u16().collect::<Vec<_>>();
+    let weights = reader.read_weights(0)?.into_f32().collect::<Vec<_>>();
+    if joints.len() != vertex_count || weights.len() != vertex_count {
+        return None;
+    }
+    Some(SkinWeights {
+        skin_index,
+        joints,
+        weights,
     })
 }
 
@@ -538,7 +587,11 @@ fn has_look_groups(model: &ModelAsset) -> bool {
     })
 }
 
-fn eye_origin(rig: &LookAtRig, node_index: usize) -> Option<Vec3> {
+fn eye_origin(
+    rig: &LookAtRig,
+    node_index: usize,
+    origins: &BTreeMap<usize, [f32; 3]>,
+) -> Option<Vec3> {
     let eye = if rig.left_eye_nodes.contains(&node_index) {
         rig.left_eye_nodes.first().copied()
     } else if rig.right_eye_nodes.contains(&node_index) {
@@ -546,7 +599,11 @@ fn eye_origin(rig: &LookAtRig, node_index: usize) -> Option<Vec3> {
     } else {
         None
     }?;
-    rig.origins.get(&eye).copied().map(Vec3::from_array)
+    origins
+        .get(&eye)
+        .copied()
+        .or_else(|| rig.origins.get(&eye).copied())
+        .map(Vec3::from_array)
 }
 
 fn look_rotation(gaze_x: f32, gaze_y: f32) -> Mat4 {
@@ -622,11 +679,19 @@ fn descendant_nodes(document: &gltf::Document, root: usize) -> Vec<usize> {
 }
 
 fn fit_transform(model: &ModelAsset) -> (Vec3, f32) {
+    let rest = posed_globals(&model.nodes, &HeadRig::default(), [0.0, 0.0, 0.0]);
     let mut min = Vec3::splat(f32::MAX);
     let mut max = Vec3::splat(f32::MIN);
     for primitive in &model.primitives {
-        for position in &primitive.positions {
-            let point = Vec3::from_array(*position);
+        for (index, position) in primitive.positions.iter().enumerate() {
+            let (point, _) = pose_vertex(
+                model,
+                primitive,
+                index,
+                Vec3::from_array(*position),
+                Vec3::Z,
+                &rest,
+            );
             min = min.min(point);
             max = max.max(point);
         }
@@ -634,6 +699,235 @@ fn fit_transform(model: &ModelAsset) -> (Vec3, f32) {
     let center = (min + max) * 0.5;
     let extent = (max - min).max_element().max(0.001);
     (center, 1.6 / extent)
+}
+
+fn collect_nodes(document: &gltf::Document) -> Vec<NodePose> {
+    let mut nodes = document
+        .nodes()
+        .map(|node| NodePose {
+            parent: None,
+            children: Vec::new(),
+            local: Mat4::from_cols_array_2d(&node.transform().matrix()),
+        })
+        .collect::<Vec<_>>();
+    for node in document.nodes() {
+        for child in node.children() {
+            if let Some(slot) = nodes.get_mut(child.index()) {
+                slot.parent = Some(node.index());
+            }
+            if let Some(slot) = nodes.get_mut(node.index()) {
+                slot.children.push(child.index());
+            }
+        }
+    }
+    nodes
+}
+
+fn load_skins(document: &gltf::Document, buffers: &[gltf::buffer::Data]) -> Vec<SkinAsset> {
+    document
+        .skins()
+        .map(|skin| {
+            let joints = skin.joints().map(|node| node.index()).collect::<Vec<_>>();
+            let reader = skin.reader(|buffer| Some(&buffers[buffer.index()]));
+            let inverse_bind = reader
+                .read_inverse_bind_matrices()
+                .map(|iter| {
+                    iter.map(|matrix| Mat4::from_cols_array_2d(&matrix))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_else(|| vec![Mat4::IDENTITY; joints.len()]);
+            SkinAsset {
+                joints,
+                inverse_bind,
+            }
+        })
+        .collect()
+}
+
+fn posed_globals(nodes: &[NodePose], head: &HeadRig, angles: [f32; 3]) -> Vec<Mat4> {
+    let mut globals = vec![Mat4::IDENTITY; nodes.len()];
+    let mut roots = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, node)| node.parent.is_none())
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    if roots.is_empty() {
+        roots = (0..nodes.len()).collect();
+    }
+    for root in roots {
+        pose_node(nodes, head, angles, root, Mat4::IDENTITY, &mut globals);
+    }
+    globals
+}
+
+fn pose_node(
+    nodes: &[NodePose],
+    head: &HeadRig,
+    angles: [f32; 3],
+    index: usize,
+    parent: Mat4,
+    globals: &mut [Mat4],
+) {
+    let Some(node) = nodes.get(index) else {
+        return;
+    };
+    let local = node.local * head_local_rotation(head, index, angles);
+    let world = parent * local;
+    if let Some(slot) = globals.get_mut(index) {
+        *slot = world;
+    }
+    for child in &node.children {
+        pose_node(nodes, head, angles, *child, world, globals);
+    }
+}
+
+fn head_local_rotation(head: &HeadRig, index: usize, angles: [f32; 3]) -> Mat4 {
+    let [yaw, pitch, roll] = angles;
+    let (share_yaw, share_pitch, share_roll) =
+        if head.head == Some(index) && head.neck == Some(index) {
+            (yaw, pitch, roll)
+        } else if head.head == Some(index) {
+            if head.neck.is_some() {
+                (yaw * 0.65, pitch * 0.65, roll * 0.65)
+            } else {
+                (yaw, pitch, roll)
+            }
+        } else if head.neck == Some(index) {
+            if head.head.is_some() {
+                (yaw * 0.35, pitch * 0.35, roll * 0.35)
+            } else {
+                (yaw, pitch, roll)
+            }
+        } else {
+            return Mat4::IDENTITY;
+        };
+    Mat4::from_rotation_z(share_roll.to_radians())
+        * Mat4::from_rotation_x(share_pitch.to_radians() * 0.7)
+        * Mat4::from_rotation_y(share_yaw.to_radians() * 0.7)
+}
+
+fn node_origins(globals: &[Mat4]) -> BTreeMap<usize, [f32; 3]> {
+    globals
+        .iter()
+        .enumerate()
+        .map(|(index, matrix)| (index, matrix.transform_point3(Vec3::ZERO).to_array()))
+        .collect()
+}
+
+fn pose_vertex(
+    model: &ModelAsset,
+    primitive: &MeshPrimitive,
+    index: usize,
+    position: Vec3,
+    normal: Vec3,
+    globals: &[Mat4],
+) -> (Vec3, Vec3) {
+    if let Some(skin_weights) = &primitive.skin {
+        if let Some(skin) = model.skins.get(skin_weights.skin_index) {
+            if let (Some(joints), Some(weights)) = (
+                skin_weights.joints.get(index),
+                skin_weights.weights.get(index),
+            ) {
+                return skin_vertex(skin, joints, weights, position, normal, globals);
+            }
+        }
+    }
+    let world = globals
+        .get(primitive.node_index)
+        .copied()
+        .unwrap_or(Mat4::IDENTITY);
+    (
+        world.transform_point3(position),
+        world.transform_vector3(normal).normalize_or_zero(),
+    )
+}
+
+fn skin_vertex(
+    skin: &SkinAsset,
+    joints: &[u16; 4],
+    weights: &[f32; 4],
+    position: Vec3,
+    normal: Vec3,
+    globals: &[Mat4],
+) -> (Vec3, Vec3) {
+    let mut skinned_pos = Vec3::ZERO;
+    let mut skinned_normal = Vec3::ZERO;
+    let mut total = 0.0;
+    for slot in 0..4 {
+        let weight = weights[slot];
+        if weight <= 0.0 {
+            continue;
+        }
+        let joint = joints[slot] as usize;
+        let Some(node) = skin.joints.get(joint).copied() else {
+            continue;
+        };
+        let inverse = skin
+            .inverse_bind
+            .get(joint)
+            .copied()
+            .unwrap_or(Mat4::IDENTITY);
+        let matrix = globals.get(node).copied().unwrap_or(Mat4::IDENTITY) * inverse;
+        skinned_pos += matrix.transform_point3(position) * weight;
+        skinned_normal += matrix.transform_vector3(normal) * weight;
+        total += weight;
+    }
+    if total <= 0.0 {
+        return (position, normal.normalize_or_zero());
+    }
+    (skinned_pos, skinned_normal.normalize_or_zero())
+}
+
+fn head_rig(document: &gltf::Document) -> HeadRig {
+    let mut rig = HeadRig::default();
+    let Some(extensions) = document.extensions() else {
+        return rig;
+    };
+    if let Some(vrm) = extensions.get("VRM") {
+        collect_vrm0_head(vrm, &mut rig);
+    }
+    if let Some(vrm) = extensions.get("VRMC_vrm") {
+        collect_vrm1_head(vrm, &mut rig);
+    }
+    rig
+}
+
+fn collect_vrm0_head(vrm: &Value, rig: &mut HeadRig) {
+    let Some(bones) = vrm
+        .pointer("/humanoid/humanBones")
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for bone in bones {
+        let Some(name) = bone.get("bone").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(node) = bone.get("node").and_then(Value::as_u64) else {
+            continue;
+        };
+        assign_head_node(rig, name, node as usize);
+    }
+}
+
+fn collect_vrm1_head(vrm: &Value, rig: &mut HeadRig) {
+    for key in ["head", "neck"] {
+        if let Some(node) = vrm
+            .pointer(&format!("/humanoid/humanBones/{key}/node"))
+            .and_then(Value::as_u64)
+        {
+            assign_head_node(rig, key, node as usize);
+        }
+    }
+}
+
+fn assign_head_node(rig: &mut HeadRig, name: &str, node: usize) {
+    if name.eq_ignore_ascii_case("head") {
+        rig.head = Some(node);
+    } else if name.eq_ignore_ascii_case("neck") {
+        rig.neck = Some(node);
+    }
 }
 
 fn image_to_rgba(image: &gltf::image::Data) -> TextureImage {
