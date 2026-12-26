@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::fs;
 use std::path::{Path, PathBuf};
-use upap_render::{DrawMesh, DrawVertex, MaterialUvAnimation, TextureImage};
+use upap_render::{DrawMesh, DrawVertex, MaterialShading, MaterialUvAnimation, TextureImage};
 
 #[derive(Debug, Clone)]
 pub struct ExpressionParam {
@@ -167,6 +167,7 @@ impl CubismModel {
                 matcap_texture: None,
                 emission_texture: None,
                 uv_animation: MaterialUvAnimation::default(),
+                shading: MaterialShading::default(),
             });
         }
         if meshes.is_empty() {
