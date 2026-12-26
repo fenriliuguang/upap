@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    load_model, write_demo_textured_vrm, write_demo_textured_vrm1,
+    load_model, write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
     write_demo_textured_vrm1_emission, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_normal, write_demo_textured_vrm1_outline,
-    write_demo_textured_vrm1_rim, write_demo_textured_vrm1_shade, write_demo_textured_vrm1_skinned,
-    write_demo_textured_vrm1_uv, write_demo_textured_vrm_emission, write_demo_textured_vrm_look,
+    write_demo_textured_vrm1_override, write_demo_textured_vrm1_rim,
+    write_demo_textured_vrm1_shade, write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
+    write_demo_textured_vrm_binary, write_demo_textured_vrm_emission, write_demo_textured_vrm_look,
     write_demo_textured_vrm_matcap, write_demo_textured_vrm_material,
     write_demo_textured_vrm_normal, write_demo_textured_vrm_outline, write_demo_textured_vrm_rim,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
@@ -141,6 +142,24 @@ fn fixture_normal_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_normal_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-normal-{name}.vrm"));
     write_demo_textured_vrm1_normal(&path).unwrap();
+    path
+}
+
+fn fixture_binary_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-binary-{name}.vrm"));
+    write_demo_textured_vrm_binary(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_binary_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-binary-{name}.vrm"));
+    write_demo_textured_vrm1_binary(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_override_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-override-{name}.vrm"));
+    write_demo_textured_vrm1_override(&path).unwrap();
     path
 }
 
@@ -646,6 +665,83 @@ fn vrm1_morph_normal_deltas_change_the_frame() {
     let spoken = renderer.render("vrm", &speaking, DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(idle.checksum(), smiled.checksum());
     assert_ne!(idle.checksum(), spoken.checksum());
+}
+
+#[test]
+fn vrm_binary_expression_snaps_the_frame() {
+    let path = fixture_binary_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model
+        .groups
+        .iter()
+        .any(|group| { group.names.iter().any(|name| name == "happy") && group.is_binary }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut half = BTreeMap::new();
+    half.insert("happy".into(), 0.4);
+    let below = renderer.render("vrm", &half, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut snap = BTreeMap::new();
+    snap.insert("happy".into(), 0.6);
+    let above = renderer.render("vrm", &snap, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut full = BTreeMap::new();
+    full.insert("happy".into(), 1.0);
+    let smiled = renderer.render("vrm", &full, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(idle.checksum(), below.checksum());
+    assert_eq!(above.checksum(), smiled.checksum());
+    assert_ne!(idle.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm1_binary_expression_snaps_the_frame() {
+    let path = fixture_vrm1_binary_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model
+        .groups
+        .iter()
+        .any(|group| { group.names.iter().any(|name| name == "happy") && group.is_binary }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut half = BTreeMap::new();
+    half.insert("happy".into(), 0.4);
+    let below = renderer.render("vrm", &half, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut snap = BTreeMap::new();
+    snap.insert("happy".into(), 0.6);
+    let above = renderer.render("vrm", &snap, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut full = BTreeMap::new();
+    full.insert("happy".into(), 1.0);
+    let smiled = renderer.render("vrm", &full, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(idle.checksum(), below.checksum());
+    assert_eq!(above.checksum(), smiled.checksum());
+    assert_ne!(idle.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm1_expression_override_blocks_blink_and_mouth() {
+    let path = fixture_vrm1_override_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group.override_blink == upap_render::ExpressionOverride::Block
+            && group.override_mouth == upap_render::ExpressionOverride::Block
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut blink = BTreeMap::new();
+    blink.insert("blinkLeft".into(), 1.0);
+    let blinked = renderer.render("vrm", &blink, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy_blink = happy.clone();
+    happy_blink.insert("blinkLeft".into(), 1.0);
+    let blocked_blink = renderer.render("vrm", &happy_blink, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy_mouth = happy.clone();
+    happy_mouth.insert("aa".into(), 1.0);
+    let blocked_mouth = renderer.render("vrm", &happy_mouth, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), blinked.checksum());
+    assert_ne!(idle.checksum(), smiled.checksum());
+    assert_eq!(smiled.checksum(), blocked_blink.checksum());
+    assert_eq!(smiled.checksum(), blocked_mouth.checksum());
 }
 
 #[test]

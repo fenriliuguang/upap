@@ -108,6 +108,14 @@ pub struct MaterialUvBind {
     pub offset: [f32; 2],
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ExpressionOverride {
+    #[default]
+    None,
+    Block,
+    Blend,
+}
+
 #[derive(Debug, Clone)]
 pub struct BlendGroup {
     pub names: Vec<String>,
@@ -119,6 +127,10 @@ pub struct BlendGroup {
     pub matcap_binds: Vec<MaterialMatcapBind>,
     pub outline_binds: Vec<MaterialOutlineBind>,
     pub uv_binds: Vec<MaterialUvBind>,
+    pub is_binary: bool,
+    pub override_blink: ExpressionOverride,
+    pub override_look_at: ExpressionOverride,
+    pub override_mouth: ExpressionOverride,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -264,6 +276,7 @@ pub fn deform_model(
     roll: f32,
 ) -> Vec<DrawMesh> {
     let native = expand_look_native(native);
+    let native = apply_expression_controls(model, &native);
     let weights = morph_weights(model, &native);
     let colors = posed_material_colors(model, &native);
     let emissions = posed_material_emissions(model, &native);
@@ -578,6 +591,13 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 matcap_binds,
                 outline_binds,
                 uv_binds,
+                is_binary: group
+                    .get("isBinary")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                override_blink: parse_override(group.get("overrideBlink")),
+                override_look_at: parse_override(group.get("overrideLookAt")),
+                override_mouth: parse_override(group.get("overrideMouth")),
             });
         }
     }
@@ -624,6 +644,13 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 matcap_binds: vrm1_matcap_binds(expression),
                 outline_binds: vrm1_outline_binds(expression),
                 uv_binds: vrm1_uv_binds(expression),
+                is_binary: expression
+                    .get("isBinary")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                override_blink: parse_override(expression.get("overrideBlink")),
+                override_look_at: parse_override(expression.get("overrideLookAt")),
+                override_mouth: parse_override(expression.get("overrideMouth")),
             });
         }
     }
@@ -1493,6 +1520,165 @@ fn color_from_value(value: Option<&Value>) -> Option<[f32; 4]> {
         items[2].as_f64().unwrap_or(1.0) as f32,
         items.get(3).and_then(Value::as_f64).unwrap_or(1.0) as f32,
     ])
+}
+
+fn parse_override(value: Option<&Value>) -> ExpressionOverride {
+    match value.and_then(Value::as_str).unwrap_or("none") {
+        name if name.eq_ignore_ascii_case("block") => ExpressionOverride::Block,
+        name if name.eq_ignore_ascii_case("blend") => ExpressionOverride::Blend,
+        _ => ExpressionOverride::None,
+    }
+}
+
+fn apply_expression_controls(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> BTreeMap<String, f32> {
+    let mut controlled = native.clone();
+    let outputs = model
+        .groups
+        .iter()
+        .map(|group| group_output(group, native))
+        .collect::<Vec<_>>();
+    for (index, group) in model.groups.iter().enumerate() {
+        let output = outputs[index];
+        let keys = controlled.keys().cloned().collect::<Vec<_>>();
+        for key in keys {
+            if group_matches_name(group, &key) {
+                controlled.insert(key, output);
+            }
+        }
+    }
+    apply_override_target(model, &outputs, &mut controlled, ExpressionTarget::Blink);
+    apply_override_target(model, &outputs, &mut controlled, ExpressionTarget::LookAt);
+    apply_override_target(model, &outputs, &mut controlled, ExpressionTarget::Mouth);
+    controlled
+}
+
+fn group_output(group: &BlendGroup, native: &BTreeMap<String, f32>) -> f32 {
+    let value = group
+        .names
+        .iter()
+        .find_map(|name| lookup_native(native, name))
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0);
+    if group.is_binary {
+        if value > 0.5 {
+            1.0
+        } else {
+            0.0
+        }
+    } else {
+        value
+    }
+}
+
+fn group_matches_name(group: &BlendGroup, name: &str) -> bool {
+    group
+        .names
+        .iter()
+        .any(|item| item.eq_ignore_ascii_case(name))
+        || vrm_aliases(name).iter().any(|alias| {
+            group
+                .names
+                .iter()
+                .any(|item| item.eq_ignore_ascii_case(alias))
+        })
+}
+
+#[derive(Clone, Copy)]
+enum ExpressionTarget {
+    Blink,
+    LookAt,
+    Mouth,
+}
+
+fn apply_override_target(
+    model: &ModelAsset,
+    outputs: &[f32],
+    native: &mut BTreeMap<String, f32>,
+    target: ExpressionTarget,
+) {
+    let factor = override_factor(model, outputs, target);
+    if factor >= 1.0 {
+        return;
+    }
+    let keys = native.keys().cloned().collect::<Vec<_>>();
+    for key in keys {
+        if !is_target_name(&key, target) {
+            continue;
+        }
+        let binary = model
+            .groups
+            .iter()
+            .any(|group| group.is_binary && group_matches_name(group, &key));
+        let value = native.get(&key).copied().unwrap_or(0.0);
+        let next = if binary { 0.0 } else { value * factor };
+        native.insert(key, next);
+    }
+}
+
+fn override_factor(model: &ModelAsset, outputs: &[f32], target: ExpressionTarget) -> f32 {
+    let mut blocked = false;
+    let mut blend = 0.0;
+    for (index, group) in model.groups.iter().enumerate() {
+        if group_is_target(group, target) {
+            continue;
+        }
+        let output = outputs.get(index).copied().unwrap_or(0.0);
+        if output <= 0.0 {
+            continue;
+        }
+        match group_override(group, target) {
+            ExpressionOverride::Block => blocked = true,
+            ExpressionOverride::Blend => blend += output,
+            ExpressionOverride::None => {}
+        }
+    }
+    if blocked {
+        0.0
+    } else {
+        (1.0 - blend).clamp(0.0, 1.0)
+    }
+}
+
+fn group_override(group: &BlendGroup, target: ExpressionTarget) -> ExpressionOverride {
+    match target {
+        ExpressionTarget::Blink => group.override_blink,
+        ExpressionTarget::LookAt => group.override_look_at,
+        ExpressionTarget::Mouth => group.override_mouth,
+    }
+}
+
+fn group_is_target(group: &BlendGroup, target: ExpressionTarget) -> bool {
+    group.names.iter().any(|name| is_target_name(name, target))
+}
+
+fn is_target_name(name: &str, target: ExpressionTarget) -> bool {
+    let lower = name.to_ascii_lowercase();
+    match target {
+        ExpressionTarget::Blink => matches!(
+            lower.as_str(),
+            "blink" | "blink_l" | "blink_r" | "blinkleft" | "blinkright"
+        ),
+        ExpressionTarget::LookAt => matches!(
+            lower.as_str(),
+            "lookleft"
+                | "lookright"
+                | "lookup"
+                | "lookdown"
+                | "look_left"
+                | "look_right"
+                | "look_up"
+                | "look_down"
+                | "lookx"
+                | "looky"
+        ),
+        ExpressionTarget::Mouth => matches!(
+            lower.as_str(),
+            "a" | "i" | "u" | "e" | "o" | "aa" | "ih" | "ou" | "ee" | "oh"
+        ),
+    }
 }
 
 fn morph_weights(
