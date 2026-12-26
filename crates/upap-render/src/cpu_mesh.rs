@@ -12,6 +12,7 @@ pub fn render_meshes(
     let mut depth = vec![f32::INFINITY; (width * height) as usize];
     let view_proj = view_proj(width, height);
     let light = Vec3::new(-0.35, 0.55, 0.75).normalize();
+    let camera = Vec3::new(0.0, 0.12, 2.6);
     for mesh in meshes {
         let texture = mesh.texture.and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
@@ -24,6 +25,7 @@ pub fn render_meshes(
                     depth: &mut depth,
                     view_proj,
                     light,
+                    camera,
                     texture,
                 },
                 a,
@@ -44,6 +46,7 @@ struct RasterCtx<'a> {
     depth: &'a mut [f32],
     view_proj: glam::Mat4,
     light: Vec3,
+    camera: Vec3,
     texture: Option<&'a TextureImage>,
 }
 
@@ -57,6 +60,7 @@ fn raster_triangle(
     let depth = &mut *ctx.depth;
     let view_proj = ctx.view_proj;
     let light = ctx.light;
+    let camera = ctx.camera;
     let texture = ctx.texture;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -114,6 +118,12 @@ fn raster_triangle(
             let shade = Vec3::from_array(a.shade) * b0
                 + Vec3::from_array(b.shade) * b1
                 + Vec3::from_array(c.shade) * b2;
+            let rim = Vec3::from_array(a.rim) * b0
+                + Vec3::from_array(b.rim) * b1
+                + Vec3::from_array(c.rim) * b2;
+            let world = Vec3::from_array(a.position) * b0
+                + Vec3::from_array(b.position) * b1
+                + Vec3::from_array(c.position) * b2;
             let albedo = sample(texture, uv) * color;
             if albedo.w < 0.05 {
                 continue;
@@ -121,10 +131,15 @@ fn raster_triangle(
             let lambert = normal.dot(light).max(0.18);
             let shadow = (1.0 - lambert).clamp(0.0, 1.0);
             let tint = Vec3::ONE.lerp(shade, shadow);
+            let view = (camera - world).normalize_or_zero();
+            let rim_factor = (1.0 - normal.dot(view).max(0.0)).clamp(0.0, 1.0).powi(2);
             frame.pixels[index] = rgb(
-                ((albedo.x * lambert * tint.x + emission.x) * 255.0).clamp(0.0, 255.0) as u8,
-                ((albedo.y * lambert * tint.y + emission.y) * 255.0).clamp(0.0, 255.0) as u8,
-                ((albedo.z * lambert * tint.z + emission.z) * 255.0).clamp(0.0, 255.0) as u8,
+                ((albedo.x * lambert * tint.x + emission.x + rim.x * rim_factor) * 255.0)
+                    .clamp(0.0, 255.0) as u8,
+                ((albedo.y * lambert * tint.y + emission.y + rim.y * rim_factor) * 255.0)
+                    .clamp(0.0, 255.0) as u8,
+                ((albedo.z * lambert * tint.z + emission.z + rim.z * rim_factor) * 255.0)
+                    .clamp(0.0, 255.0) as u8,
             );
         }
     }

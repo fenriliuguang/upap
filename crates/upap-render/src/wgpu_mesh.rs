@@ -16,6 +16,7 @@ struct GpuVertex {
     color: [f32; 4],
     emission: [f32; 3],
     shade: [f32; 3],
+    rim: [f32; 3],
 }
 
 #[repr(C)]
@@ -23,6 +24,7 @@ struct GpuVertex {
 struct Uniforms {
     view_proj: [[f32; 4]; 4],
     light_dir: [f32; 4],
+    camera_pos: [f32; 4],
 }
 
 pub struct WgpuRenderer {
@@ -112,7 +114,8 @@ impl WgpuRenderer {
                         2 => Float32x2,
                         3 => Float32x4,
                         4 => Float32x3,
-                        5 => Float32x3
+                        5 => Float32x3,
+                        6 => Float32x3
                     ],
                 }],
             },
@@ -185,6 +188,7 @@ impl WgpuRenderer {
         let uniforms = Uniforms {
             view_proj: view_proj(width, height).to_cols_array_2d(),
             light_dir: [-0.35, 0.55, 0.75, 0.0],
+            camera_pos: [0.0, 0.12, 2.6, 1.0],
         };
         self.queue
             .write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
@@ -267,6 +271,7 @@ impl WgpuRenderer {
                         color: vertex.color,
                         emission: vertex.emission,
                         shade: vertex.shade,
+                        rim: vertex.rim,
                     })
                     .collect::<Vec<_>>();
                 let vertex_buffer =
