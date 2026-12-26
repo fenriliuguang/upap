@@ -131,6 +131,39 @@ pub struct MaterialOutlineWidthBind {
     pub target: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialOutlineLightingMix {
+    pub mix: f32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialOutlineLightingMix {
+    fn default() -> Self {
+        Self {
+            mix: 0.0,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+impl MaterialOutlineLightingMix {
+    pub fn factor(self) -> f32 {
+        if self.enabled {
+            self.mix.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialOutlineLightingMixBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialUvBind {
     pub material_index: usize,
@@ -280,6 +313,7 @@ pub struct BlendGroup {
     pub matcap_binds: Vec<MaterialMatcapBind>,
     pub outline_binds: Vec<MaterialOutlineBind>,
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
+    pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub shading_binds: Vec<MaterialShadingBind>,
     pub rim_shape_binds: Vec<MaterialRimShapeBind>,
     pub uv_binds: Vec<MaterialUvBind>,
@@ -314,6 +348,7 @@ pub struct ModelAsset {
     pub material_outlines: Vec<[f32; 3]>,
     pub material_outline_widths: Vec<MaterialOutlineWidth>,
     pub material_outline_width_textures: Vec<Option<usize>>,
+    pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_shade_textures: Vec<Option<usize>>,
     pub material_rim_textures: Vec<Option<usize>>,
     pub material_matcap_textures: Vec<Option<usize>>,
@@ -371,21 +406,21 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                     expanded.position = (position + direction * vertex.outline_width.max(0.0)
                         - Vec3::Z * 0.002)
                         .to_array();
-                    expanded.color = [vertex.outline[0], vertex.outline[1], vertex.outline[2], 1.0];
                     expanded
                 })
                 .collect();
             Some(DrawMesh {
                 vertices,
                 indices: mesh.indices.clone(),
-                texture: None,
-                shade_texture: None,
-                rim_texture: None,
-                matcap_texture: None,
-                emission_texture: None,
-                uv_animation: MaterialUvAnimation::default(),
-                shading: MaterialShading::default(),
-                rim_shape: MaterialRimShape::default(),
+                texture: mesh.texture,
+                shade_texture: mesh.shade_texture,
+                rim_texture: mesh.rim_texture,
+                matcap_texture: mesh.matcap_texture,
+                emission_texture: mesh.emission_texture,
+                uv_animation: mesh.uv_animation,
+                shading: mesh.shading,
+                rim_shape: mesh.rim_shape,
+                outline_lighting_mix: mesh.outline_lighting_mix,
             })
         })
         .collect()
@@ -403,6 +438,7 @@ pub struct DrawMesh {
     pub uv_animation: MaterialUvAnimation,
     pub shading: MaterialShading,
     pub rim_shape: MaterialRimShape,
+    pub outline_lighting_mix: MaterialOutlineLightingMix,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -448,6 +484,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outlines: material_outlines(&document),
         material_outline_widths: material_outline_widths(&document),
         material_outline_width_textures: material_outline_width_textures(&document),
+        material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_shade_textures: material_shade_textures(&document),
         material_rim_textures: material_rim_textures(&document),
         material_matcap_textures: material_matcap_textures(&document),
@@ -480,6 +517,7 @@ pub fn deform_model(
     let matcaps = posed_material_matcaps(model, &native);
     let outlines = posed_material_outlines(model, &native);
     let outline_widths = posed_material_outline_widths(model, &native);
+    let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let shadings = posed_material_shadings(model, &native);
     let rim_shapes = posed_material_rim_shapes(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
@@ -572,6 +610,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| rim_shapes.get(index).copied())
                 .unwrap_or_default();
+            let outline_lighting_mix = primitive
+                .material_index
+                .and_then(|index| outline_lighting_mixes.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -641,6 +683,7 @@ pub fn deform_model(
                 uv_animation,
                 shading,
                 rim_shape,
+                outline_lighting_mix,
             }
         })
         .collect()
@@ -838,6 +881,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let matcap_binds = vrm0_matcap_binds(document, group);
         let outline_binds = vrm0_outline_binds(document, group);
         let outline_width_binds = vrm0_outline_width_binds(document, group);
+        let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let shading_binds = vrm0_shading_binds(document, group);
         let rim_shape_binds = vrm0_rim_shape_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
@@ -852,6 +896,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 matcap_binds,
                 outline_binds,
                 outline_width_binds,
+                outline_lighting_mix_binds,
                 shading_binds,
                 rim_shape_binds,
                 uv_binds,
@@ -908,6 +953,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 matcap_binds: vrm1_matcap_binds(expression),
                 outline_binds: vrm1_outline_binds(expression),
                 outline_width_binds: Vec::new(),
+                outline_lighting_mix_binds: Vec::new(),
                 shading_binds: Vec::new(),
                 rim_shape_binds: Vec::new(),
                 uv_binds: vrm1_uv_binds(expression),
@@ -1565,6 +1611,14 @@ pub fn parametric_rim(dot_nv: f32, fresnel: f32, lift: f32) -> f32 {
 }
 
 pub fn rim_lighting_mix(lighting: [f32; 3], mix: f32) -> [f32; 3] {
+    lighting_mix(lighting, mix)
+}
+
+pub fn outline_lighting_mix(surface_shading: [f32; 3], mix: f32) -> [f32; 3] {
+    lighting_mix(surface_shading, mix)
+}
+
+fn lighting_mix(lighting: [f32; 3], mix: f32) -> [f32; 3] {
     let mix = mix.clamp(0.0, 1.0);
     [
         1.0 + (lighting[0] - 1.0) * mix,
@@ -1917,6 +1971,69 @@ fn parse_outline_width_mode(mode: &str) -> OutlineWidthMode {
     }
 }
 
+fn material_outline_lighting_mixes(document: &gltf::Document) -> Vec<MaterialOutlineLightingMix> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                return vrm1_outline_lighting_mix(mtoon);
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(mix) = vrm0_outline_lighting_mix(item) {
+                        return mix;
+                    }
+                }
+            }
+            MaterialOutlineLightingMix {
+                vrm1,
+                ..MaterialOutlineLightingMix::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm1_outline_lighting_mix(mtoon: &Value) -> MaterialOutlineLightingMix {
+    let mix = mtoon
+        .get("outlineLightingMixFactor")
+        .and_then(Value::as_f64);
+    MaterialOutlineLightingMix {
+        mix: mix.unwrap_or(1.0) as f32,
+        enabled: true,
+        vrm1: true,
+    }
+}
+
+fn vrm0_outline_lighting_mix(item: &Value) -> Option<MaterialOutlineLightingMix> {
+    let mix = item
+        .pointer("/floatProperties/_OutlineLightingMix")
+        .or_else(|| item.pointer("/floatProperties/OutlineLightingMix"))
+        .and_then(Value::as_f64)?;
+    Some(MaterialOutlineLightingMix {
+        mix: mix as f32,
+        enabled: true,
+        vrm1: false,
+    })
+}
+
 fn fitted_outline_width(width: MaterialOutlineWidth, fit_scale: f32) -> f32 {
     match width.mode {
         OutlineWidthMode::Unspecified => OUTLINE_WIDTH,
@@ -2106,6 +2223,36 @@ fn posed_material_outline_widths(
         }
     }
     widths
+}
+
+fn posed_material_outline_lighting_mixes(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialOutlineLightingMix> {
+    let mut mixes = model.material_outline_lighting_mixes.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.outline_lighting_mix_binds {
+            let Some(slot) = mixes.get_mut(bind.material_index) else {
+                continue;
+            };
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            slot.mix += (bind.target - slot.mix) * weight;
+        }
+    }
+    mixes
 }
 
 fn posed_material_shadings(
@@ -2577,6 +2724,48 @@ fn vrm0_outline_width_binds(
         });
     }
     binds
+}
+
+fn vrm0_outline_lighting_mix_binds(
+    document: &gltf::Document,
+    group: &Value,
+) -> Vec<MaterialOutlineLightingMixBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_outline_lighting_mix_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialOutlineLightingMixBind {
+            material_index,
+            target: raw,
+        });
+    }
+    binds
+}
+
+fn is_outline_lighting_mix_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_OutlineLightingMix"
+            | "OutlineLightingMix"
+            | "outlineLightingMixFactor"
+            | "_OutlineLightingMixFactor"
+    )
 }
 
 fn vrm0_shading_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialShadingBind> {
