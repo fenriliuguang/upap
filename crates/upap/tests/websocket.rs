@@ -1,6 +1,7 @@
 use serde_json::json;
-use upap::ServerConfig;
+use upap::{ServerConfig, SharedRuntime};
 use upap_adapter_live2d::Live2dPuppet;
+use upap_adapter_vrm::VrmPuppet;
 use upap_proto::Source;
 use upap_sdk::Client;
 
@@ -150,4 +151,35 @@ async fn rejects_wrong_hello_version_and_binary_frames() {
     let reply = ws.next().await.unwrap().unwrap();
     let envelope: upap_proto::Envelope = serde_json::from_str(reply.to_text().unwrap()).unwrap();
     assert_eq!(envelope.payload["code"], "invalid_message");
+}
+
+#[tokio::test]
+async fn replace_backend_emits_puppet_changed() {
+    let port = 18995;
+    let shared = SharedRuntime::new(Box::new(Live2dPuppet::demo()));
+    let server = shared.clone();
+    tokio::spawn(async move {
+        let _ = upap::serve_shared(
+            server,
+            ServerConfig {
+                host: "127.0.0.1".into(),
+                port,
+            },
+        )
+        .await;
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+
+    let url = format!("ws://127.0.0.1:{port}/upap/v1");
+    let mut client = Client::connect(&url, "swap-test", Source::Ai)
+        .await
+        .expect("connect");
+    let ready = client.next_event().await.unwrap();
+    assert_eq!(ready.payload["name"], "puppet.ready");
+    let capabilities = shared.replace_backend(Box::new(VrmPuppet::demo())).await;
+    assert_eq!(capabilities.puppet.backend, "vrm");
+    let event = client.next_event().await.unwrap();
+    assert_eq!(event.payload["name"], "puppet.changed");
+    let refreshed = client.refresh_capabilities().await.unwrap();
+    assert_eq!(refreshed.puppet.id, capabilities.puppet.id);
 }

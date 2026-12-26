@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use upap_proto::vocab;
 use upap_proto::{
     ActionPlay, ActionStop, Capabilities, ChannelSet, Envelope, EventPayload, Hello, Interrupt,
-    InterruptScope, ProtocolError, Source, SpeechSet, StateSnapshot, TrackKey, TrackSubmit,
-    Welcome, PROTOCOL, VERSION,
+    InterruptScope, ProtocolError, Source, SpeechFlags, SpeechSet, StateSnapshot, StreamAck,
+    TrackKey, TrackSubmit, Welcome, PROTOCOL, VERSION,
 };
 use uuid::Uuid;
 
@@ -51,6 +51,7 @@ struct ActiveAction {
     started_ms: u64,
     duration_ms: u64,
     kind_oneshot: bool,
+    interruptible: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -78,9 +79,11 @@ pub struct Runtime {
     action: Option<ActiveAction>,
     tracks: Vec<ActiveTrack>,
     speech: String,
+    speech_flags: SpeechFlags,
     blink_phase_ms: u64,
     event_seq: u64,
     write_seq: u64,
+    stream_clock: HashMap<String, (u64, u64)>,
 }
 
 impl Runtime {
@@ -96,9 +99,11 @@ impl Runtime {
             action: None,
             tracks: Vec::new(),
             speech: "idle".into(),
+            speech_flags: SpeechFlags::default(),
             blink_phase_ms: 0,
             event_seq: 0,
             write_seq: 0,
+            stream_clock: HashMap::new(),
         };
         runtime.reset_defaults();
         runtime.apply();
@@ -125,6 +130,7 @@ impl Runtime {
         let (channels, owners) = self.resolved_channels();
         StateSnapshot {
             speech: self.speech.clone(),
+            speech_flags: self.speech_flags.clone(),
             action: self.action.as_ref().map(|item| item.id.clone()),
             tracks: self.tracks.iter().map(|item| item.id.clone()).collect(),
             channels,
@@ -133,6 +139,20 @@ impl Runtime {
                 .map(|(k, v)| (k, v.as_str().to_string()))
                 .collect(),
         }
+    }
+
+    pub fn replace_backend(&mut self, backend: Box<dyn PuppetBackend>) -> Vec<Envelope> {
+        let _ = self.interrupt(InterruptScope::All);
+        self.backend = backend;
+        self.capabilities = self.backend.capabilities();
+        self.layers.clear();
+        self.stream_clock.clear();
+        self.reset_defaults();
+        self.apply();
+        vec![self.event(
+            "puppet.changed",
+            json!({ "puppetId": self.capabilities.puppet.id }),
+        )]
     }
 
     pub fn tick(&mut self, dt_ms: u64) -> Vec<Envelope> {
@@ -302,8 +322,15 @@ impl Runtime {
             .ok_or_else(|| ProtocolError::InvalidAction {
                 id: req.action.clone(),
             })?;
-        if self.action.is_some() && !req.interrupt {
-            return Err(ProtocolError::conflict("another action is active"));
+        if let Some(current) = &self.action {
+            if !req.interrupt {
+                return Err(ProtocolError::conflict("another action is active"));
+            }
+            if !current.interruptible {
+                return Err(ProtocolError::conflict(
+                    "current action is not interruptible",
+                ));
+            }
         }
         let mut replies = Vec::new();
         if let Some(rule) = degrade {
@@ -329,6 +356,7 @@ impl Runtime {
             started_ms: self.now_ms,
             duration_ms: decl.duration_ms,
             kind_oneshot: matches!(decl.kind, upap_proto::ActionKind::Oneshot),
+            interruptible: decl.interruptible,
         });
         self.apply();
         replies.push(Envelope::new(
@@ -374,8 +402,20 @@ impl Runtime {
         }
         let mut keys = Vec::new();
         let mut events = Vec::new();
+        if !self.capabilities.derive.allowed {
+            return Err(ProtocolError::UnsupportedCapability {
+                id: "derive".into(),
+                message: "derived tracks are not declared".into(),
+            });
+        }
         for mut key in req.keys {
             let (resolved, degrade) = self.capabilities.resolve_channel(&key.channel)?;
+            if !self.capabilities.allows_derive_channel(&resolved) {
+                return Err(ProtocolError::UnsupportedCapability {
+                    id: resolved,
+                    message: "channel is not allowed for derived tracks".into(),
+                });
+            }
             if let Some(rule) = degrade {
                 events.push(self.event(
                     "degraded",
@@ -445,6 +485,9 @@ impl Runtime {
             });
         }
         let req: ChannelSet = envelope.parse_payload()?;
+        if stream && self.stream_sample_is_stale(&req) {
+            return Ok(self.stream_replies(envelope, Vec::new()));
+        }
         let source = if stream {
             Source::Tracking
         } else {
@@ -452,15 +495,15 @@ impl Runtime {
         };
         let mut events = Vec::new();
         let mut writes = Vec::new();
-        for (channel, value) in req.values {
-            let (resolved, degrade) = self.capabilities.resolve_channel(&channel)?;
+        for (channel, value) in &req.values {
+            let (resolved, degrade) = self.capabilities.resolve_channel(channel)?;
             if let Some(rule) = degrade {
                 events.push(self.event("degraded", json!({ "from": rule.from, "to": rule.to })));
             }
             let clamped = self
                 .capabilities
                 .channel(&resolved)
-                .map(|decl| decl.clamp(value))
+                .map(|decl| decl.clamp(*value))
                 .ok_or_else(|| ProtocolError::InvalidChannel {
                     id: resolved.clone(),
                 })?;
@@ -473,27 +516,96 @@ impl Runtime {
         for (channel, value) in writes {
             self.write_channel(source, &channel, value, WriteKind::Hold);
         }
+        if stream {
+            self.remember_stream_sample(&req);
+        }
         self.apply();
-        let mut replies = vec![Envelope::new(envelope.id.clone(), "ok", json!({}))];
+        Ok(self.stream_replies(envelope, events))
+    }
+
+    fn stream_sample_is_stale(&self, req: &ChannelSet) -> bool {
+        let Some((last_seq, last_clock)) = self.stream_clock.get(&self.current_connection) else {
+            return false;
+        };
+        if let Some(seq) = req.seq {
+            if seq <= *last_seq {
+                return true;
+            }
+        }
+        if let Some(clock_ms) = req.clock_ms {
+            if clock_ms < *last_clock {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn remember_stream_sample(&mut self, req: &ChannelSet) {
+        let entry = self
+            .stream_clock
+            .entry(self.current_connection.clone())
+            .or_insert((0, 0));
+        if let Some(seq) = req.seq {
+            entry.0 = seq;
+        }
+        if let Some(clock_ms) = req.clock_ms {
+            entry.1 = clock_ms;
+        }
+    }
+
+    fn stream_replies(&self, envelope: &Envelope, events: Vec<Envelope>) -> Vec<Envelope> {
+        let mut replies = Vec::new();
+        if envelope.ty != "channel.stream" || self.capabilities.stream_ack == StreamAck::Ok {
+            replies.push(Envelope::new(envelope.id.clone(), "ok", json!({})));
+        }
         replies.extend(events);
-        Ok(replies)
+        replies
     }
 
     fn on_speech_set(&mut self, envelope: &Envelope) -> Result<Vec<Envelope>, ProtocolError> {
         self.require_session()?;
         let req: SpeechSet = envelope.parse_payload()?;
-        if !self
-            .capabilities
-            .speech
-            .states
-            .iter()
-            .any(|item| item == &req.state)
-        {
-            return Err(ProtocolError::Rejected {
-                message: format!("speech state {} is not declared", req.state),
+        let flags_present = req.listening.is_some()
+            || req.thinking.is_some()
+            || req.speaking.is_some()
+            || req.backchannel.is_some();
+        if let Some(state) = req.state.as_deref() {
+            if !self
+                .capabilities
+                .speech
+                .states
+                .iter()
+                .any(|item| item == state)
+            {
+                return Err(ProtocolError::Rejected {
+                    message: format!("speech state {state} is not declared"),
+                });
+            }
+            if !flags_present {
+                self.speech_flags = SpeechFlags::from_state(state);
+            }
+        } else if !flags_present && req.mouth_open.is_none() && req.mouth_form.is_none() {
+            return Err(ProtocolError::InvalidMessage {
+                message: "speech.set needs a state, flags, or mouth sample".into(),
             });
         }
-        self.speech = req.state.clone();
+        if let Some(listening) = req.listening {
+            self.speech_flags.listening = listening;
+        }
+        if let Some(thinking) = req.thinking {
+            self.speech_flags.thinking = thinking;
+        }
+        if let Some(speaking) = req.speaking {
+            self.speech_flags.speaking = speaking;
+        }
+        if let Some(backchannel) = req.backchannel {
+            self.speech_flags.backchannel = backchannel;
+        }
+        if req.state.is_none() || flags_present {
+            self.speech = self.speech_flags.legacy_state().into();
+        } else if let Some(state) = req.state {
+            self.speech = state;
+        }
         let lipsync = self.lipsync_source();
         if let Some(mouth_open) = req.mouth_open {
             if let Ok((channel, _)) = self.capabilities.resolve_channel("mouth.open") {
@@ -503,10 +615,6 @@ impl Runtime {
                     .map(|decl| decl.clamp(mouth_open))
                     .unwrap_or(mouth_open);
                 self.write_channel(lipsync, &channel, value, WriteKind::Hold);
-            }
-        } else if req.state != "speaking" {
-            if let Some(decl) = self.capabilities.channel("mouth.open") {
-                self.write_channel(lipsync, "mouth.open", decl.default, WriteKind::Hold);
             }
         }
         if let Some(mouth_form) = req.mouth_form {
@@ -521,8 +629,15 @@ impl Runtime {
         }
         self.apply();
         Ok(vec![
-            Envelope::new(envelope.id.clone(), "ok", json!({ "state": self.speech })),
-            self.event("speech.changed", json!({ "state": self.speech })),
+            Envelope::new(
+                envelope.id.clone(),
+                "ok",
+                json!({ "state": self.speech, "speechFlags": self.speech_flags }),
+            ),
+            self.event(
+                "speech.changed",
+                json!({ "state": self.speech, "speechFlags": self.speech_flags }),
+            ),
         ])
     }
 
@@ -538,10 +653,23 @@ impl Runtime {
                 events.push(self.event("track.cancelled", json!({ "trackId": id })));
             }
         }
+        if matches!(scope, InterruptScope::Backchannel) {
+            self.speech_flags.backchannel = false;
+            self.speech = self.speech_flags.legacy_state().into();
+            events.push(self.event(
+                "speech.changed",
+                json!({ "state": self.speech, "speechFlags": self.speech_flags }),
+            ));
+        }
         if matches!(scope, InterruptScope::All | InterruptScope::Speech) {
             self.speech = "idle".into();
+            self.speech_flags = SpeechFlags::default();
             self.reset_mouth_channels();
-            events.push(self.event("speech.changed", json!({ "state": "idle" })));
+            self.stream_clock.clear();
+            events.push(self.event(
+                "speech.changed",
+                json!({ "state": "idle", "speechFlags": self.speech_flags }),
+            ));
         }
         if matches!(scope, InterruptScope::All) {
             self.layers.remove(&Source::Manual);
@@ -725,7 +853,17 @@ impl Runtime {
         } else {
             1.0
         };
-        if !self.higher_layer_owns_eyes() {
+        let local_blink = self
+            .capabilities
+            .local_motion
+            .iter()
+            .any(|item| item == "blink");
+        let local_breath = self
+            .capabilities
+            .local_motion
+            .iter()
+            .any(|item| item == "breath");
+        if local_blink && !self.higher_layer_owns_eyes() {
             if self.capabilities.channel("eye.left.open").is_some() {
                 self.write_channel(Source::Idle, "eye.left.open", blink, WriteKind::Transient);
             }
@@ -736,7 +874,7 @@ impl Runtime {
                 self.write_channel(Source::Idle, "eye.open", blink, WriteKind::Transient);
             }
         }
-        if self.capabilities.channel("head.pitch").is_some() {
+        if local_breath && self.capabilities.channel("head.pitch").is_some() {
             let breath = ((self.now_ms as f32) / 900.0).sin() * 1.2;
             self.write_channel(Source::Idle, "head.pitch", breath, WriteKind::Transient);
         }

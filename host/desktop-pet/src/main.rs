@@ -135,8 +135,19 @@ async fn main() -> Result<()> {
     let inspector_port = args.inspector_port;
     let protocol_port = args.port;
     let inspector_png = latest_png.clone();
+    let inspector_runtime = shared.clone();
+    let current_backend = Arc::new(Mutex::new(args.backend.clone()));
+    let inspector_backend = current_backend.clone();
     tokio::spawn(async move {
-        if let Err(err) = serve_inspector(inspector_port, protocol_port, inspector_png).await {
+        if let Err(err) = serve_inspector(
+            inspector_port,
+            protocol_port,
+            inspector_png,
+            inspector_runtime,
+            inspector_backend,
+        )
+        .await
+        {
             tracing::error!("inspector failed: {err:#}");
         }
     });
@@ -169,7 +180,7 @@ async fn main() -> Result<()> {
         run_native_window(
             shared,
             scene,
-            args.backend.as_str().to_string(),
+            current_backend,
             args.cubism_out.clone(),
             args.window_frames,
             latest_png,
@@ -191,13 +202,7 @@ async fn main() -> Result<()> {
                 }
             });
         }
-        spawn_frame_loop(
-            shared.clone(),
-            scene,
-            args.backend.as_str().to_string(),
-            latest_png,
-        )
-        .await;
+        spawn_frame_loop(shared.clone(), scene, current_backend.clone(), latest_png).await;
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
         }
@@ -328,7 +333,7 @@ fn publish_png(latest_png: &Arc<Mutex<Vec<u8>>>, frame: &Frame) {
 async fn spawn_frame_loop(
     shared: SharedRuntime,
     mut scene: HostScene,
-    backend: String,
+    backend: Arc<Mutex<BackendKind>>,
     latest_png: Arc<Mutex<Vec<u8>>>,
 ) {
     let latest = Arc::new(Mutex::new(shared.native_snapshot().await));
@@ -347,7 +352,11 @@ async fn spawn_frame_loop(
             .lock()
             .map(|slot| slot.clone())
             .unwrap_or_else(|_| BTreeMap::new());
-        let frame = scene.render(&backend, &native);
+        let backend_name = backend
+            .lock()
+            .map(|kind| kind.as_str().to_string())
+            .unwrap_or_else(|_| "live2d".into());
+        let frame = scene.render(&backend_name, &native);
         publish_png(&latest_png, &frame);
         std::thread::sleep(std::time::Duration::from_millis(16));
     });
@@ -356,7 +365,7 @@ async fn spawn_frame_loop(
 async fn run_native_window(
     shared: SharedRuntime,
     mut scene: HostScene,
-    backend: String,
+    backend: Arc<Mutex<BackendKind>>,
     cubism_out: Option<PathBuf>,
     max_frames: Option<u32>,
     latest_png: Arc<Mutex<Vec<u8>>>,
@@ -392,7 +401,11 @@ async fn run_native_window(
             if let Some(path) = &cubism_out {
                 let _ = CubismSnapshot::from_native(&native).write_path(path);
             }
-            let frame = scene.render(&backend, &native);
+            let backend_name = backend
+                .lock()
+                .map(|kind| kind.as_str().to_string())
+                .unwrap_or_else(|_| "live2d".into());
+            let frame = scene.render(&backend_name, &native);
             publish_png(&latest_png, &frame);
             window
                 .update_with_buffer(&frame.pixels, frame.width as usize, frame.height as usize)
@@ -468,6 +481,8 @@ async fn serve_inspector(
     port: u16,
     protocol_port: u16,
     latest_png: Arc<Mutex<Vec<u8>>>,
+    shared: SharedRuntime,
+    current_backend: Arc<Mutex<BackendKind>>,
 ) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
     let html =
@@ -476,11 +491,49 @@ async fn serve_inspector(
         let (mut stream, _) = listener.accept().await?;
         let html = html.clone();
         let latest_png = latest_png.clone();
+        let shared = shared.clone();
+        let current_backend = current_backend.clone();
         tokio::spawn(async move {
             let mut buf = vec![0u8; 2048];
             let n = stream.read(&mut buf).await.unwrap_or(0);
             let request = String::from_utf8_lossy(&buf[..n]);
+            let method = request.split_whitespace().next().unwrap_or("GET");
             let path = request.split_whitespace().nth(1).unwrap_or("/");
+            if method == "POST" && path.starts_with("/swap") {
+                let next = {
+                    let mut kind = current_backend
+                        .lock()
+                        .unwrap_or_else(|err| err.into_inner());
+                    *kind = match *kind {
+                        BackendKind::Live2d => BackendKind::Vrm,
+                        BackendKind::Vrm => BackendKind::Live2d,
+                    };
+                    kind.clone()
+                };
+                match make_backend(next.clone(), false, None, None, None) {
+                    Ok(backend) => {
+                        let capabilities = shared.replace_backend(backend).await;
+                        let body =
+                            serde_json::to_vec(&capabilities).unwrap_or_else(|_| b"{}".to_vec());
+                        let header = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = stream.write_all(header.as_bytes()).await;
+                        let _ = stream.write_all(&body).await;
+                    }
+                    Err(err) => {
+                        let body = format!("{err:#}");
+                        let response = format!(
+                            "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = stream.write_all(response.as_bytes()).await;
+                        let _ = stream.write_all(body.as_bytes()).await;
+                    }
+                }
+                return;
+            }
             if path.starts_with("/frame.png") {
                 let body = latest_png
                     .lock()

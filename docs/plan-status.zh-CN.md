@@ -1,20 +1,20 @@
 # UPAP v1 计划状态
 
-这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/b7bbde3e-c999-4f84-afe3-c07d082d7b6d
+这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-56d7ee86-be22-4e6a-9968-e2b18c5ddfc8/cbc14a62-447a-4aa3-a8ae-642781b873c9
 
-状态对应参考实现 **0.31.0**。协议版本仍为 **UPAP v1**。
+状态对应参考实现 **0.32.0**。协议版本仍为 **UPAP v1**。
 
 ## 阶段状态
 
 | 阶段 | 状态 | 仓库中已有 | 仍未闭环 |
 | --- | --- | --- | --- |
 | P0 规范冻结 | 已完成 | 英文规范、中文对照、带 payload 定义的 JSON Schema、错误码、核心词表、互斥组 | — |
-| P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
-| P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、分层仲裁、viseme、会话规则与互斥组冲突 | — |
+| P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、动作/通道语义、可重叠说话标志、带 seq/clock 的 JSON 流、可选流确认、`puppet.changed`、`localMotion`、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
+| P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、边听边说、附和打断、流序号与时钟、更换形象、localMotion、分层仲裁、viseme、会话规则与互斥组冲突 | — |
 | P3 Live2D 适配器 | 已完成 | 参数/表情映射、口型、降级、`model3.json` / `cdi3.json` 检查、`CubismSink`、JSON sidecar、可选的用户自备 Cubism Core 运行时与贴图回放 | Cubism Core 本身仍留在仓库外，因为它单独授权且不可再分发 |
 | P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、二值表情、表情覆盖 | — |
-| P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
-| P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、`capability_tools` | — |
+| P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧、动作语义、重叠说话，以及会发出 `puppet.changed` 的演示换肤。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
+| P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、带动作/通道目录的 `capability_tools` | — |
 
 ## 原计划仍未闭环的项
 
@@ -69,6 +69,8 @@
 0.30.0 补上 VRM 边缘光光照混合缺口：0.15.0 已经能把声明的边缘光色按自发光方式叠加上去，周围光照不会改变边缘光。渲染器现在会读取 VRM 0.x 的 `_RimLightingMix`，以及 VRM 1.0 的 `rimLightingMixFactor`，再把 parametric rim 乘上边缘光贴图，并按 `lerp(1, lighting, mix)` 混入当前光照因子，而不是阴影色。VRM 1.0 会先把 matcap 与 parametric rim 相加再做这次相乘。VRM 0.x 的 matcap 仍独立叠加，不乘 `_RimTexture` 或 `_RimLightingMix`。未声明 `_RimLightingMix` 的 VRM 0.x 材质仍使用原来的未混合边缘光。未声明 `rimLightingMixFactor` 的 VRM 1.0 材质使用规范默认值 1.0。VRM 0.x 表情也可以绑定 `_RimLightingMix`。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.31.0 补上 VRM 描边光照混合缺口：0.17.0 已经能按声明的描边色画出未受光照的轮廓外壳，周围光照不会改变描边。渲染器现在会读取 VRM 0.x 的 `_OutlineLightingMix`，以及 VRM 1.0 的 `outlineLightingMixFactor`，再把描边色按 `lerp(1, surfaceShading, mix)` 乘上表面着色结果。VRM 0.x 使用已着色的表面色，描边不混入 rim、matcap 或 emission。VRM 1.0 使用 `baseCol = lighting + emission + rim`，其中 lighting 是已着色的表面色。未声明 `_OutlineLightingMix` 的 VRM 0.x 材质仍使用原来的未混合描边。未声明 `outlineLightingMixFactor` 的 VRM 1.0 MToon 材质使用规范默认值 1.0。VRM 0.x 表情也可以绑定 `_OutlineLightingMix`。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+
+0.32.0 补上多皮肤桌宠所需的操控语义：动作和通道声明标题、说明、别名和意图；`derive` 说明 controller 能否提交时间轴；说话标志可以重叠，因此可以边听边说；`channel.stream` 可带 `seq` 与 `clockMs`，并在 `streamAck` 为 `none` 时省略逐帧 `ok`；更换已加载形象会发出 `puppet.changed`，controller 必须重新读取能力；`localMotion` 声明形象自己完成的 idle 行为。线路 hello 版本仍为 `1.0`。crate 版本继续保持 `0.x.y`。渲染、皮肤包格式、音频、TTS 和官方 MCP 绑定不在本次变更内。
 
 ## v1 范围外
 

@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 use upap_proto::{
-    core_actions, core_expressions, default_channel, viseme_mutex_group, Capabilities, DegradeRule,
-    PuppetInfo, SpeechDecl,
+    core_actions, core_expressions, default_channel, default_local_motion, viseme_mutex_group,
+    Capabilities, DegradeRule, DeriveDecl, PuppetInfo, SpeechDecl, StreamAck,
 };
 use upap_runtime::{ApplyReport, Pose, PuppetBackend};
 
@@ -81,6 +81,7 @@ pub fn prune_degrade_rules(capabilities: &mut Capabilities) {
         channels.iter().any(|id| id == &rule.to) || actions.iter().any(|id| id == &rule.to)
     });
     capabilities.sync_mutex_groups();
+    capabilities.sync_derive();
 }
 
 pub fn expression_matches(available: &[String], action_id: &str, native: &str) -> bool {
@@ -158,6 +159,9 @@ pub fn face_capabilities(
         degrade,
         mutex_groups: vec![],
         extensions: vec![],
+        derive: DeriveDecl::default(),
+        local_motion: default_local_motion(),
+        stream_ack: StreamAck::None,
     };
     if let Some(group) = viseme_mutex_group(&capabilities) {
         capabilities.mutex_groups.push(group);

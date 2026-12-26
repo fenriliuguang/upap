@@ -88,7 +88,12 @@ Every message is an envelope:
       "id": "nod",
       "kind": "oneshot",
       "durationMs": 600,
-      "channels": ["head.pitch"]
+      "channels": ["head.pitch"],
+      "title": "Nod",
+      "description": "A short nod that usually means agreement or acknowledgement.",
+      "aliases": ["yes", "nodding"],
+      "intent": ["agree", "acknowledge"],
+      "interruptible": true
     }
   ],
   "channels": [
@@ -97,7 +102,8 @@ Every message is an envelope:
       "min": -30.0,
       "max": 30.0,
       "default": 0.0,
-      "unit": "deg"
+      "unit": "deg",
+      "description": "Turn the head left or right."
     }
   ],
   "speech": {
@@ -116,9 +122,14 @@ Every message is an envelope:
       "channels": ["mouth.aa", "mouth.ih", "mouth.ou", "mouth.ee", "mouth.oh"]
     }
   ],
-  "extensions": []
+  "extensions": [],
+  "derive": { "allowed": true, "channels": [] },
+  "localMotion": ["blink", "breath"],
+  "streamAck": "none"
 }
 ```
+
+Actions SHOULD declare `title`, `description`, `aliases`, `intent`, and `interruptible` so a host or language model can choose an action by meaning. Channels SHOULD declare `description`. `derive.allowed` tells a controller whether it may submit derived tracks. An empty `derive.channels` list means every declared channel may be used. `localMotion` lists idle behaviours the puppet performs itself, such as `blink` and `breath`. `streamAck` is `ok` or `none`.
 
 ### 5.1 Core vocabulary
 
@@ -151,15 +162,16 @@ Example: `eye.left.open` degrades to `eye.open` when the model cannot blink one 
 
 - `action.play` `{ "action": "nod", "interrupt": true }`
 - `action.stop` `{ "action": "nod" }` or `{}` to stop the current action
-- `interrupt` `{ "scope": "all" | "actions" | "tracks" | "speech" }`
+- `interrupt` `{ "scope": "all" | "actions" | "tracks" | "speech" | "backchannel" }`
 - `track.submit` derived timeline
 - `track.cancel` `{ "trackId": "wink-tilt" }`
 - `channel.set` `{ "values": { "head.yaw": 10.0 } }`
 - `speech.set` `{ "state": "speaking", "mouthOpen": 0.4, "mouthForm": 0.2 }`
+- `speech.set` MAY also set `listening`, `thinking`, `speaking`, and `backchannel` flags so listening and speaking can overlap.
 
 ### 6.2 Stream plane
 
-`channel.stream` `{ "values": { "gaze.x": 0.2 } }` is accepted only when the puppet declares profile `stream`. Otherwise the puppet MUST reject with `unsupported_capability`.
+`channel.stream` `{ "values": { "gaze.x": 0.2 }, "seq": 1, "clockMs": 16 }` is accepted only when the puppet declares profile `stream`. Otherwise the puppet MUST reject with `unsupported_capability`. Samples MAY carry `seq` and `clockMs`. A puppet MUST ignore a sample whose `seq` is not newer, or whose `clockMs` is older than the last accepted sample on that connection. If `streamAck` is `none`, a successful stream sample MUST NOT require an `ok` reply. Errors MUST still return `error`.
 
 ## 7. Derived tracks
 
@@ -179,7 +191,9 @@ Example: `eye.left.open` degrades to `eye.open` when the model cannot blink one 
 
 Rules:
 
+- If `derive.allowed` is false, `track.submit` MUST fail with `unsupported_capability`.
 - Keys MUST reference declared channels, or channels rewritten by degrade rules.
+- Keys MUST use channels allowed by `derive`.
 - `tMs` is relative to track start.
 - `ease` is `linear`, `easeIn`, `easeOut`, or `easeInOut`. Default is `linear`.
 - The runtime interpolates, resolves conflicts, and returns channels to the next active layer when the track ends.
@@ -190,7 +204,10 @@ Rules:
 v1 carries speech state and mouth drive. It does not carry audio. The host plays audio and feeds mouth samples.
 
 - `speech.set` with `state=speaking` SHOULD be accompanied by `mouthOpen` in `0.0..=1.0`.
-- `interrupt` with `scope=speech` or `all` MUST set speech to `idle` and mouth channels to default.
+- `listening` and `speaking` MAY be true at the same time. `speech` in the snapshot remains the legacy exclusive state, preferring speaking, then thinking, then listening.
+- Mouth samples MAY be sent while `speaking` is false. A puppet MUST NOT reset mouth channels merely because `speaking` became false.
+- `interrupt` with `scope=speech` or `all` MUST set speech to `idle`, clear speech flags, and mouth channels to default.
+- `interrupt` with `scope=backchannel` MUST clear only the backchannel flag and MUST keep mouth channels.
 - Lip-sync samples use the `tracking` layer unless the controller source is higher.
 
 ## 9. Arbitration
@@ -200,7 +217,7 @@ Priority, highest first: `manual` > `ai` > `tracking` > `idle`.
 - A higher layer owns a channel while it has an active write, action, or track affecting that channel.
 - Lower-layer writes to an owned channel are stored but not applied.
 - When the higher layer releases the channel, the next active layer is restored.
-- Idle owns automatic blink, breath, and rest pose when no higher layer claims those channels.
+- Idle owns automatic blink, breath, and rest pose when those behaviours are listed in `localMotion` and no higher layer claims those channels. An empty `localMotion` list means the puppet does not perform those idle behaviours.
 
 Actions and tracks inherit the controller `source` unless the payload sets `priority`.
 
@@ -219,6 +236,12 @@ Same-layer mutex groups:
 ```json
 {
   "speech": "idle",
+  "speechFlags": {
+    "listening": false,
+    "thinking": false,
+    "speaking": false,
+    "backchannel": false
+  },
   "action": null,
   "tracks": [],
   "channels": { "head.yaw": 0.0, "mouth.open": 0.0 },
@@ -233,6 +256,7 @@ Events:
 - `speech.changed`
 - `degraded`
 - `puppet.ready`
+- `puppet.changed`
 
 ## 11. Errors
 
@@ -266,6 +290,8 @@ Adapters SHOULD load a mapping document:
 ```
 
 The mapping stays inside the adapter. Hosts MUST NOT need native names.
+
+When the loaded puppet changes, the runtime MUST clear actions, tracks, and mouth drive, return to idle, replace capabilities, and emit `puppet.changed`. Controllers MUST read capabilities again and MUST NOT reuse action names from the previous puppet.
 
 ## 13. Out of scope for v1
 

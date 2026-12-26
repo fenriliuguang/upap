@@ -28,12 +28,15 @@ impl Default for ServerConfig {
 #[derive(Clone)]
 pub struct SharedRuntime {
     runtime: Arc<Mutex<Runtime>>,
+    events: broadcast::Sender<String>,
 }
 
 impl SharedRuntime {
     pub fn new(backend: Box<dyn PuppetBackend>) -> Self {
+        let (events, _) = broadcast::channel::<String>(64);
         Self {
             runtime: Arc::new(Mutex::new(Runtime::new(backend))),
+            events,
         }
     }
 
@@ -47,6 +50,20 @@ impl SharedRuntime {
 
     pub async fn capabilities(&self) -> Capabilities {
         self.runtime.lock().await.capabilities().clone()
+    }
+
+    pub async fn replace_backend(&self, backend: Box<dyn PuppetBackend>) -> Capabilities {
+        let (emitted, capabilities) = {
+            let mut guard = self.runtime.lock().await;
+            let emitted = guard.replace_backend(backend);
+            (emitted, guard.capabilities().clone())
+        };
+        for event in emitted {
+            let _ = self
+                .events
+                .send(serde_json::to_string(&event).unwrap_or_default());
+        }
+        capabilities
     }
 }
 
@@ -63,7 +80,7 @@ pub async fn serve_shared(shared: SharedRuntime, config: ServerConfig) -> Result
         config.host, config.port, WS_PATH
     );
     let runtime = shared.runtime;
-    let (events, _) = broadcast::channel::<String>(64);
+    let events = shared.events;
 
     let tick_runtime = runtime.clone();
     let tick_events = events.clone();

@@ -96,7 +96,10 @@
             }
           }
         },
-        "extensions": { "type": "array" }
+        "extensions": { "type": "array" },
+        "derive": { "type": "object" },
+        "localMotion": { "type": "array", "items": { "type": "string" } },
+        "streamAck": { "enum": ["ok", "none"] }
       },
       "additionalProperties": true
     },
@@ -118,7 +121,7 @@
     "interrupt": {
       "type": "object",
       "properties": {
-        "scope": { "enum": ["all", "actions", "tracks", "speech"] }
+        "scope": { "enum": ["all", "actions", "tracks", "speech", "backchannel"] }
       },
       "additionalProperties": true
     },
@@ -156,15 +159,20 @@
       "required": ["values"],
       "properties": {
         "values": { "$ref": "#/$defs/channelMap" },
-        "priority": { "$ref": "#/$defs/source" }
+        "priority": { "$ref": "#/$defs/source" },
+        "seq": { "type": "integer", "minimum": 0 },
+        "clockMs": { "type": "integer", "minimum": 0 }
       },
       "additionalProperties": true
     },
     "speechSet": {
       "type": "object",
-      "required": ["state"],
       "properties": {
         "state": { "enum": ["idle", "listening", "thinking", "speaking"] },
+        "listening": { "type": "boolean" },
+        "thinking": { "type": "boolean" },
+        "speaking": { "type": "boolean" },
+        "backchannel": { "type": "boolean" },
         "mouthOpen": { "type": "number" },
         "mouthForm": { "type": "number" }
       },
@@ -175,6 +183,7 @@
       "required": ["speech", "action", "tracks", "channels", "owners"],
       "properties": {
         "speech": { "type": "string" },
+        "speechFlags": { "type": "object" },
         "action": { "type": ["string", "null"] },
         "tracks": { "type": "array", "items": { "type": "string" } },
         "channels": { "$ref": "#/$defs/channelMap" },
@@ -196,7 +205,8 @@
             "track.cancelled",
             "speech.changed",
             "degraded",
-            "puppet.ready"
+            "puppet.ready",
+            "puppet.changed"
           ]
         },
         "data": { "type": "object" }
