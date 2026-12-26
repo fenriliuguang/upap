@@ -1,20 +1,22 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    convert_vrm0_shading, load_model, mtoon_shading, vrm0_mtoon_shading, vrm0_shading_grade_factor,
-    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
-    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_look,
-    write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
-    write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
-    write_demo_textured_vrm1_normal, write_demo_textured_vrm1_outline,
-    write_demo_textured_vrm1_outline_width, write_demo_textured_vrm1_outline_width_multiply,
+    convert_vrm0_shading, load_model, mtoon_shading, parametric_rim, vrm0_mtoon_shading,
+    vrm0_shading_grade_factor, write_demo_textured_vrm, write_demo_textured_vrm1,
+    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
+    write_demo_textured_vrm1_look, write_demo_textured_vrm1_matcap,
+    write_demo_textured_vrm1_matcap_texture, write_demo_textured_vrm1_matcap_texture_zero,
+    write_demo_textured_vrm1_material, write_demo_textured_vrm1_normal,
+    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_width,
+    write_demo_textured_vrm1_outline_width_multiply,
     write_demo_textured_vrm1_outline_width_multiply_zero,
     write_demo_textured_vrm1_outline_width_thick, write_demo_textured_vrm1_override,
     write_demo_textured_vrm1_rim, write_demo_textured_vrm1_rim_multiply,
-    write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_shade,
-    write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
-    write_demo_textured_vrm1_shading, write_demo_textured_vrm1_shading_base,
-    write_demo_textured_vrm1_shading_shift_texture,
+    write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_rim_shape,
+    write_demo_textured_vrm1_rim_shape_lifted, write_demo_textured_vrm1_rim_shape_sharp,
+    write_demo_textured_vrm1_shade, write_demo_textured_vrm1_shade_multiply,
+    write_demo_textured_vrm1_shade_multiply_zero, write_demo_textured_vrm1_shading,
+    write_demo_textured_vrm1_shading_base, write_demo_textured_vrm1_shading_shift_texture,
     write_demo_textured_vrm1_shading_shift_texture_mid,
     write_demo_textured_vrm1_shading_shift_texture_zero, write_demo_textured_vrm1_shading_shifted,
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
@@ -29,9 +31,11 @@ use upap_render::{
     write_demo_textured_vrm_outline_width_multiply,
     write_demo_textured_vrm_outline_width_multiply_zero, write_demo_textured_vrm_rim,
     write_demo_textured_vrm_rim_multiply, write_demo_textured_vrm_rim_multiply_zero,
-    write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
-    write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_shading,
-    write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
+    write_demo_textured_vrm_rim_shape, write_demo_textured_vrm_rim_shape_lifted,
+    write_demo_textured_vrm_rim_shape_sharp, write_demo_textured_vrm_shade,
+    write_demo_textured_vrm_shade_multiply, write_demo_textured_vrm_shade_multiply_zero,
+    write_demo_textured_vrm_shading, write_demo_textured_vrm_shading_base,
+    write_demo_textured_vrm_shading_shift_texture,
     write_demo_textured_vrm_shading_shift_texture_mid,
     write_demo_textured_vrm_shading_shift_texture_zero, write_demo_textured_vrm_shading_shifted,
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
@@ -133,6 +137,46 @@ fn fixture_rim_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_rim_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-rim-{name}.vrm"));
     write_demo_textured_vrm1_rim(&path).unwrap();
+    path
+}
+
+fn fixture_rim_shape_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-rim-shape-{name}.vrm"));
+    write_demo_textured_vrm_rim_shape(&path).unwrap();
+    path
+}
+
+fn fixture_rim_shape_sharp_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-rim-shape-sharp-{name}.vrm"));
+    write_demo_textured_vrm_rim_shape_sharp(&path).unwrap();
+    path
+}
+
+fn fixture_rim_shape_lifted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-rim-shape-lifted-{name}.vrm"));
+    write_demo_textured_vrm_rim_shape_lifted(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_rim_shape_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-rim-shape-{name}.vrm"));
+    write_demo_textured_vrm1_rim_shape(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_rim_shape_sharp_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-rim-shape-sharp-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_rim_shape_sharp(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_rim_shape_lifted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-rim-shape-lifted-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_rim_shape_lifted(&path).unwrap();
     path
 }
 
@@ -1093,6 +1137,71 @@ fn vrm1_rim_multiply_changes_the_frame() {
     let full_frame = full_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(full_frame.checksum(), zero_frame.checksum());
+}
+
+#[test]
+fn parametric_rim_matches_mtoon_formula() {
+    assert!((parametric_rim(1.0, 2.0, 0.0) - 0.0).abs() < 1e-5);
+    assert!((parametric_rim(0.0, 2.0, 0.0) - 1.0).abs() < 1e-5);
+    let grazing = parametric_rim(0.54, 2.0, 0.0);
+    assert!(parametric_rim(0.54, 8.0, 0.0) < grazing);
+    assert!(parametric_rim(0.54, 2.0, 0.85) > grazing);
+}
+
+#[test]
+fn vrm_rim_fresnel_and_lift_change_the_frame() {
+    let base = fixture_rim_shape_path("draw");
+    let sharp = fixture_rim_shape_sharp_path("draw");
+    let lifted = fixture_rim_shape_lifted_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let sharp_model = load_model(&sharp).unwrap();
+    let lifted_model = load_model(&lifted).unwrap();
+    assert!(!base_model.material_rim_shapes[0].enabled);
+    assert!(sharp_model.material_rim_shapes[0].enabled);
+    assert!((sharp_model.material_rim_shapes[0].fresnel - 8.0).abs() < 1e-5);
+    assert!(sharp_model.material_rim_shapes[0].lift.abs() < 1e-5);
+    assert!(lifted_model.material_rim_shapes[0].enabled);
+    assert!((lifted_model.material_rim_shapes[0].fresnel - 2.0).abs() < 1e-5);
+    assert!((lifted_model.material_rim_shapes[0].lift - 0.85).abs() < 1e-5);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut sharp_renderer = PuppetRenderer::from_model_path(&sharp).unwrap();
+    let mut lifted_renderer = PuppetRenderer::from_model_path(&lifted).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let sharp_frame = sharp_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let lifted_frame =
+        lifted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = base_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(base_frame.checksum(), sharp_frame.checksum());
+    assert_ne!(base_frame.checksum(), lifted_frame.checksum());
+    assert_ne!(sharp_frame.checksum(), lifted_frame.checksum());
+    assert_ne!(base_frame.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm1_rim_fresnel_and_lift_change_the_frame() {
+    let base = fixture_vrm1_rim_shape_path("draw");
+    let sharp = fixture_vrm1_rim_shape_sharp_path("draw");
+    let lifted = fixture_vrm1_rim_shape_lifted_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let sharp_model = load_model(&sharp).unwrap();
+    let lifted_model = load_model(&lifted).unwrap();
+    assert!(!base_model.material_rim_shapes[0].enabled);
+    assert!(sharp_model.material_rim_shapes[0].enabled);
+    assert!((sharp_model.material_rim_shapes[0].fresnel - 8.0).abs() < 1e-5);
+    assert!(lifted_model.material_rim_shapes[0].enabled);
+    assert!((lifted_model.material_rim_shapes[0].lift - 0.85).abs() < 1e-5);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut sharp_renderer = PuppetRenderer::from_model_path(&sharp).unwrap();
+    let mut lifted_renderer = PuppetRenderer::from_model_path(&lifted).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let sharp_frame = sharp_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let lifted_frame =
+        lifted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(base_frame.checksum(), sharp_frame.checksum());
+    assert_ne!(base_frame.checksum(), lifted_frame.checksum());
+    assert_ne!(sharp_frame.checksum(), lifted_frame.checksum());
 }
 
 #[test]

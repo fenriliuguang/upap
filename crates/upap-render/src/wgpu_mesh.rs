@@ -43,7 +43,11 @@ struct MeshUniforms {
     shading_shift_scale: f32,
     shading_grade_rate: f32,
     shading_vrm0: f32,
+    rim_fresnel: f32,
+    rim_lift: f32,
+    rim_shape_enabled: f32,
     _pad0: f32,
+    _pad1: f32,
 }
 
 pub struct WgpuRenderer {
@@ -521,6 +525,8 @@ impl WgpuRenderer {
             mesh.shading.factors()
         };
         let shading_enabled = if mesh.shading.enabled { 1.0 } else { 0.0 };
+        let (rim_fresnel, rim_lift) = mesh.rim_shape.factors();
+        let rim_shape_enabled = if mesh.rim_shape.enabled { 1.0 } else { 0.0 };
         let vertices = mesh
             .vertices
             .iter()
@@ -609,7 +615,11 @@ impl WgpuRenderer {
                         shading_shift_scale: mesh.shading.shift_scale,
                         shading_grade_rate: mesh.shading.grade_rate,
                         shading_vrm0: if mesh.shading.vrm0 { 1.0 } else { 0.0 },
+                        rim_fresnel,
+                        rim_lift,
+                        rim_shape_enabled,
                         _pad0: 0.0,
+                        _pad1: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
