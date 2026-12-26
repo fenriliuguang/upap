@@ -27,4 +27,6 @@ Same-layer mutex groups keep exclusive channels, such as visemes, from staying a
 
 Third-party backends can use the adapter SDK in `sdk/adapter` for mapping files, capability helpers, and a mapped software puppet.
 
+Capabilities now carry action and channel semantics, derive rules, overlapping speech flags, stream clocking, `localMotion`, and `puppet.changed` after a loaded puppet is replaced. Controllers, including language models, choose actions by meaning and re-read capabilities after a skin change. Rendering and skin-package format stay with the host.
+
 `upap-debug` is the local controller debugger. Hosts and future AI bindings can also read `capability_tools()` instead of inventing engine-specific commands. Official MCP binding stays out of v1.

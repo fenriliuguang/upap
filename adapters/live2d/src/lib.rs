@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use upap_adapter_sdk::{expression_matches, prune_degrade_rules};
 use upap_proto::{
-    core_actions, core_expressions, default_channel, Capabilities, DegradeRule, PuppetInfo,
-    SpeechDecl,
+    core_actions, core_expressions, default_channel, default_local_motion, Capabilities,
+    DegradeRule, DeriveDecl, PuppetInfo, SpeechDecl, StreamAck,
 };
 use upap_runtime::{ApplyReport, Pose, PuppetBackend};
 
@@ -174,6 +174,9 @@ impl Live2dPuppet {
             degrade,
             mutex_groups: vec![],
             extensions: vec!["vendor.live2d.parameter".into()],
+            derive: DeriveDecl::default(),
+            local_motion: default_local_motion(),
+            stream_ack: StreamAck::None,
         };
         Self {
             capabilities,

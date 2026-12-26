@@ -12,8 +12,8 @@ use upap_adapter_sdk::{expression_matches, prune_degrade_rules};
 pub use inspect::{inspect_vrm, VrmInspect};
 pub use upap_adapter_sdk::{Mapping, NativeTarget};
 use upap_proto::{
-    core_actions, core_expressions, default_channel, viseme_mutex_group, Capabilities, DegradeRule,
-    PuppetInfo, SpeechDecl,
+    core_actions, core_expressions, default_channel, default_local_motion, viseme_mutex_group,
+    Capabilities, DegradeRule, DeriveDecl, PuppetInfo, SpeechDecl, StreamAck,
 };
 use upap_runtime::{ApplyReport, Pose, PuppetBackend};
 
@@ -187,6 +187,9 @@ impl VrmPuppet {
             degrade,
             mutex_groups: vec![],
             extensions: vec!["vendor.vrm.blendshape".into()],
+            derive: DeriveDecl::default(),
+            local_motion: default_local_motion(),
+            stream_ack: StreamAck::None,
         };
         if let Some(group) = viseme_mutex_group(&capabilities) {
             capabilities.mutex_groups.push(group);

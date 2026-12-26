@@ -1,8 +1,8 @@
 use crate::backend::{ApplyReport, Pose, PuppetBackend};
 use std::collections::BTreeMap;
 use upap_proto::{
-    core_actions, core_expressions, default_channel, viseme_mutex_group, Capabilities, DegradeRule,
-    PuppetInfo, SpeechDecl,
+    core_actions, core_expressions, default_channel, default_local_motion, viseme_mutex_group,
+    Capabilities, DegradeRule, DeriveDecl, PuppetInfo, SpeechDecl, StreamAck,
 };
 
 pub struct FakePuppet {
@@ -100,6 +100,9 @@ impl FakePuppet {
             degrade,
             mutex_groups: vec![],
             extensions: vec![],
+            derive: DeriveDecl::default(),
+            local_motion: default_local_motion(),
+            stream_ack: StreamAck::None,
         };
         if let Some(group) = viseme_mutex_group(&capabilities) {
             capabilities.mutex_groups.push(group);

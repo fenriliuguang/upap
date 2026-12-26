@@ -56,6 +56,13 @@ pub fn run_fake_suite() {
     action_degrade_when_declared();
     viseme_channels_drive_mouth();
     viseme_degrades_to_mouth_open();
+    alias_plays_declared_action();
+    overlapping_listen_and_speak();
+    backchannel_interrupt_keeps_listening();
+    puppet_replace_emits_changed();
+    derive_disallowed_rejects_track();
+    empty_local_motion_skips_idle_blink();
+    stream_ack_none_omits_ok();
 }
 
 fn rejects_control_before_hello(backend: Box<dyn PuppetBackend>) {
@@ -75,6 +82,24 @@ fn welcome_includes_capabilities(backend: Box<dyn PuppetBackend>) {
         .unwrap()
         .iter()
         .any(|item| item["id"] == "head.yaw"));
+    let nod = reply.payload["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "nod")
+        .expect("nod");
+    assert!(!nod["description"].as_str().unwrap().is_empty());
+    assert!(nod["aliases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item == "yes"));
+    assert_eq!(reply.payload["derive"]["allowed"], true);
+    assert!(reply.payload["localMotion"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item == "blink"));
 }
 
 fn nod_moves_head_then_finishes(backend: Box<dyn PuppetBackend>) {
@@ -408,15 +433,21 @@ fn bye_ends_session(backend: Box<dyn PuppetBackend>) {
 fn stream_applies_when_declared() {
     let mut runtime = Runtime::new(Box::new(FakePuppet::full()));
     hello(&mut runtime, Source::Tracking);
-    let reply = request(
-        &mut runtime,
+    let result = runtime.handle(Envelope::new(
         "2",
         "channel.stream",
-        json!({ "values": { "gaze.x": 0.4 } }),
-    );
-    assert_eq!(reply.ty, "ok");
+        json!({ "values": { "gaze.x": 0.4 }, "seq": 1, "clockMs": 16 }),
+    ));
+    assert!(result.replies.iter().all(|item| item.ty != "error"));
     let snap = runtime.snapshot();
     assert!((snap.channels["gaze.x"] - 0.4).abs() < 0.001);
+    let stale = runtime.handle(Envelope::new(
+        "3",
+        "channel.stream",
+        json!({ "values": { "gaze.x": 0.1 }, "seq": 1, "clockMs": 8 }),
+    ));
+    assert!(stale.replies.iter().all(|item| item.ty != "error"));
+    assert!((runtime.snapshot().channels["gaze.x"] - 0.4).abs() < 0.001);
 }
 
 fn viseme_channels_drive_mouth() {
@@ -612,4 +643,132 @@ fn action_degrade_when_declared() {
     assert_eq!(result.replies[0].payload["name"], "degraded");
     assert_eq!(result.replies[1].ty, "ok");
     assert_eq!(result.replies[1].payload["action"], "shake");
+}
+
+fn alias_plays_declared_action() {
+    let mut runtime = Runtime::new(Box::new(FakePuppet::full()));
+    hello(&mut runtime, Source::Ai);
+    let reply = request(
+        &mut runtime,
+        "2",
+        "action.play",
+        json!({ "action": "yes", "interrupt": true }),
+    );
+    assert_eq!(reply.ty, "ok");
+    assert_eq!(reply.payload["action"], "nod");
+}
+
+fn overlapping_listen_and_speak() {
+    let mut runtime = Runtime::new(Box::new(FakePuppet::full()));
+    hello(&mut runtime, Source::Ai);
+    let reply = request(
+        &mut runtime,
+        "2",
+        "speech.set",
+        json!({
+            "listening": true,
+            "speaking": true,
+            "mouthOpen": 0.55
+        }),
+    );
+    assert_eq!(reply.ty, "ok");
+    let snap = runtime.snapshot();
+    assert_eq!(snap.speech, "speaking");
+    assert!(snap.speech_flags.listening);
+    assert!(snap.speech_flags.speaking);
+    assert!((snap.channels["mouth.open"] - 0.55).abs() < 0.001);
+    request(
+        &mut runtime,
+        "3",
+        "speech.set",
+        json!({ "listening": true, "speaking": false }),
+    );
+    let after = runtime.snapshot();
+    assert!(after.speech_flags.listening);
+    assert!(!after.speech_flags.speaking);
+    assert!((after.channels["mouth.open"] - 0.55).abs() < 0.001);
+}
+
+fn backchannel_interrupt_keeps_listening() {
+    let mut runtime = Runtime::new(Box::new(FakePuppet::full()));
+    hello(&mut runtime, Source::Ai);
+    request(
+        &mut runtime,
+        "2",
+        "speech.set",
+        json!({ "listening": true, "backchannel": true, "mouthOpen": 0.3 }),
+    );
+    request(
+        &mut runtime,
+        "3",
+        "interrupt",
+        json!({ "scope": "backchannel" }),
+    );
+    let snap = runtime.snapshot();
+    assert!(snap.speech_flags.listening);
+    assert!(!snap.speech_flags.backchannel);
+    assert!((snap.channels["mouth.open"] - 0.3).abs() < 0.001);
+}
+
+fn puppet_replace_emits_changed() {
+    let mut runtime = Runtime::new(Box::new(FakePuppet::full()));
+    hello(&mut runtime, Source::Ai);
+    request(
+        &mut runtime,
+        "2",
+        "action.play",
+        json!({ "action": "nod", "interrupt": true }),
+    );
+    let events = runtime.replace_backend(Box::new(FakePuppet::linked_eyes()));
+    assert_eq!(events[0].payload["name"], "puppet.changed");
+    assert_eq!(runtime.capabilities().puppet.id, "fake-linked-eyes");
+    assert!(runtime.snapshot().action.is_none());
+    let reply = request(
+        &mut runtime,
+        "3",
+        "channel.set",
+        json!({ "values": { "eye.left.open": 0.0 } }),
+    );
+    assert_eq!(reply.ty, "ok");
+}
+
+fn derive_disallowed_rejects_track() {
+    let mut puppet = FakePuppet::full();
+    puppet.capabilities_mut().derive.allowed = false;
+    let mut runtime = Runtime::new(Box::new(puppet));
+    hello(&mut runtime, Source::Ai);
+    let reply = request(
+        &mut runtime,
+        "2",
+        "track.submit",
+        json!({
+            "trackId": "blocked",
+            "keys": [{ "tMs": 0, "channel": "head.roll", "value": 4.0 }]
+        }),
+    );
+    assert_eq!(reply.ty, "error");
+    assert_eq!(reply.payload["code"], "unsupported_capability");
+}
+
+fn empty_local_motion_skips_idle_blink() {
+    let mut puppet = FakePuppet::full();
+    puppet.capabilities_mut().local_motion.clear();
+    let mut runtime = Runtime::new(Box::new(puppet));
+    hello(&mut runtime, Source::Ai);
+    runtime.tick(16);
+    let snap = runtime.snapshot();
+    assert!((snap.channels["eye.left.open"] - 1.0).abs() < 0.001);
+    assert_eq!(snap.owners["eye.left.open"], "idle");
+}
+
+fn stream_ack_none_omits_ok() {
+    let mut runtime = Runtime::new(Box::new(FakePuppet::full()));
+    hello(&mut runtime, Source::Tracking);
+    let result = runtime.handle(Envelope::new(
+        "2",
+        "channel.stream",
+        json!({ "values": { "gaze.x": 0.2 }, "seq": 1, "clockMs": 16 }),
+    ));
+    assert!(result.replies.iter().all(|item| item.ty != "ok"));
+    assert!((runtime.snapshot().channels["gaze.x"] - 0.2).abs() < 0.001);
 }

@@ -6,8 +6,9 @@
 
 1. 连接 `ws://127.0.0.1:18765/upap/v1`
 2. 发送 `hello`，声明 `source` 为 `manual`、`ai` 或 `tracking`
-3. 按 `welcome.capabilities` 调用动作和通道
-4. 结束时发送 `bye`，或直接断开
+3. 按 `welcome.capabilities` 调用动作和通道。动作带有 `title`、`description`、`aliases` 和 `intent`，通道带有 `description`
+4. 若收到 `puppet.changed`，重新读取能力，不要沿用上一形象的动作名
+5. 结束时发送 `bye`，或直接断开
 
 同一 puppet 可以同时连接多个 controller。手动层高于 AI，AI 高于追踪。
 
@@ -17,11 +18,12 @@
 
 ```json
 { "v": 1, "id": "1", "type": "action.play", "payload": { "action": "nod", "interrupt": true } }
-{ "v": 1, "id": "2", "type": "speech.set", "payload": { "state": "speaking", "mouthOpen": 0.6 } }
-{ "v": 1, "id": "3", "type": "interrupt", "payload": { "scope": "all" } }
+{ "v": 1, "id": "2", "type": "speech.set", "payload": { "listening": true, "speaking": true, "mouthOpen": 0.6 } }
+{ "v": 1, "id": "3", "type": "channel.stream", "payload": { "values": { "gaze.x": 0.2 }, "seq": 1, "clockMs": 16 } }
+{ "v": 1, "id": "4", "type": "interrupt", "payload": { "scope": "all" } }
 ```
 
-派生动作提交已声明通道的时间轴，由运行时插值。宿主不必逐帧送样。
+派生动作提交已声明通道的时间轴，由运行时插值。宿主不必逐帧送样。`derive.allowed` 为 false 时不要提交时间轴。`localMotion` 列出的眨眼和呼吸由形象自己完成。`streamAck` 为 `none` 时，成功的流样本不必等待逐帧 `ok`。
 
 ## 适配器
 

@@ -87,7 +87,7 @@ impl Client {
                     self.events.push(reply);
                     continue;
                 }
-                if reply.id == envelope.id || reply.ty == "error" {
+                if reply.id == envelope.id {
                     return Ok(reply);
                 }
             }
@@ -116,8 +116,70 @@ impl Client {
     }
 
     pub async fn stream_channels(&mut self, values: Value) -> Result<Envelope> {
-        self.request("channel.stream", json!({ "values": values }))
-            .await
+        self.stream_sample(values, None, None).await
+    }
+
+    pub async fn stream_sample(
+        &mut self,
+        values: Value,
+        seq: Option<u64>,
+        clock_ms: Option<u64>,
+    ) -> Result<Envelope> {
+        let mut payload = json!({ "values": values });
+        if let Some(seq) = seq {
+            payload["seq"] = json!(seq);
+        }
+        if let Some(clock_ms) = clock_ms {
+            payload["clockMs"] = json!(clock_ms);
+        }
+        if self.welcome.capabilities.stream_ack == upap_proto::StreamAck::None {
+            return self
+                .request_with_timeout(
+                    "channel.stream",
+                    payload,
+                    std::time::Duration::from_millis(40),
+                )
+                .await;
+        }
+        self.request("channel.stream", payload).await
+    }
+
+    async fn request_with_timeout(
+        &mut self,
+        ty: &str,
+        payload: Value,
+        timeout: std::time::Duration,
+    ) -> Result<Envelope> {
+        let envelope = Envelope::new(Uuid::new_v4().to_string(), ty, payload);
+        self.ws
+            .send(tokio_tungstenite::tungstenite::Message::Text(
+                serde_json::to_string(&envelope)?,
+            ))
+            .await?;
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return Ok(Envelope::new(envelope.id, "ok", json!({})));
+            }
+            match tokio::time::timeout(remaining, self.ws.next()).await {
+                Ok(Some(Ok(msg))) => {
+                    if let tokio_tungstenite::tungstenite::Message::Text(text) = msg {
+                        let reply: Envelope = serde_json::from_str(&text)?;
+                        if reply.ty == "event" {
+                            self.events.push(reply);
+                            continue;
+                        }
+                        if reply.id == envelope.id {
+                            return Ok(reply);
+                        }
+                    }
+                }
+                Ok(Some(Err(err))) => return Err(err.into()),
+                Ok(None) => return Err(anyhow!("server closed")),
+                Err(_) => return Ok(Envelope::new(envelope.id, "ok", json!({}))),
+            }
+        }
     }
 
     pub async fn speak(
@@ -134,6 +196,21 @@ impl Client {
             payload["mouthForm"] = json!(mouth_form);
         }
         self.request("speech.set", payload).await
+    }
+
+    pub async fn speak_flags(&mut self, payload: Value) -> Result<Envelope> {
+        self.request("speech.set", payload).await
+    }
+
+    pub async fn refresh_capabilities(&mut self) -> Result<upap_proto::Capabilities> {
+        let reply = self.request("capabilities.get", json!({})).await?;
+        if reply.ty == "error" {
+            return Err(anyhow!("{}", reply.payload));
+        }
+        let capabilities: upap_proto::Capabilities = reply.parse_payload()?;
+        self.welcome.capabilities = capabilities.clone();
+        self.welcome.puppet_id = capabilities.puppet.id.clone();
+        Ok(capabilities)
     }
 
     pub async fn interrupt(&mut self, scope: &str) -> Result<Envelope> {
