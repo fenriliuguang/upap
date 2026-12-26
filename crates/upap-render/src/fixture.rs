@@ -678,7 +678,7 @@ fn material_glb(vrm1: bool) -> Vec<u8> {
 }
 
 fn uv_glb(vrm1: bool) -> Vec<u8> {
-    let png = uv_png();
+    let png = if vrm1 { uv_png() } else { uv_png_vertical() };
     let mut bin = Vec::new();
     let positions: [[f32; 3]; 4] = [
         [-0.7, 0.9, 0.0],
@@ -799,7 +799,7 @@ fn uv_glb(vrm1: bool) -> Vec<u8> {
                             "materialValues": [{
                                 "materialName": "FaceMat",
                                 "propertyName": "_MainTex_ST",
-                                "targetValue": [1.0, 1.0, 0.5, 0.0]
+                                "targetValue": [1.0, 1.0, 0.0, 0.25]
                             }]
                         }
                     ]
@@ -817,6 +817,20 @@ fn uv_png() -> Vec<u8> {
             image.put_pixel(x, y, Rgba([214, 72, 96, 255]));
         }
     }
+    encode_png(&image)
+}
+
+fn uv_png_vertical() -> Vec<u8> {
+    let mut image = RgbaImage::from_pixel(64, 64, Rgba([48, 168, 196, 255]));
+    for y in 32..64 {
+        for x in 0..64 {
+            image.put_pixel(x, y, Rgba([214, 72, 96, 255]));
+        }
+    }
+    encode_png(&image)
+}
+
+fn encode_png(image: &RgbaImage) -> Vec<u8> {
     let mut png = Vec::new();
     image
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)

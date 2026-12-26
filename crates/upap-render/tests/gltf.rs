@@ -255,7 +255,11 @@ fn vrm_expression_uv_transform_changes_the_frame() {
     let model = load_model(&path).unwrap();
     assert!(model.groups.iter().any(|group| {
         group.names.iter().any(|name| name == "happy")
-            && group.uv_binds.iter().any(|bind| bind.material_index == 0)
+            && group.uv_binds.iter().any(|bind| {
+                bind.material_index == 0
+                    && (bind.scale[1] - 1.0).abs() < 1e-5
+                    && (bind.offset[1] + 0.25).abs() < 1e-5
+            })
     }));
     let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
     let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
@@ -275,7 +279,11 @@ fn vrm1_expression_uv_transform_changes_the_frame() {
     let model = load_model(&path).unwrap();
     assert!(model.groups.iter().any(|group| {
         group.names.iter().any(|name| name == "happy")
-            && group.uv_binds.iter().any(|bind| bind.material_index == 0)
+            && group.uv_binds.iter().any(|bind| {
+                bind.material_index == 0
+                    && (bind.offset[0] - 0.5).abs() < 1e-5
+                    && bind.offset[1].abs() < 1e-5
+            })
     }));
     let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
     let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);

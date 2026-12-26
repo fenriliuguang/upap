@@ -690,16 +690,17 @@ fn uv_from_st(value: Option<&Value>) -> Option<([f32; 2], [f32; 2])> {
     if items.len() < 4 {
         return None;
     }
-    Some((
-        [
-            items[0].as_f64().unwrap_or(1.0) as f32,
-            items[1].as_f64().unwrap_or(1.0) as f32,
-        ],
-        [
-            items[2].as_f64().unwrap_or(0.0) as f32,
-            items[3].as_f64().unwrap_or(0.0) as f32,
-        ],
-    ))
+    let scale = [
+        items[0].as_f64().unwrap_or(1.0) as f32,
+        items[1].as_f64().unwrap_or(1.0) as f32,
+    ];
+    let offset = [
+        items[2].as_f64().unwrap_or(0.0) as f32,
+        items[3].as_f64().unwrap_or(0.0) as f32,
+    ];
+    // VRM 0.x `_MainTex_ST` is Unity UV space (origin at the bottom-left).
+    // This renderer samples glTF TEXCOORD_0, whose origin is the top-left.
+    Some((scale, [offset[0], 1.0 - scale[1] - offset[1]]))
 }
 
 fn vec2_from_value(value: Option<&Value>) -> Option<[f32; 2]> {
