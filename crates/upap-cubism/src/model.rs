@@ -149,6 +149,7 @@ impl CubismModel {
                     emission: [0.0, 0.0, 0.0],
                     shade: [1.0, 1.0, 1.0],
                     rim: [0.0, 0.0, 0.0],
+                    matcap: [0.0, 0.0, 0.0],
                 });
             }
             meshes.push(DrawMesh {

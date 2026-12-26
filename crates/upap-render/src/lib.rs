@@ -6,7 +6,8 @@
 //! the asset has joints, poses humanoid head and neck bones from head
 //! channels, expands look-at channels onto VRM look shapes or humanoid eye
 //! meshes, applies VRM expression material color binds, UV transforms,
-//! emission color binds, shade color binds, and rim color binds, and draws
+//! emission color binds, shade color binds, rim color binds, and matcap
+//! color binds, and draws
 //! with wgpu when an adapter is available.
 
 mod cpu_mesh;
@@ -19,15 +20,16 @@ mod wgpu_mesh;
 
 pub use fixture::{
     demo_textured_vrm1_emission_glb, demo_textured_vrm1_glb, demo_textured_vrm1_look_glb,
-    demo_textured_vrm1_material_glb, demo_textured_vrm1_rim_glb, demo_textured_vrm1_shade_glb,
-    demo_textured_vrm1_skinned_glb, demo_textured_vrm1_uv_glb, demo_textured_vrm_emission_glb,
-    demo_textured_vrm_glb, demo_textured_vrm_look_glb, demo_textured_vrm_material_glb,
-    demo_textured_vrm_rim_glb, demo_textured_vrm_shade_glb, demo_textured_vrm_skinned_glb,
-    demo_textured_vrm_uv_glb, write_demo_textured_vrm, write_demo_textured_vrm1,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_look,
+    demo_textured_vrm1_matcap_glb, demo_textured_vrm1_material_glb, demo_textured_vrm1_rim_glb,
+    demo_textured_vrm1_shade_glb, demo_textured_vrm1_skinned_glb, demo_textured_vrm1_uv_glb,
+    demo_textured_vrm_emission_glb, demo_textured_vrm_glb, demo_textured_vrm_look_glb,
+    demo_textured_vrm_matcap_glb, demo_textured_vrm_material_glb, demo_textured_vrm_rim_glb,
+    demo_textured_vrm_shade_glb, demo_textured_vrm_skinned_glb, demo_textured_vrm_uv_glb,
+    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_look, write_demo_textured_vrm1_matcap,
     write_demo_textured_vrm1_material, write_demo_textured_vrm1_rim,
     write_demo_textured_vrm1_shade, write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
-    write_demo_textured_vrm_emission, write_demo_textured_vrm_look,
+    write_demo_textured_vrm_emission, write_demo_textured_vrm_look, write_demo_textured_vrm_matcap,
     write_demo_textured_vrm_material, write_demo_textured_vrm_rim, write_demo_textured_vrm_shade,
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
 };
