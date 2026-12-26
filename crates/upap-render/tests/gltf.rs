@@ -12,12 +12,13 @@ use upap_render::{
     write_demo_textured_vrm1_outline_width_multiply_zero,
     write_demo_textured_vrm1_outline_width_thick, write_demo_textured_vrm1_override,
     write_demo_textured_vrm1_rim, write_demo_textured_vrm1_rim_lighting_mix,
-    write_demo_textured_vrm1_rim_lighting_mix_full, write_demo_textured_vrm1_rim_multiply,
-    write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_rim_shape,
-    write_demo_textured_vrm1_rim_shape_lifted, write_demo_textured_vrm1_rim_shape_sharp,
-    write_demo_textured_vrm1_shade, write_demo_textured_vrm1_shade_multiply,
-    write_demo_textured_vrm1_shade_multiply_zero, write_demo_textured_vrm1_shading,
-    write_demo_textured_vrm1_shading_base, write_demo_textured_vrm1_shading_shift_texture,
+    write_demo_textured_vrm1_rim_lighting_mix_full, write_demo_textured_vrm1_rim_lighting_mix_zero,
+    write_demo_textured_vrm1_rim_multiply, write_demo_textured_vrm1_rim_multiply_zero,
+    write_demo_textured_vrm1_rim_shape, write_demo_textured_vrm1_rim_shape_lifted,
+    write_demo_textured_vrm1_rim_shape_sharp, write_demo_textured_vrm1_shade,
+    write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
+    write_demo_textured_vrm1_shading, write_demo_textured_vrm1_shading_base,
+    write_demo_textured_vrm1_shading_shift_texture,
     write_demo_textured_vrm1_shading_shift_texture_mid,
     write_demo_textured_vrm1_shading_shift_texture_zero, write_demo_textured_vrm1_shading_shifted,
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
@@ -209,6 +210,14 @@ fn fixture_vrm1_rim_lighting_mix_full_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-rim-lighting-mix-full-{name}.vrm"
     ));
     write_demo_textured_vrm1_rim_lighting_mix_full(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_rim_lighting_mix_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-rim-lighting-mix-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_rim_lighting_mix_zero(&path).unwrap();
     path
 }
 
@@ -1268,18 +1277,27 @@ fn vrm_rim_lighting_mix_changes_the_frame() {
 
 #[test]
 fn vrm1_rim_lighting_mix_changes_the_frame() {
-    let base = fixture_vrm1_rim_lighting_mix_path("draw");
+    let omitted = fixture_vrm1_rim_lighting_mix_path("draw");
     let mixed = fixture_vrm1_rim_lighting_mix_full_path("draw");
-    let base_model = load_model(&base).unwrap();
+    let zero = fixture_vrm1_rim_lighting_mix_zero_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
     let mixed_model = load_model(&mixed).unwrap();
-    assert!(!base_model.material_rim_shapes[0].lighting_mix_enabled);
+    let zero_model = load_model(&zero).unwrap();
+    assert!(omitted_model.material_rim_shapes[0].lighting_mix_enabled);
+    assert!((omitted_model.material_rim_shapes[0].lighting_mix - 1.0).abs() < 1e-5);
     assert!(mixed_model.material_rim_shapes[0].lighting_mix_enabled);
     assert!((mixed_model.material_rim_shapes[0].lighting_mix - 1.0).abs() < 1e-5);
-    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    assert!(zero_model.material_rim_shapes[0].lighting_mix_enabled);
+    assert!(zero_model.material_rim_shapes[0].lighting_mix.abs() < 1e-5);
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
     let mut mixed_renderer = PuppetRenderer::from_model_path(&mixed).unwrap();
-    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let mixed_frame = mixed_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
-    assert_ne!(base_frame.checksum(), mixed_frame.checksum());
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(omitted_frame.checksum(), mixed_frame.checksum());
+    assert_ne!(zero_frame.checksum(), mixed_frame.checksum());
 }
 
 #[test]

@@ -111,14 +111,14 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
                 + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
             shading = mtoon_shading(dot(normal, light), shift, input.shading_toony);
         }
-        lighting = mix(shade, vec3<f32>(1.0), shading);
+        lighting = vec3<f32>(shading);
         lit = mix(albedo.rgb * shade, albedo.rgb, shading);
     } else {
         let lambert = max(dot(normal, light), 0.18);
         let shadow = clamp(1.0 - lambert, 0.0, 1.0);
         let tint = mix(vec3<f32>(1.0), shade, shadow);
-        lighting = vec3<f32>(lambert) * tint;
-        lit = albedo.rgb * lighting;
+        lighting = vec3<f32>(lambert);
+        lit = albedo.rgb * vec3<f32>(lambert) * tint;
     }
     let emission_mul = textureSample(emission_tex, albedo_samp, uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
@@ -132,8 +132,9 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     if input.matcap_textured > 0.5 {
         matcap_sample = textureSample(matcap_tex, albedo_samp, sphere_matcap_uv(normal)).rgb;
     }
+    let rim_term = (input.rim * rim_factor + input.matcap * matcap_sample) * rim_mul * rim_lighting;
     return vec4<f32>(
-        lit + input.emission * emission_mul + input.rim * rim_mul * rim_factor * rim_lighting + input.matcap * matcap_sample,
+        lit + input.emission * emission_mul + rim_term,
         albedo.a,
     );
 }

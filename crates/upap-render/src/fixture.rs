@@ -384,6 +384,10 @@ pub fn demo_textured_vrm1_rim_lighting_mix_full_glb() -> Vec<u8> {
     rim_lighting_mix_glb(true, Some(1.0))
 }
 
+pub fn demo_textured_vrm1_rim_lighting_mix_zero_glb() -> Vec<u8> {
+    rim_lighting_mix_glb(true, Some(0.0))
+}
+
 pub fn write_demo_textured_vrm_rim_lighting_mix(path: impl AsRef<Path>) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm_rim_lighting_mix_glb()).map_err(|err| err.to_string())
 }
@@ -401,6 +405,13 @@ pub fn write_demo_textured_vrm1_rim_lighting_mix_full(
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm1_rim_lighting_mix_full_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_rim_lighting_mix_zero(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_rim_lighting_mix_zero_glb())
         .map_err(|err| err.to_string())
 }
 

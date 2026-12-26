@@ -66,7 +66,7 @@
 
 0.29.0 补上 VRM 边缘光 fresnel 与 lift 缺口：0.15.0 已经能用声明的边缘光色点亮轮廓，但每个像素都使用固定的 fresnel 指数 2。渲染器现在会读取 VRM 0.x 的 `_RimFresnelPower` / `_RimLift`，以及 VRM 1.0 的 `parametricRimFresnelPowerFactor` / `parametricRimLiftFactor`，再按 `pow(saturate(1 - dot(N, V) + lift), fresnel)` 计算轮廓光形状。未声明这两项的材质仍使用原来的指数 2 边缘光。VRM 0.x 表情也可以绑定 `_RimFresnelPower` / `_RimLift`。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
-0.30.0 补上 VRM 边缘光光照混合缺口：0.15.0 已经能把声明的边缘光色按自发光方式叠加上去，周围光照不会改变边缘光。渲染器现在会读取 VRM 0.x 的 `_RimLightingMix`，以及 VRM 1.0 的 `rimLightingMixFactor`，再按 `lerp(1, lighting, mix)` 把边缘光乘上当前光照。未声明该项的材质仍使用原来的未混合边缘光。VRM 0.x 表情也可以绑定 `_RimLightingMix`。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+0.30.0 补上 VRM 边缘光光照混合缺口：0.15.0 已经能把声明的边缘光色按自发光方式叠加上去，周围光照不会改变边缘光。渲染器现在会读取 VRM 0.x 的 `_RimLightingMix`，以及 VRM 1.0 的 `rimLightingMixFactor`，再把 parametric rim 与 matcap 相加后乘上边缘光贴图，并按 `lerp(1, lighting, mix)` 混入当前光照因子，而不是阴影色。未声明 `_RimLightingMix` 的 VRM 0.x 材质仍使用原来的未混合边缘光。未声明 `rimLightingMixFactor` 的 VRM 1.0 材质使用规范默认值 1.0。VRM 0.x 表情也可以绑定 `_RimLightingMix`。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 ## v1 范围外
 

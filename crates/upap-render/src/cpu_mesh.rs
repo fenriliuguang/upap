@@ -196,10 +196,9 @@ fn raster_triangle(
                 + Vec3::from_array(c.shade) * b2)
                 * Vec3::new(shade_mul.x, shade_mul.y, shade_mul.z);
             let rim_mul = sample(rim_texture, uv);
-            let rim = (Vec3::from_array(a.rim) * b0
+            let rim = Vec3::from_array(a.rim) * b0
                 + Vec3::from_array(b.rim) * b1
-                + Vec3::from_array(c.rim) * b2)
-                * Vec3::new(rim_mul.x, rim_mul.y, rim_mul.z);
+                + Vec3::from_array(c.rim) * b2;
             let matcap = Vec3::from_array(a.matcap) * b0
                 + Vec3::from_array(b.matcap) * b1
                 + Vec3::from_array(c.matcap) * b2;
@@ -229,7 +228,7 @@ fn raster_triangle(
                     }
                     mtoon_shading(normal.dot(light), shift, toony)
                 };
-                let lighting = shade.lerp(Vec3::ONE, shading);
+                let lighting = Vec3::splat(shading);
                 let shade_term =
                     Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
                 (
@@ -240,12 +239,12 @@ fn raster_triangle(
                 let lambert = normal.dot(light).max(0.18);
                 let shadow = (1.0 - lambert).clamp(0.0, 1.0);
                 let tint = Vec3::ONE.lerp(shade, shadow);
-                let lighting = Vec3::new(lambert * tint.x, lambert * tint.y, lambert * tint.z);
+                let lighting = Vec3::splat(lambert);
                 (
                     Vec3::new(
-                        albedo.x * lighting.x,
-                        albedo.y * lighting.y,
-                        albedo.z * lighting.z,
+                        albedo.x * lambert * tint.x,
+                        albedo.y * lambert * tint.y,
+                        albedo.z * lambert * tint.z,
                     ),
                     lighting,
                 )
@@ -263,25 +262,13 @@ fn raster_triangle(
             } else {
                 Vec3::splat(sphere_matcap(normal, camera))
             };
+            let rim_term = (rim * rim_factor + matcap * matcap_sample)
+                * Vec3::new(rim_mul.x, rim_mul.y, rim_mul.z)
+                * rim_light;
             frame.pixels[index] = rgb(
-                ((lit.x
-                    + emission.x
-                    + rim.x * rim_factor * rim_light.x
-                    + matcap.x * matcap_sample.x)
-                    * 255.0)
-                    .clamp(0.0, 255.0) as u8,
-                ((lit.y
-                    + emission.y
-                    + rim.y * rim_factor * rim_light.y
-                    + matcap.y * matcap_sample.y)
-                    * 255.0)
-                    .clamp(0.0, 255.0) as u8,
-                ((lit.z
-                    + emission.z
-                    + rim.z * rim_factor * rim_light.z
-                    + matcap.z * matcap_sample.z)
-                    * 255.0)
-                    .clamp(0.0, 255.0) as u8,
+                ((lit.x + emission.x + rim_term.x) * 255.0).clamp(0.0, 255.0) as u8,
+                ((lit.y + emission.y + rim_term.y) * 255.0).clamp(0.0, 255.0) as u8,
+                ((lit.z + emission.z + rim_term.z) * 255.0).clamp(0.0, 255.0) as u8,
             );
         }
     }
