@@ -25,8 +25,8 @@ struct MeshUniforms {
     rim_lighting_mix: f32,
     rim_lighting_mix_enabled: f32,
     rim_vrm1: f32,
-    _pad0: f32,
-    _pad1: f32,
+    outline_lighting_mix: f32,
+    outline_lighting_mix_enabled: f32,
     _pad2: f32,
 };
 
@@ -237,5 +237,30 @@ fn vs_outline(input: VertexInput) -> VertexOutput {
 
 @fragment
 fn fs_outline(input: VertexOutput) -> @location(0) vec4<f32> {
-    return vec4<f32>(input.color.rgb, 1.0);
+    let uv = animated_uv(input);
+    let normal = normalize(input.normal);
+    let light = normalize(uniforms.light_dir.xyz);
+    var lighting = vec3<f32>(1.0);
+    if input.shading_enabled > 0.5 {
+        var shading = 0.0;
+        if mesh_uniforms.shading_vrm0 > 0.5 {
+            let grade = 1.0 - mesh_uniforms.shading_grade_rate
+                * (1.0 - textureSample(shading_shift_tex, albedo_samp, uv).r);
+            shading = vrm0_mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony, grade);
+        } else {
+            let shift = input.shading_shift
+                + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
+            shading = mtoon_shading(dot(normal, light), shift, input.shading_toony);
+        }
+        lighting = vec3<f32>(shading);
+    } else {
+        lighting = vec3<f32>(max(dot(normal, light), 0.18));
+    }
+    let mix_factor = select(
+        0.0,
+        clamp(mesh_uniforms.outline_lighting_mix, 0.0, 1.0),
+        mesh_uniforms.outline_lighting_mix_enabled > 0.5,
+    );
+    let outline_lighting = mix(vec3<f32>(1.0), lighting, mix_factor);
+    return vec4<f32>(input.color.rgb * outline_lighting, 1.0);
 }
