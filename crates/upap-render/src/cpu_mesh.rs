@@ -1,6 +1,6 @@
 use crate::model::{
-    animate_uv, mtoon_shading, outline_meshes, parametric_rim, vrm0_mtoon_shading,
-    vrm0_shading_grade_factor, DrawMesh, ModelAsset, TextureImage,
+    animate_uv, mtoon_shading, outline_meshes, parametric_rim, rim_lighting_mix,
+    vrm0_mtoon_shading, vrm0_shading_grade_factor, DrawMesh, ModelAsset, TextureImage,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -196,10 +196,9 @@ fn raster_triangle(
                 + Vec3::from_array(c.shade) * b2)
                 * Vec3::new(shade_mul.x, shade_mul.y, shade_mul.z);
             let rim_mul = sample(rim_texture, uv);
-            let rim = (Vec3::from_array(a.rim) * b0
+            let rim = Vec3::from_array(a.rim) * b0
                 + Vec3::from_array(b.rim) * b1
-                + Vec3::from_array(c.rim) * b2)
-                * Vec3::new(rim_mul.x, rim_mul.y, rim_mul.z);
+                + Vec3::from_array(c.rim) * b2;
             let matcap = Vec3::from_array(a.matcap) * b0
                 + Vec3::from_array(b.matcap) * b1
                 + Vec3::from_array(c.matcap) * b2;
@@ -210,7 +209,7 @@ fn raster_triangle(
             if albedo.w < 0.05 {
                 continue;
             }
-            let lit = if shading_params.enabled {
+            let (lit, lighting) = if shading_params.enabled {
                 let shading = if shading_params.vrm0 {
                     let texture_r = shading_grade_texture
                         .map(|texture| sample_shift_r(texture, uv))
@@ -229,35 +228,52 @@ fn raster_triangle(
                     }
                     mtoon_shading(normal.dot(light), shift, toony)
                 };
+                let lighting = Vec3::splat(shading);
                 let shade_term =
                     Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
-                shade_term.lerp(Vec3::new(albedo.x, albedo.y, albedo.z), shading)
+                (
+                    shade_term.lerp(Vec3::new(albedo.x, albedo.y, albedo.z), shading),
+                    lighting,
+                )
             } else {
                 let lambert = normal.dot(light).max(0.18);
                 let shadow = (1.0 - lambert).clamp(0.0, 1.0);
                 let tint = Vec3::ONE.lerp(shade, shadow);
-                Vec3::new(
-                    albedo.x * lambert * tint.x,
-                    albedo.y * lambert * tint.y,
-                    albedo.z * lambert * tint.z,
+                let lighting = Vec3::splat(lambert);
+                (
+                    Vec3::new(
+                        albedo.x * lambert * tint.x,
+                        albedo.y * lambert * tint.y,
+                        albedo.z * lambert * tint.z,
+                    ),
+                    lighting,
                 )
             };
             let view = (camera - world).normalize_or_zero();
             let (rim_fresnel, rim_lift) = rim_shape.factors();
             let rim_factor = parametric_rim(normal.dot(view), rim_fresnel, rim_lift);
+            let rim_light = Vec3::from_array(rim_lighting_mix(
+                lighting.to_array(),
+                rim_shape.lighting_mix_factor(),
+            ));
             let matcap_sample = if matcap_texture.is_some() {
                 let sampled = sample(matcap_texture, sphere_matcap_uv(normal, camera));
                 Vec3::new(sampled.x, sampled.y, sampled.z)
             } else {
                 Vec3::splat(sphere_matcap(normal, camera))
             };
+            let rim_mul = Vec3::new(rim_mul.x, rim_mul.y, rim_mul.z);
+            let parametric_rim = rim * rim_factor;
+            let matcap_term = matcap * matcap_sample;
+            let rim_term = if rim_shape.vrm1 {
+                (parametric_rim + matcap_term) * rim_mul * rim_light
+            } else {
+                parametric_rim * rim_mul * rim_light + matcap_term
+            };
             frame.pixels[index] = rgb(
-                ((lit.x + emission.x + rim.x * rim_factor + matcap.x * matcap_sample.x) * 255.0)
-                    .clamp(0.0, 255.0) as u8,
-                ((lit.y + emission.y + rim.y * rim_factor + matcap.y * matcap_sample.y) * 255.0)
-                    .clamp(0.0, 255.0) as u8,
-                ((lit.z + emission.z + rim.z * rim_factor + matcap.z * matcap_sample.z) * 255.0)
-                    .clamp(0.0, 255.0) as u8,
+                ((lit.x + emission.x + rim_term.x) * 255.0).clamp(0.0, 255.0) as u8,
+                ((lit.y + emission.y + rim_term.y) * 255.0).clamp(0.0, 255.0) as u8,
+                ((lit.z + emission.z + rim_term.z) * 255.0).clamp(0.0, 255.0) as u8,
             );
         }
     }

@@ -22,8 +22,12 @@ struct MeshUniforms {
     rim_fresnel: f32,
     rim_lift: f32,
     rim_shape_enabled: f32,
+    rim_lighting_mix: f32,
+    rim_lighting_mix_enabled: f32,
+    rim_vrm1: f32,
     _pad0: f32,
     _pad1: f32,
+    _pad2: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -99,6 +103,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let shade = input.shade * shade_mul;
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     var lit = albedo.rgb;
+    var lighting = vec3<f32>(1.0);
     if input.shading_enabled > 0.5 {
         var shading = 0.0;
         if mesh_uniforms.shading_vrm0 > 0.5 {
@@ -110,12 +115,14 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
                 + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
             shading = mtoon_shading(dot(normal, light), shift, input.shading_toony);
         }
+        lighting = vec3<f32>(shading);
         lit = mix(albedo.rgb * shade, albedo.rgb, shading);
     } else {
         let lambert = max(dot(normal, light), 0.18);
         let shadow = clamp(1.0 - lambert, 0.0, 1.0);
         let tint = mix(vec3<f32>(1.0), shade, shadow);
-        lit = albedo.rgb * lambert * tint;
+        lighting = vec3<f32>(lambert);
+        lit = albedo.rgb * vec3<f32>(lambert) * tint;
     }
     let emission_mul = textureSample(emission_tex, albedo_samp, uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
@@ -123,12 +130,21 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let rim_lift = select(0.0, mesh_uniforms.rim_lift, mesh_uniforms.rim_shape_enabled > 0.5);
     let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0) + rim_lift, 0.0, 1.0), rim_fresnel);
     let rim_mul = textureSample(rim_tex, albedo_samp, uv).rgb;
+    let mix_factor = select(0.0, clamp(mesh_uniforms.rim_lighting_mix, 0.0, 1.0), mesh_uniforms.rim_lighting_mix_enabled > 0.5);
+    let rim_lighting = mix(vec3<f32>(1.0), lighting, mix_factor);
     var matcap_sample = vec3<f32>(sphere_matcap(normal));
     if input.matcap_textured > 0.5 {
         matcap_sample = textureSample(matcap_tex, albedo_samp, sphere_matcap_uv(normal)).rgb;
     }
+    let parametric_rim = input.rim * rim_factor;
+    let matcap_term = input.matcap * matcap_sample;
+    let rim_term = select(
+        parametric_rim * rim_mul * rim_lighting + matcap_term,
+        (parametric_rim + matcap_term) * rim_mul * rim_lighting,
+        mesh_uniforms.rim_vrm1 > 0.5,
+    );
     return vec4<f32>(
-        lit + input.emission * emission_mul + input.rim * rim_mul * rim_factor + input.matcap * matcap_sample,
+        lit + input.emission * emission_mul + rim_term,
         albedo.a,
     );
 }

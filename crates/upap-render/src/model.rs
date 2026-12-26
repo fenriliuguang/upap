@@ -199,6 +199,9 @@ pub struct MaterialRimShape {
     pub enabled: bool,
     pub fresnel: f32,
     pub lift: f32,
+    pub lighting_mix: f32,
+    pub lighting_mix_enabled: bool,
+    pub vrm1: bool,
 }
 
 impl Default for MaterialRimShape {
@@ -207,6 +210,9 @@ impl Default for MaterialRimShape {
             enabled: false,
             fresnel: 2.0,
             lift: 0.0,
+            lighting_mix: 0.0,
+            lighting_mix_enabled: false,
+            vrm1: false,
         }
     }
 }
@@ -219,6 +225,14 @@ impl MaterialRimShape {
             (2.0, 0.0)
         }
     }
+
+    pub fn lighting_mix_factor(self) -> f32 {
+        if self.lighting_mix_enabled {
+            self.lighting_mix.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -226,6 +240,7 @@ pub struct MaterialRimShapeBind {
     pub material_index: usize,
     pub fresnel: Option<f32>,
     pub lift: Option<f32>,
+    pub lighting_mix: Option<f32>,
 }
 
 impl Default for MaterialUvAnimation {
@@ -1399,6 +1414,10 @@ fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
 }
 
 fn material_rim_shapes(document: &gltf::Document) -> Vec<MaterialRimShape> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
     let vrm0_props = document
         .extensions()
         .and_then(|extensions| extensions.get("VRM"))
@@ -1411,9 +1430,7 @@ fn material_rim_shapes(document: &gltf::Document) -> Vec<MaterialRimShape> {
                 .extensions()
                 .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
             {
-                if let Some(shape) = vrm1_rim_shape(mtoon) {
-                    return shape;
-                }
+                return vrm1_rim_shape(mtoon);
             }
             if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
                 for item in props {
@@ -1428,23 +1445,27 @@ fn material_rim_shapes(document: &gltf::Document) -> Vec<MaterialRimShape> {
                     }
                 }
             }
-            MaterialRimShape::default()
+            MaterialRimShape {
+                vrm1,
+                ..MaterialRimShape::default()
+            }
         })
         .collect()
 }
 
-fn vrm1_rim_shape(mtoon: &Value) -> Option<MaterialRimShape> {
+fn vrm1_rim_shape(mtoon: &Value) -> MaterialRimShape {
     let fresnel = mtoon
         .get("parametricRimFresnelPowerFactor")
         .and_then(Value::as_f64);
     let lift = mtoon.get("parametricRimLiftFactor").and_then(Value::as_f64);
-    match (fresnel, lift) {
-        (None, None) => None,
-        (fresnel, lift) => Some(MaterialRimShape {
-            enabled: true,
-            fresnel: fresnel.unwrap_or(5.0) as f32,
-            lift: lift.unwrap_or(0.0) as f32,
-        }),
+    let lighting_mix = mtoon.get("rimLightingMixFactor").and_then(Value::as_f64);
+    MaterialRimShape {
+        enabled: fresnel.is_some() || lift.is_some(),
+        fresnel: fresnel.unwrap_or(5.0) as f32,
+        lift: lift.unwrap_or(0.0) as f32,
+        lighting_mix: lighting_mix.unwrap_or(1.0) as f32,
+        lighting_mix_enabled: true,
+        vrm1: true,
     }
 }
 
@@ -1457,12 +1478,19 @@ fn vrm0_rim_shape(item: &Value) -> Option<MaterialRimShape> {
         .pointer("/floatProperties/_RimLift")
         .or_else(|| item.pointer("/floatProperties/RimLift"))
         .and_then(Value::as_f64);
-    match (fresnel, lift) {
-        (None, None) => None,
-        (fresnel, lift) => Some(MaterialRimShape {
-            enabled: true,
+    let lighting_mix = item
+        .pointer("/floatProperties/_RimLightingMix")
+        .or_else(|| item.pointer("/floatProperties/RimLightingMix"))
+        .and_then(Value::as_f64);
+    match (fresnel, lift, lighting_mix) {
+        (None, None, None) => None,
+        (fresnel, lift, lighting_mix) => Some(MaterialRimShape {
+            enabled: fresnel.is_some() || lift.is_some(),
             fresnel: fresnel.unwrap_or(1.0) as f32,
             lift: lift.unwrap_or(0.0) as f32,
+            lighting_mix: lighting_mix.unwrap_or(0.0) as f32,
+            lighting_mix_enabled: lighting_mix.is_some(),
+            vrm1: false,
         }),
     }
 }
@@ -1534,6 +1562,15 @@ pub fn vrm0_shading_grade_factor(texture_r: f32, rate: f32) -> f32 {
 pub fn parametric_rim(dot_nv: f32, fresnel: f32, lift: f32) -> f32 {
     let rim = (1.0 - dot_nv.max(0.0) + lift).clamp(0.0, 1.0);
     rim.powf(fresnel.max(1e-5))
+}
+
+pub fn rim_lighting_mix(lighting: [f32; 3], mix: f32) -> [f32; 3] {
+    let mix = mix.clamp(0.0, 1.0);
+    [
+        1.0 + (lighting[0] - 1.0) * mix,
+        1.0 + (lighting[1] - 1.0) * mix,
+        1.0 + (lighting[2] - 1.0) * mix,
+    ]
 }
 
 pub fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32) -> f32 {
@@ -2128,7 +2165,7 @@ fn posed_material_rim_shapes(
             let Some(slot) = shapes.get_mut(bind.material_index) else {
                 continue;
             };
-            if !slot.enabled {
+            if (bind.fresnel.is_some() || bind.lift.is_some()) && !slot.enabled {
                 slot.enabled = true;
             }
             if let Some(fresnel) = bind.fresnel {
@@ -2136,6 +2173,12 @@ fn posed_material_rim_shapes(
             }
             if let Some(lift) = bind.lift {
                 slot.lift += (lift - slot.lift) * weight;
+            }
+            if let Some(lighting_mix) = bind.lighting_mix {
+                if !slot.lighting_mix_enabled {
+                    slot.lighting_mix_enabled = true;
+                }
+                slot.lighting_mix += (lighting_mix - slot.lighting_mix) * weight;
             }
         }
     }
@@ -2590,7 +2633,8 @@ fn vrm0_rim_shape_binds(document: &gltf::Document, group: &Value) -> Vec<Materia
         };
         let is_fresnel = is_rim_fresnel_property(property);
         let is_lift = is_rim_lift_property(property);
-        if !is_fresnel && !is_lift {
+        let is_lighting_mix = is_rim_lighting_mix_property(property);
+        if !is_fresnel && !is_lift && !is_lighting_mix {
             continue;
         }
         let Some(name) = item.get("materialName").and_then(Value::as_str) else {
@@ -2608,8 +2652,10 @@ fn vrm0_rim_shape_binds(document: &gltf::Document, group: &Value) -> Vec<Materia
         {
             if is_fresnel {
                 existing.fresnel = Some(raw);
-            } else {
+            } else if is_lift {
                 existing.lift = Some(raw);
+            } else {
+                existing.lighting_mix = Some(raw);
             }
             continue;
         }
@@ -2617,6 +2663,7 @@ fn vrm0_rim_shape_binds(document: &gltf::Document, group: &Value) -> Vec<Materia
             material_index,
             fresnel: is_fresnel.then_some(raw),
             lift: is_lift.then_some(raw),
+            lighting_mix: is_lighting_mix.then_some(raw),
         });
     }
     binds
@@ -2636,6 +2683,13 @@ fn is_rim_lift_property(name: &str) -> bool {
     matches!(
         name,
         "_RimLift" | "RimLift" | "parametricRimLiftFactor" | "_RimLiftFactor"
+    )
+}
+
+fn is_rim_lighting_mix_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_RimLightingMix" | "RimLightingMix" | "rimLightingMixFactor" | "_RimLightingMixFactor"
     )
 }
 
