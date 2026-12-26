@@ -18,6 +18,7 @@ struct GpuVertex {
     shade: [f32; 3],
     rim: [f32; 3],
     matcap: [f32; 3],
+    matcap_textured: f32,
 }
 
 #[repr(C)]
@@ -113,6 +114,16 @@ impl WgpuRenderer {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -138,7 +149,8 @@ impl WgpuRenderer {
                         4 => Float32x3,
                         5 => Float32x3,
                         6 => Float32x3,
-                        7 => Float32x3
+                        7 => Float32x3,
+                        8 => Float32
                     ],
                 }],
             },
@@ -185,7 +197,8 @@ impl WgpuRenderer {
                         4 => Float32x3,
                         5 => Float32x3,
                         6 => Float32x3,
-                        7 => Float32x3
+                        7 => Float32x3,
+                        8 => Float32
                     ],
                 }],
             },
@@ -405,6 +418,11 @@ impl WgpuRenderer {
         if mesh.vertices.is_empty() || mesh.indices.is_empty() {
             return;
         }
+        let matcap_textured = if mesh.matcap_texture.is_some() {
+            1.0
+        } else {
+            0.0
+        };
         let vertices = mesh
             .vertices
             .iter()
@@ -417,6 +435,7 @@ impl WgpuRenderer {
                 shade: vertex.shade,
                 rim: vertex.rim,
                 matcap: vertex.matcap,
+                matcap_textured,
             })
             .collect::<Vec<_>>();
         let vertex_buffer = self
@@ -445,6 +464,10 @@ impl WgpuRenderer {
             .rim_texture
             .and_then(|index| self.textures.get(index))
             .unwrap_or(&self.white);
+        let matcap_texture = mesh
+            .matcap_texture
+            .and_then(|index| self.textures.get(index))
+            .unwrap_or(&self.white);
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("upap-bind"),
             layout: &self.bind_layout,
@@ -468,6 +491,10 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::TextureView(&rim_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&matcap_texture.view),
                 },
             ],
         });
