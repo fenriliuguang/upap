@@ -8,7 +8,8 @@
 //! meshes, applies VRM expression material color binds, UV transforms,
 //! emission color binds, shade color binds, rim color binds, matcap
 //! color binds, and outline color binds, applies morph normal deltas,
-//! and draws with wgpu when an adapter is available.
+//! snaps binary expressions, applies VRM expression overrides, and draws
+//! with wgpu when an adapter is available.
 
 mod cpu_mesh;
 mod fixture;
@@ -19,26 +20,28 @@ mod scene;
 mod wgpu_mesh;
 
 pub use fixture::{
-    demo_textured_vrm1_emission_glb, demo_textured_vrm1_glb, demo_textured_vrm1_look_glb,
-    demo_textured_vrm1_matcap_glb, demo_textured_vrm1_material_glb, demo_textured_vrm1_normal_glb,
-    demo_textured_vrm1_outline_glb, demo_textured_vrm1_rim_glb, demo_textured_vrm1_shade_glb,
-    demo_textured_vrm1_skinned_glb, demo_textured_vrm1_uv_glb, demo_textured_vrm_emission_glb,
+    demo_textured_vrm1_binary_glb, demo_textured_vrm1_emission_glb, demo_textured_vrm1_glb,
+    demo_textured_vrm1_look_glb, demo_textured_vrm1_matcap_glb, demo_textured_vrm1_material_glb,
+    demo_textured_vrm1_normal_glb, demo_textured_vrm1_outline_glb, demo_textured_vrm1_override_glb,
+    demo_textured_vrm1_rim_glb, demo_textured_vrm1_shade_glb, demo_textured_vrm1_skinned_glb,
+    demo_textured_vrm1_uv_glb, demo_textured_vrm_binary_glb, demo_textured_vrm_emission_glb,
     demo_textured_vrm_glb, demo_textured_vrm_look_glb, demo_textured_vrm_matcap_glb,
     demo_textured_vrm_material_glb, demo_textured_vrm_normal_glb, demo_textured_vrm_outline_glb,
     demo_textured_vrm_rim_glb, demo_textured_vrm_shade_glb, demo_textured_vrm_skinned_glb,
     demo_textured_vrm_uv_glb, write_demo_textured_vrm, write_demo_textured_vrm1,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_look,
-    write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_material,
-    write_demo_textured_vrm1_normal, write_demo_textured_vrm1_outline,
+    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_look, write_demo_textured_vrm1_matcap,
+    write_demo_textured_vrm1_material, write_demo_textured_vrm1_normal,
+    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_override,
     write_demo_textured_vrm1_rim, write_demo_textured_vrm1_shade, write_demo_textured_vrm1_skinned,
-    write_demo_textured_vrm1_uv, write_demo_textured_vrm_emission, write_demo_textured_vrm_look,
-    write_demo_textured_vrm_matcap, write_demo_textured_vrm_material,
+    write_demo_textured_vrm1_uv, write_demo_textured_vrm_binary, write_demo_textured_vrm_emission,
+    write_demo_textured_vrm_look, write_demo_textured_vrm_matcap, write_demo_textured_vrm_material,
     write_demo_textured_vrm_normal, write_demo_textured_vrm_outline, write_demo_textured_vrm_rim,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
 };
 pub use model::{
-    load_model, outline_meshes, outline_visible, DrawMesh, DrawVertex, ModelAsset, TextureImage,
-    OUTLINE_WIDTH,
+    load_model, outline_meshes, outline_visible, DrawMesh, DrawVertex, ExpressionOverride,
+    ModelAsset, TextureImage, OUTLINE_WIDTH,
 };
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};
