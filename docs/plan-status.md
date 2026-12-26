@@ -2,7 +2,7 @@
 
 This is the durable plan record for the reference implementation. The Cursor canvas “UPAP v1 规划” is kept in sync with this file: https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/b7bbde3e-c999-4f84-afe3-c07d082d7b6d
 
-Status as of reference implementation **0.19.0**. Protocol version remains **UPAP v1**.
+Status as of reference implementation **0.20.0**. Protocol version remains **UPAP v1**.
 
 ## Phase status
 
@@ -12,7 +12,7 @@ Status as of reference implementation **0.19.0**. Protocol version remains **UPA
 | P1 Wire protocol and runtime | Completed | Local WebSocket JSON, hello/welcome, capability negotiation, timelines, layered arbitration, same-layer channel mutex groups, fake puppet | — |
 | P2 Conformance tests | Completed | Shared suite covers negotiate, degrade, interrupt, derive, speech, layered arbitration, visemes, session rules, and mutex-group conflicts | — |
 | P3 Live2D adapter | Completed | Parameter/expression mapping, lipsync, degrade, `model3.json` / `cdi3.json` inspection, `CubismSink`, JSON sidecar, optional user-supplied Cubism Core runtime and textured Live2D playback | Cubism Core itself stays outside this repository because it is separately licensed and not redistributable |
-| P4 VRM adapter | Completed | Blendshape/head/blink/lipsync/look-at mapping, `.vrm` / GLB inspection for VRM 0.x and VRM 1.0, viseme mutex groups, skinned textured glTF/VRM playback with wgpu, morph position and normal deltas, humanoid head/neck pose, expression material color binds, expression UV transforms, expression emission color binds, expression shade color binds, expression rim color binds, expression matcap color binds, expression outline color binds, binary expressions, expression overrides | — |
+| P4 VRM adapter | Completed | Blendshape/head/blink/lipsync/look-at mapping, `.vrm` / GLB inspection for VRM 0.x and VRM 1.0, viseme mutex groups, skinned textured glTF/VRM playback with wgpu, morph position and normal deltas, humanoid head/neck pose, expression material color binds, expression UV transforms, expression emission color binds, expression shade color binds, expression rim color binds, expression matcap color binds, expression outline color binds, outline widths, binary expressions, expression overrides | — |
 | P5 Minimal desktop-pet host | Completed | Same host logic switches Live2D and VRM. Browser inspector shows the host-rendered frame. `--vrm` draws the textured asset. `--live2d` draws Cubism drawables when a user-supplied Core is present | — |
 | P6 Thin SDK and docs | Completed | Rust host SDK, TypeScript/web SDK, adapter SDK, mapping format, quickstart, integrate guide, `upap-debug`, `capability_tools` | — |
 
@@ -45,6 +45,8 @@ The original v1 plan items are closed in 0.7.0. Cubism Core is loaded at runtime
 0.18.0 closes the remaining VRM morph normal gap: inspection and mapping already declared morphs such as `A` / `aa` and `happy`, and textured playback already applied morph position deltas, but ignored morph `NORMAL` targets. The renderer now adds those normal deltas before skinning and lighting, so a normal-only morph changes the textured frame. Position morphs, material colors, UV transforms, emission colors, shade colors, rim colors, matcap colors, outline colors, look-at, skinning, and head pose stay in place.
 
 0.19.0 closes the remaining VRM expression control gap: inspection already declared expressions such as `happy`, but textured playback applied every expression weight linearly and let blink, look-at, and mouth stay active at the same time. The renderer now snaps VRM 0.x / VRM 1.0 `isBinary` expressions at 0.5, and applies VRM 1.0 `overrideBlink`, `overrideLookAt`, and `overrideMouth` so a blocking or blending expression can suppress those procedural weights. Morphs, material colors, UV transforms, emission colors, shade colors, rim colors, matcap colors, outline colors, look-at, skinning, and head pose stay in place.
+
+0.20.0 closes the remaining VRM outline width gap: 0.17.0 already drew an outline hull from expression outline colors, but every hull used a constant width. The renderer now reads VRM 0.x `_OutlineWidth` / `_OutlineWidthMode` and VRM 1.0 `outlineWidthFactor` / `outlineWidthMode`, and applies VRM 0.x `_OutlineWidth` material binds, so a wider outline changes the textured frame. Materials that omit a width keep the previous default hull. Morphs, material colors, UV transforms, emission colors, shade colors, rim colors, matcap colors, outline colors, binary expressions, expression overrides, look-at, skinning, and head pose stay in place.
 
 ## Out of scope for v1
 

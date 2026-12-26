@@ -4,13 +4,15 @@ use upap_render::{
     write_demo_textured_vrm1_emission, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_normal, write_demo_textured_vrm1_outline,
+    write_demo_textured_vrm1_outline_width, write_demo_textured_vrm1_outline_width_thick,
     write_demo_textured_vrm1_override, write_demo_textured_vrm1_rim,
     write_demo_textured_vrm1_shade, write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_emission, write_demo_textured_vrm_look,
     write_demo_textured_vrm_matcap, write_demo_textured_vrm_material,
-    write_demo_textured_vrm_normal, write_demo_textured_vrm_outline, write_demo_textured_vrm_rim,
+    write_demo_textured_vrm_normal, write_demo_textured_vrm_outline,
+    write_demo_textured_vrm_outline_width, write_demo_textured_vrm_rim,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
-    PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    OutlineWidthMode, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -130,6 +132,27 @@ fn fixture_outline_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_outline_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-outline-{name}.vrm"));
     write_demo_textured_vrm1_outline(&path).unwrap();
+    path
+}
+
+fn fixture_outline_width_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-outline-width-{name}.vrm"));
+    write_demo_textured_vrm_outline_width(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_outline_width_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-outline-width-{name}.vrm"));
+    write_demo_textured_vrm1_outline_width(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_outline_width_thick_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-outline-width-thick-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_outline_width_thick(&path).unwrap();
     path
 }
 
@@ -615,6 +638,51 @@ fn vrm1_expression_outline_changes_the_frame() {
     let spoken = renderer.render("vrm", &speaking, DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(idle.checksum(), smiled.checksum());
     assert_ne!(idle.checksum(), spoken.checksum());
+}
+
+#[test]
+fn vrm_outline_width_changes_the_frame() {
+    let path = fixture_outline_width_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model.material_outline_widths.iter().any(|width| {
+        width.mode == OutlineWidthMode::World && (width.factor - 0.02).abs() < 1e-5
+    }));
+    assert!(model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group
+                .outline_width_binds
+                .iter()
+                .any(|bind| bind.material_index == 0)
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut joy = BTreeMap::new();
+    joy.insert("joy".into(), 1.0);
+    let aliased = renderer.render("vrm", &joy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), smiled.checksum());
+    assert_ne!(idle.checksum(), aliased.checksum());
+}
+
+#[test]
+fn vrm1_outline_width_changes_the_frame() {
+    let thin = fixture_vrm1_outline_width_path("draw");
+    let thick = fixture_vrm1_outline_width_thick_path("draw");
+    let thin_model = load_model(&thin).unwrap();
+    let thick_model = load_model(&thick).unwrap();
+    assert!(thin_model.material_outline_widths.iter().any(|width| {
+        width.mode == OutlineWidthMode::World && (width.factor - 0.02).abs() < 1e-5
+    }));
+    assert!(thick_model.material_outline_widths.iter().any(|width| {
+        width.mode == OutlineWidthMode::World && (width.factor - 0.18).abs() < 1e-5
+    }));
+    let mut thin_renderer = PuppetRenderer::from_model_path(&thin).unwrap();
+    let mut thick_renderer = PuppetRenderer::from_model_path(&thick).unwrap();
+    let thin_frame = thin_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let thick_frame = thick_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(thin_frame.checksum(), thick_frame.checksum());
 }
 
 #[test]
