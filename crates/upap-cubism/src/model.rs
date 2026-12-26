@@ -148,6 +148,7 @@ impl CubismModel {
                     color: [1.0, 1.0, 1.0, drawable.opacity.clamp(0.0, 1.0)],
                     emission: [0.0, 0.0, 0.0],
                     shade: [1.0, 1.0, 1.0],
+                    rim: [0.0, 0.0, 0.0],
                 });
             }
             meshes.push(DrawMesh {
