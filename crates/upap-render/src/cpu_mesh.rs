@@ -25,6 +25,7 @@ pub fn render_meshes(
         let texture = mesh.texture.and_then(|index| textures.get(index));
         let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
         let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
+        let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -39,6 +40,7 @@ pub fn render_meshes(
                     texture,
                     shade_texture,
                     rim_texture,
+                    matcap_texture,
                 },
                 a,
                 b,
@@ -62,6 +64,7 @@ struct RasterCtx<'a> {
     texture: Option<&'a TextureImage>,
     shade_texture: Option<&'a TextureImage>,
     rim_texture: Option<&'a TextureImage>,
+    matcap_texture: Option<&'a TextureImage>,
 }
 
 fn raster_triangle(
@@ -78,6 +81,7 @@ fn raster_triangle(
     let texture = ctx.texture;
     let shade_texture = ctx.shade_texture;
     let rim_texture = ctx.rim_texture;
+    let matcap_texture = ctx.matcap_texture;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
     let pc = project(view_proj, c.position, frame.width, frame.height);
@@ -156,24 +160,29 @@ fn raster_triangle(
             let tint = Vec3::ONE.lerp(shade, shadow);
             let view = (camera - world).normalize_or_zero();
             let rim_factor = (1.0 - normal.dot(view).max(0.0)).clamp(0.0, 1.0).powi(2);
-            let matcap_factor = sphere_matcap(normal, camera);
+            let matcap_sample = if matcap_texture.is_some() {
+                let sampled = sample(matcap_texture, sphere_matcap_uv(normal, camera));
+                Vec3::new(sampled.x, sampled.y, sampled.z)
+            } else {
+                Vec3::splat(sphere_matcap(normal, camera))
+            };
             frame.pixels[index] = rgb(
                 ((albedo.x * lambert * tint.x
                     + emission.x
                     + rim.x * rim_factor
-                    + matcap.x * matcap_factor)
+                    + matcap.x * matcap_sample.x)
                     * 255.0)
                     .clamp(0.0, 255.0) as u8,
                 ((albedo.y * lambert * tint.y
                     + emission.y
                     + rim.y * rim_factor
-                    + matcap.y * matcap_factor)
+                    + matcap.y * matcap_sample.y)
                     * 255.0)
                     .clamp(0.0, 255.0) as u8,
                 ((albedo.z * lambert * tint.z
                     + emission.z
                     + rim.z * rim_factor
-                    + matcap.z * matcap_factor)
+                    + matcap.z * matcap_sample.z)
                     * 255.0)
                     .clamp(0.0, 255.0) as u8,
             );
@@ -240,12 +249,20 @@ fn raster_outline_triangle(
     }
 }
 
-fn sphere_matcap(normal: Vec3, camera: Vec3) -> f32 {
+fn sphere_view_normal(normal: Vec3, camera: Vec3) -> Vec3 {
     let forward = (Vec3::ZERO - camera).normalize_or_zero();
     let right = forward.cross(Vec3::Y).normalize_or_zero();
     let up = right.cross(forward);
-    let view_n = Vec3::new(normal.dot(right), normal.dot(up), normal.dot(-forward));
-    (1.0 - view_n.truncate().length()).clamp(0.0, 1.0)
+    Vec3::new(normal.dot(right), normal.dot(up), normal.dot(-forward))
+}
+
+fn sphere_matcap(normal: Vec3, camera: Vec3) -> f32 {
+    (1.0 - sphere_view_normal(normal, camera).truncate().length()).clamp(0.0, 1.0)
+}
+
+fn sphere_matcap_uv(normal: Vec3, camera: Vec3) -> [f32; 2] {
+    let view_n = sphere_view_normal(normal, camera);
+    [view_n.x * 0.5 + 0.5, view_n.y * 0.5 + 0.5]
 }
 
 fn sample(texture: Option<&TextureImage>, uv: [f32; 2]) -> Vec4 {

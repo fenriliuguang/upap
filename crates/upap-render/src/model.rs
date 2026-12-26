@@ -191,6 +191,7 @@ pub struct ModelAsset {
     pub material_outline_width_textures: Vec<Option<usize>>,
     pub material_shade_textures: Vec<Option<usize>>,
     pub material_rim_textures: Vec<Option<usize>>,
+    pub material_matcap_textures: Vec<Option<usize>>,
 }
 
 #[derive(Debug, Clone)]
@@ -251,6 +252,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 texture: None,
                 shade_texture: None,
                 rim_texture: None,
+                matcap_texture: None,
             })
         })
         .collect()
@@ -263,6 +265,7 @@ pub struct DrawMesh {
     pub texture: Option<usize>,
     pub shade_texture: Option<usize>,
     pub rim_texture: Option<usize>,
+    pub matcap_texture: Option<usize>,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -310,6 +313,11 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_width_textures: material_outline_width_textures(&document),
         material_shade_textures: material_shade_textures(&document),
         material_rim_textures: material_rim_textures(&document),
+        material_matcap_textures: material_matcap_textures(&document),
+    })
+    .map(|mut model| {
+        enable_textured_matcaps(&mut model);
+        model
     })
 }
 
@@ -398,6 +406,9 @@ pub fn deform_model(
             let rim_texture = primitive
                 .material_index
                 .and_then(|index| model.material_rim_textures.get(index).copied().flatten());
+            let matcap_texture = primitive
+                .material_index
+                .and_then(|index| model.material_matcap_textures.get(index).copied().flatten());
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -452,6 +463,7 @@ pub fn deform_model(
                 texture: primitive.texture,
                 shade_texture,
                 rim_texture,
+                matcap_texture,
             }
         })
         .collect()
@@ -864,6 +876,69 @@ fn material_matcaps(document: &gltf::Document) -> Vec<[f32; 3]> {
             [0.0, 0.0, 0.0]
         })
         .collect()
+}
+
+fn enable_textured_matcaps(model: &mut ModelAsset) {
+    for (matcap, texture) in model
+        .material_matcaps
+        .iter_mut()
+        .zip(model.material_matcap_textures.iter())
+    {
+        if texture.is_some() && matcap.iter().all(|channel| *channel <= 0.0) {
+            *matcap = [1.0, 1.0, 1.0];
+        }
+    }
+}
+
+fn material_matcap_textures(document: &gltf::Document) -> Vec<Option<usize>> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                if let Some(index) = vrm1_matcap_texture(document, mtoon) {
+                    return Some(index);
+                }
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(index) = vrm0_matcap_texture(document, item) {
+                        return Some(index);
+                    }
+                }
+            }
+            None
+        })
+        .collect()
+}
+
+fn vrm1_matcap_texture(document: &gltf::Document, mtoon: &Value) -> Option<usize> {
+    let texture_index = mtoon
+        .get("matcapTexture")
+        .and_then(|texture| texture.get("index"))
+        .and_then(Value::as_u64)? as usize;
+    texture_source_index(document, texture_index)
+}
+
+fn vrm0_matcap_texture(document: &gltf::Document, item: &Value) -> Option<usize> {
+    let texture_index = item
+        .pointer("/textureProperties/_SphereAdd")
+        .or_else(|| item.pointer("/textureProperties/SphereAdd"))
+        .and_then(Value::as_u64)? as usize;
+    texture_source_index(document, texture_index)
 }
 
 fn material_outlines(document: &gltf::Document) -> Vec<[f32; 3]> {
