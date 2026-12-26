@@ -3,10 +3,11 @@ use upap_render::{
     load_model, write_demo_textured_vrm, write_demo_textured_vrm1,
     write_demo_textured_vrm1_emission, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_material,
-    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_rim, write_demo_textured_vrm1_shade,
-    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
-    write_demo_textured_vrm_emission, write_demo_textured_vrm_look, write_demo_textured_vrm_matcap,
-    write_demo_textured_vrm_material, write_demo_textured_vrm_outline, write_demo_textured_vrm_rim,
+    write_demo_textured_vrm1_normal, write_demo_textured_vrm1_outline,
+    write_demo_textured_vrm1_rim, write_demo_textured_vrm1_shade, write_demo_textured_vrm1_skinned,
+    write_demo_textured_vrm1_uv, write_demo_textured_vrm_emission, write_demo_textured_vrm_look,
+    write_demo_textured_vrm_matcap, write_demo_textured_vrm_material,
+    write_demo_textured_vrm_normal, write_demo_textured_vrm_outline, write_demo_textured_vrm_rim,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
     PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
@@ -128,6 +129,18 @@ fn fixture_outline_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_outline_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-outline-{name}.vrm"));
     write_demo_textured_vrm1_outline(&path).unwrap();
+    path
+}
+
+fn fixture_normal_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-normal-{name}.vrm"));
+    write_demo_textured_vrm_normal(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_normal_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-normal-{name}.vrm"));
+    write_demo_textured_vrm1_normal(&path).unwrap();
     path
 }
 
@@ -580,6 +593,56 @@ fn vrm1_expression_outline_changes_the_frame() {
     let smiled = renderer.render("vrm", &mapped, DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let mut speaking = BTreeMap::new();
     speaking.insert("A".into(), 1.0);
+    let spoken = renderer.render("vrm", &speaking, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), smiled.checksum());
+    assert_ne!(idle.checksum(), spoken.checksum());
+}
+
+#[test]
+fn vrm_morph_normal_deltas_change_the_frame() {
+    let path = fixture_normal_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model.primitives.iter().any(|primitive| {
+        primitive.morphs.iter().any(|morph| {
+            morph.name == "A"
+                && morph
+                    .normal_deltas
+                    .iter()
+                    .any(|delta| delta.iter().any(|channel| channel.abs() > 0.0))
+        })
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut speaking = BTreeMap::new();
+    speaking.insert("A".into(), 1.0);
+    let spoken = renderer.render("vrm", &speaking, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), smiled.checksum());
+    assert_ne!(idle.checksum(), spoken.checksum());
+}
+
+#[test]
+fn vrm1_morph_normal_deltas_change_the_frame() {
+    let path = fixture_vrm1_normal_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model.primitives.iter().any(|primitive| {
+        primitive.morphs.iter().any(|morph| {
+            morph.name == "A"
+                && morph
+                    .normal_deltas
+                    .iter()
+                    .any(|delta| delta.iter().any(|channel| channel.abs() > 0.0))
+        })
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut mapped = BTreeMap::new();
+    mapped.insert("happy".into(), 1.0);
+    let smiled = renderer.render("vrm", &mapped, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut speaking = BTreeMap::new();
+    speaking.insert("aa".into(), 1.0);
     let spoken = renderer.render("vrm", &speaking, DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(idle.checksum(), smiled.checksum());
     assert_ne!(idle.checksum(), spoken.checksum());

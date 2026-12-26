@@ -40,6 +40,7 @@ pub struct TextureImage {
 pub struct MorphTarget {
     pub name: String,
     pub position_deltas: Vec<[f32; 3]>,
+    pub normal_deltas: Vec<[f32; 3]>,
 }
 
 #[derive(Debug, Clone)]
@@ -333,6 +334,9 @@ pub fn deform_model(
                             if let Some(delta) = morph.position_deltas.get(index) {
                                 pos += Vec3::from_array(*delta) * *weight;
                             }
+                            if let Some(delta) = morph.normal_deltas.get(index) {
+                                normal += Vec3::from_array(*delta) * *weight;
+                            }
                         }
                     }
                 }
@@ -438,12 +442,18 @@ fn load_primitive(
         } else {
             vec![[0.0, 0.0, 0.0]; positions.len()]
         };
+        let normal_deltas = if let Some(normals) = target.1 {
+            normals.collect()
+        } else {
+            vec![[0.0, 0.0, 0.0]; positions.len()]
+        };
         morphs.push(MorphTarget {
             name: morph_names
                 .get(index)
                 .cloned()
                 .unwrap_or_else(|| format!("morph{index}")),
             position_deltas: deltas,
+            normal_deltas,
         });
     }
     let skin =
