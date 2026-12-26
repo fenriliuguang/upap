@@ -519,6 +519,44 @@ pub fn write_demo_textured_vrm1_matcap_texture_zero(path: impl AsRef<Path>) -> R
         .map_err(|err| err.to_string())
 }
 
+pub fn demo_textured_vrm_emission_multiply_glb() -> Vec<u8> {
+    emission_multiply_glb(false, 255)
+}
+
+pub fn demo_textured_vrm_emission_multiply_zero_glb() -> Vec<u8> {
+    emission_multiply_glb(false, 0)
+}
+
+pub fn demo_textured_vrm1_emission_multiply_glb() -> Vec<u8> {
+    emission_multiply_glb(true, 255)
+}
+
+pub fn demo_textured_vrm1_emission_multiply_zero_glb() -> Vec<u8> {
+    emission_multiply_glb(true, 0)
+}
+
+pub fn write_demo_textured_vrm_emission_multiply(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_emission_multiply_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_emission_multiply_zero(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_emission_multiply_zero_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_emission_multiply(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_emission_multiply_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_emission_multiply_zero(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_emission_multiply_zero_glb())
+        .map_err(|err| err.to_string())
+}
+
 pub fn demo_textured_vrm_normal_glb() -> Vec<u8> {
     normal_glb(false)
 }
@@ -2520,6 +2558,155 @@ fn matcap_texture_png(value: u8) -> Vec<u8> {
     image
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
         .expect("encode matcap texture png");
+    png
+}
+
+fn emission_multiply_glb(vrm1: bool, value: u8) -> Vec<u8> {
+    let png = face_png();
+    let multiply = emission_multiply_png(value);
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let morph_a: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [-0.08, -0.28, 0.0],
+        [0.08, -0.28, 0.0],
+    ];
+    let morph_blink: [[f32; 3]; 4] = [
+        [0.0, -0.18, 0.0],
+        [0.0, -0.18, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+    ];
+
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    let morph_a_offset = push_f32s(&mut bin, morph_a.iter().flatten().copied());
+    let morph_blink_offset = push_f32s(&mut bin, morph_blink.iter().flatten().copied());
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+    let multiply_offset = bin.len();
+    bin.extend_from_slice(&multiply);
+    pad4(&mut bin);
+
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-emission-multiply" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [
+            { "name": "Root", "children": [1] },
+            { "mesh": 0, "name": "Face" }
+        ],
+        "meshes": [{
+            "name": "Face",
+            "weights": [0.0, 0.0],
+            "extras": { "targetNames": ["A", "Blink_L"] },
+            "primitives": [{
+                "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+                "indices": 3,
+                "material": 0,
+                "targets": [{ "POSITION": 4 }, { "POSITION": 5 }]
+            }]
+        }],
+        "materials": [{
+            "name": "FaceMat",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0
+            },
+            "emissiveFactor": [0.95, 0.42, 0.18],
+            "emissiveTexture": { "index": 1 }
+        }],
+        "textures": [{ "source": 0 }, { "source": 1 }],
+        "images": [
+            { "bufferView": 6, "mimeType": "image/png" },
+            { "bufferView": 7, "mimeType": "image/png" }
+        ],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" },
+            { "bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 5, "componentType": 5126, "count": 4, "type": "VEC3" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": morph_a_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": morph_blink_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": png_offset, "byteLength": png.len() },
+            { "buffer": 0, "byteOffset": multiply_offset, "byteLength": multiply.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon"]);
+        json["materials"][0]["extensions"] = json!({
+            "VRMC_materials_mtoon": {
+                "specVersion": "1.0"
+            }
+        });
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 Emission Multiply" },
+                "expressions": {
+                    "preset": {
+                        "aa": { "morphTargetBinds": [{ "node": 1, "index": 0, "weight": 1.0 }] },
+                        "blinkLeft": { "morphTargetBinds": [{ "node": 1, "index": 1, "weight": 1.0 }] }
+                    }
+                }
+            }
+        });
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        json["extensions"] = json!({
+            "VRM": {
+                "meta": { "title": "Demo Textured VRM Emission Multiply" },
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "vectorProperties": {
+                        "_EmissionColor": [0.95, 0.42, 0.18, 1.0]
+                    },
+                    "textureProperties": {
+                        "_EmissionMap": 1
+                    }
+                }],
+                "blendShapeMaster": {
+                    "blendShapeGroups": [
+                        { "name": "A", "presetName": "a", "binds": [{ "mesh": 0, "index": 0, "weight": 100 }] },
+                        { "name": "Blink_L", "presetName": "blink_l", "binds": [{ "mesh": 0, "index": 1, "weight": 100 }] }
+                    ]
+                }
+            }
+        });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
+fn emission_multiply_png(value: u8) -> Vec<u8> {
+    let image = RgbaImage::from_pixel(64, 64, Rgba([value, value, value, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode emission multiply png");
     png
 }
 

@@ -10,6 +10,7 @@ struct Uniforms {
 @group(0) @binding(3) var shade_tex: texture_2d<f32>;
 @group(0) @binding(4) var rim_tex: texture_2d<f32>;
 @group(0) @binding(5) var matcap_tex: texture_2d<f32>;
+@group(0) @binding(6) var emission_tex: texture_2d<f32>;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -61,6 +62,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let shade_mul = textureSample(shade_tex, albedo_samp, input.uv).rgb;
     let tint = mix(vec3<f32>(1.0), input.shade * shade_mul, shadow);
     let albedo = textureSample(albedo_tex, albedo_samp, input.uv) * input.color;
+    let emission_mul = textureSample(emission_tex, albedo_samp, input.uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
     let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0), 0.0, 1.0), 2.0);
     let rim_mul = textureSample(rim_tex, albedo_samp, input.uv).rgb;
@@ -69,7 +71,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         matcap_sample = textureSample(matcap_tex, albedo_samp, sphere_matcap_uv(normal)).rgb;
     }
     return vec4<f32>(
-        albedo.rgb * lambert * tint + input.emission + input.rim * rim_mul * rim_factor + input.matcap * matcap_sample,
+        albedo.rgb * lambert * tint + input.emission * emission_mul + input.rim * rim_mul * rim_factor + input.matcap * matcap_sample,
         albedo.a,
     );
 }
