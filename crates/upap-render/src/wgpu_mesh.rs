@@ -93,6 +93,16 @@ impl WgpuRenderer {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -417,6 +427,10 @@ impl WgpuRenderer {
             .texture
             .and_then(|index| self.textures.get(index))
             .unwrap_or(&self.white);
+        let shade_texture = mesh
+            .shade_texture
+            .and_then(|index| self.textures.get(index))
+            .unwrap_or(&self.white);
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("upap-bind"),
             layout: &self.bind_layout,
@@ -432,6 +446,10 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&shade_texture.view),
                 },
             ],
         });

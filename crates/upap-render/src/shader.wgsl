@@ -7,6 +7,7 @@ struct Uniforms {
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 @group(0) @binding(1) var albedo_tex: texture_2d<f32>;
 @group(0) @binding(2) var albedo_samp: sampler;
+@group(0) @binding(3) var shade_tex: texture_2d<f32>;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -52,7 +53,8 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let light = normalize(uniforms.light_dir.xyz);
     let lambert = max(dot(normal, light), 0.18);
     let shadow = clamp(1.0 - lambert, 0.0, 1.0);
-    let tint = mix(vec3<f32>(1.0), input.shade, shadow);
+    let shade_mul = textureSample(shade_tex, albedo_samp, input.uv).rgb;
+    let tint = mix(vec3<f32>(1.0), input.shade * shade_mul, shadow);
     let albedo = textureSample(albedo_tex, albedo_samp, input.uv) * input.color;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
     let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0), 0.0, 1.0), 2.0);

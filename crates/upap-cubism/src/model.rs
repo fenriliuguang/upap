@@ -162,6 +162,7 @@ impl CubismModel {
                     .map(|index| u32::from(*index))
                     .collect(),
                 texture: usize::try_from(drawable.texture).ok(),
+                shade_texture: None,
             });
         }
         if meshes.is_empty() {

@@ -23,6 +23,7 @@ pub fn render_meshes(
     }
     for mesh in meshes {
         let texture = mesh.texture.and_then(|index| textures.get(index));
+        let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -35,6 +36,7 @@ pub fn render_meshes(
                     light,
                     camera,
                     texture,
+                    shade_texture,
                 },
                 a,
                 b,
@@ -56,6 +58,7 @@ struct RasterCtx<'a> {
     light: Vec3,
     camera: Vec3,
     texture: Option<&'a TextureImage>,
+    shade_texture: Option<&'a TextureImage>,
 }
 
 fn raster_triangle(
@@ -70,6 +73,7 @@ fn raster_triangle(
     let light = ctx.light;
     let camera = ctx.camera;
     let texture = ctx.texture;
+    let shade_texture = ctx.shade_texture;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
     let pc = project(view_proj, c.position, frame.width, frame.height);
@@ -123,9 +127,11 @@ fn raster_triangle(
             let emission = Vec3::from_array(a.emission) * b0
                 + Vec3::from_array(b.emission) * b1
                 + Vec3::from_array(c.emission) * b2;
-            let shade = Vec3::from_array(a.shade) * b0
+            let shade_mul = sample(shade_texture, uv);
+            let shade = (Vec3::from_array(a.shade) * b0
                 + Vec3::from_array(b.shade) * b1
-                + Vec3::from_array(c.shade) * b2;
+                + Vec3::from_array(c.shade) * b2)
+                * Vec3::new(shade_mul.x, shade_mul.y, shade_mul.z);
             let rim = Vec3::from_array(a.rim) * b0
                 + Vec3::from_array(b.rim) * b1
                 + Vec3::from_array(c.rim) * b2;
