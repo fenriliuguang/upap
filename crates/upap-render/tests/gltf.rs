@@ -1345,14 +1345,10 @@ fn vrm1_rim_lighting_mix_changes_the_frame() {
 
 #[test]
 fn outline_lighting_mix_matches_mtoon_formula() {
-    assert_eq!(
-        outline_lighting_mix([0.25, 0.5, 0.75], 0.0),
-        [1.0, 1.0, 1.0]
-    );
-    assert_eq!(
-        outline_lighting_mix([0.25, 0.5, 0.75], 1.0),
-        [0.25, 0.5, 0.75]
-    );
+    // MToon mixes the outline with the surface shading result, not the lighting factor.
+    let surface = [0.25, 0.5, 0.75];
+    assert_eq!(outline_lighting_mix(surface, 0.0), [1.0, 1.0, 1.0]);
+    assert_eq!(outline_lighting_mix(surface, 1.0), surface);
     let mixed = outline_lighting_mix([0.2, 0.4, 0.6], 0.5);
     assert!((mixed[0] - 0.6).abs() < 1e-5);
     assert!((mixed[1] - 0.7).abs() < 1e-5);

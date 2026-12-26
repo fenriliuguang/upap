@@ -19,6 +19,11 @@ pub fn render_meshes(
     let light = Vec3::new(-0.35, 0.55, 0.75).normalize();
     let camera = Vec3::new(0.0, 0.12, 2.6);
     for mesh in outline_meshes(meshes) {
+        let texture = mesh.texture.and_then(|index| textures.get(index));
+        let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
+        let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
+        let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
+        let emission_texture = mesh.emission_texture.and_then(|index| textures.get(index));
         let shading_shift_texture = mesh
             .shading
             .shift_texture
@@ -41,11 +46,18 @@ pub fn render_meshes(
                     depth: &mut depth,
                     view_proj,
                     light,
+                    camera,
+                    texture,
+                    shade_texture,
+                    rim_texture,
+                    matcap_texture,
+                    emission_texture,
                     shading_shift_texture,
                     shading_grade_texture,
                     uv_animation: mesh.uv_animation,
                     uv_mask_texture,
                     shading: mesh.shading,
+                    rim_shape: mesh.rim_shape,
                     outline_lighting_mix: mesh.outline_lighting_mix,
                     time,
                 },
@@ -314,11 +326,18 @@ struct OutlineRasterCtx<'a> {
     depth: &'a mut [f32],
     view_proj: glam::Mat4,
     light: Vec3,
+    camera: Vec3,
+    texture: Option<&'a TextureImage>,
+    shade_texture: Option<&'a TextureImage>,
+    rim_texture: Option<&'a TextureImage>,
+    matcap_texture: Option<&'a TextureImage>,
+    emission_texture: Option<&'a TextureImage>,
     shading_shift_texture: Option<&'a TextureImage>,
     shading_grade_texture: Option<&'a TextureImage>,
     uv_animation: crate::model::MaterialUvAnimation,
     uv_mask_texture: Option<&'a TextureImage>,
     shading: crate::model::MaterialShading,
+    rim_shape: crate::model::MaterialRimShape,
     outline_lighting_mix: crate::model::MaterialOutlineLightingMix,
     time: f32,
 }
@@ -333,11 +352,18 @@ fn raster_outline_triangle(
     let depth = &mut *ctx.depth;
     let view_proj = ctx.view_proj;
     let light = ctx.light;
+    let camera = ctx.camera;
+    let texture = ctx.texture;
+    let shade_texture = ctx.shade_texture;
+    let rim_texture = ctx.rim_texture;
+    let matcap_texture = ctx.matcap_texture;
+    let emission_texture = ctx.emission_texture;
     let shading_shift_texture = ctx.shading_shift_texture;
     let shading_grade_texture = ctx.shading_grade_texture;
     let uv_animation = ctx.uv_animation;
     let uv_mask_texture = ctx.uv_mask_texture;
     let shading_params = ctx.shading;
+    let rim_shape = ctx.rim_shape;
     let mix = ctx.outline_lighting_mix;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
@@ -379,9 +405,9 @@ fn raster_outline_triangle(
                 continue;
             }
             depth[index] = z;
-            let color = Vec4::from_array(a.color) * b0
-                + Vec4::from_array(b.color) * b1
-                + Vec4::from_array(c.color) * b2;
+            let outline = Vec3::from_array(a.outline) * b0
+                + Vec3::from_array(b.outline) * b1
+                + Vec3::from_array(c.outline) * b2;
             let uv = [
                 a.uv[0] * b0 + b.uv[0] * b1 + c.uv[0] * b2,
                 a.uv[1] * b0 + b.uv[1] * b1 + c.uv[1] * b2,
@@ -396,7 +422,31 @@ fn raster_outline_triangle(
                 + Vec3::from_array(b.normal) * b1
                 + Vec3::from_array(c.normal) * b2)
                 .normalize_or_zero();
-            let lighting = if shading_params.enabled {
+            let color = Vec4::from_array(a.color) * b0
+                + Vec4::from_array(b.color) * b1
+                + Vec4::from_array(c.color) * b2;
+            let emission_mul = sample(emission_texture, uv);
+            let emission = (Vec3::from_array(a.emission) * b0
+                + Vec3::from_array(b.emission) * b1
+                + Vec3::from_array(c.emission) * b2)
+                * Vec3::new(emission_mul.x, emission_mul.y, emission_mul.z);
+            let shade_mul = sample(shade_texture, uv);
+            let shade = (Vec3::from_array(a.shade) * b0
+                + Vec3::from_array(b.shade) * b1
+                + Vec3::from_array(c.shade) * b2)
+                * Vec3::new(shade_mul.x, shade_mul.y, shade_mul.z);
+            let rim_mul = sample(rim_texture, uv);
+            let rim = Vec3::from_array(a.rim) * b0
+                + Vec3::from_array(b.rim) * b1
+                + Vec3::from_array(c.rim) * b2;
+            let matcap = Vec3::from_array(a.matcap) * b0
+                + Vec3::from_array(b.matcap) * b1
+                + Vec3::from_array(c.matcap) * b2;
+            let world = Vec3::from_array(a.position) * b0
+                + Vec3::from_array(b.position) * b1
+                + Vec3::from_array(c.position) * b2;
+            let albedo = sample(texture, uv) * color;
+            let (lit, lighting) = if shading_params.enabled {
                 let shading = if shading_params.vrm0 {
                     let texture_r = shading_grade_texture
                         .map(|texture| sample_shift_r(texture, uv))
@@ -415,16 +465,54 @@ fn raster_outline_triangle(
                     }
                     mtoon_shading(normal.dot(light), shift, toony)
                 };
-                Vec3::splat(shading)
+                let lighting = Vec3::splat(shading);
+                let shade_term =
+                    Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
+                (
+                    shade_term.lerp(Vec3::new(albedo.x, albedo.y, albedo.z), shading),
+                    lighting,
+                )
             } else {
-                Vec3::splat(normal.dot(light).max(0.18))
+                let lambert = normal.dot(light).max(0.18);
+                let shadow = (1.0 - lambert).clamp(0.0, 1.0);
+                let tint = Vec3::ONE.lerp(shade, shadow);
+                let lighting = Vec3::splat(lambert);
+                (
+                    Vec3::new(
+                        albedo.x * lambert * tint.x,
+                        albedo.y * lambert * tint.y,
+                        albedo.z * lambert * tint.z,
+                    ),
+                    lighting,
+                )
             };
+            let mut surface = lit;
+            if mix.vrm1 {
+                let view = (camera - world).normalize_or_zero();
+                let (rim_fresnel, rim_lift) = rim_shape.factors();
+                let rim_factor = parametric_rim(normal.dot(view), rim_fresnel, rim_lift);
+                let rim_light = Vec3::from_array(rim_lighting_mix(
+                    lighting.to_array(),
+                    rim_shape.lighting_mix_factor(),
+                ));
+                let matcap_sample = if matcap_texture.is_some() {
+                    let sampled = sample(matcap_texture, sphere_matcap_uv(normal, camera));
+                    Vec3::new(sampled.x, sampled.y, sampled.z)
+                } else {
+                    Vec3::splat(sphere_matcap(normal, camera))
+                };
+                let rim_mul = Vec3::new(rim_mul.x, rim_mul.y, rim_mul.z);
+                let parametric_rim = rim * rim_factor;
+                let matcap_term = matcap * matcap_sample;
+                let rim_term = (parametric_rim + matcap_term) * rim_mul * rim_light;
+                surface = lit + emission + rim_term;
+            }
             let outline_light =
-                Vec3::from_array(outline_lighting_mix(lighting.to_array(), mix.factor()));
+                Vec3::from_array(outline_lighting_mix(surface.to_array(), mix.factor()));
             frame.pixels[index] = rgb(
-                (color.x * outline_light.x * 255.0).clamp(0.0, 255.0) as u8,
-                (color.y * outline_light.y * 255.0).clamp(0.0, 255.0) as u8,
-                (color.z * outline_light.z * 255.0).clamp(0.0, 255.0) as u8,
+                (outline.x * outline_light.x * 255.0).clamp(0.0, 255.0) as u8,
+                (outline.y * outline_light.y * 255.0).clamp(0.0, 255.0) as u8,
+                (outline.z * outline_light.z * 255.0).clamp(0.0, 255.0) as u8,
             );
         }
     }

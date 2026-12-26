@@ -406,21 +406,20 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                     expanded.position = (position + direction * vertex.outline_width.max(0.0)
                         - Vec3::Z * 0.002)
                         .to_array();
-                    expanded.color = [vertex.outline[0], vertex.outline[1], vertex.outline[2], 1.0];
                     expanded
                 })
                 .collect();
             Some(DrawMesh {
                 vertices,
                 indices: mesh.indices.clone(),
-                texture: None,
+                texture: mesh.texture,
                 shade_texture: mesh.shade_texture,
-                rim_texture: None,
-                matcap_texture: None,
-                emission_texture: None,
+                rim_texture: mesh.rim_texture,
+                matcap_texture: mesh.matcap_texture,
+                emission_texture: mesh.emission_texture,
                 uv_animation: mesh.uv_animation,
                 shading: mesh.shading,
-                rim_shape: MaterialRimShape::default(),
+                rim_shape: mesh.rim_shape,
                 outline_lighting_mix: mesh.outline_lighting_mix,
             })
         })
@@ -1615,8 +1614,8 @@ pub fn rim_lighting_mix(lighting: [f32; 3], mix: f32) -> [f32; 3] {
     lighting_mix(lighting, mix)
 }
 
-pub fn outline_lighting_mix(lighting: [f32; 3], mix: f32) -> [f32; 3] {
-    lighting_mix(lighting, mix)
+pub fn outline_lighting_mix(surface_shading: [f32; 3], mix: f32) -> [f32; 3] {
+    lighting_mix(surface_shading, mix)
 }
 
 fn lighting_mix(lighting: [f32; 3], mix: f32) -> [f32; 3] {
