@@ -13,7 +13,10 @@ mod raster;
 mod scene;
 mod wgpu_mesh;
 
-pub use fixture::{demo_textured_vrm_glb, write_demo_textured_vrm};
+pub use fixture::{
+    demo_textured_vrm1_glb, demo_textured_vrm_glb, write_demo_textured_vrm,
+    write_demo_textured_vrm1,
+};
 pub use model::{load_model, DrawMesh, DrawVertex, ModelAsset, TextureImage};
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};

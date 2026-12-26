@@ -3,6 +3,7 @@
 //! loads the same file for textured mesh playback.
 
 mod inspect;
+mod names;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -25,6 +26,7 @@ pub struct VrmPuppet {
     mapping: Mapping,
     native: BTreeMap<String, f32>,
     split_eyes: bool,
+    available: Vec<String>,
 }
 
 impl VrmPuppet {
@@ -41,12 +43,19 @@ impl VrmPuppet {
         let mut puppet = Self::new(info.split_eyes, mapping);
         puppet.capabilities.puppet.id = info.id;
         puppet.capabilities.puppet.name = info.name;
+        puppet.available = info.blendshapes.clone();
         if !info.blendshapes.is_empty() {
             puppet.retain_available_blendshapes(&info.blendshapes);
         }
         puppet.retain_available_expressions(&info.blendshapes);
         prune_degrade_rules(&mut puppet.capabilities);
         Ok(puppet)
+    }
+
+    fn resolve_native(&self, mapped: &str) -> String {
+        names::available_name(&self.available, mapped)
+            .unwrap_or(mapped)
+            .to_string()
     }
 
     fn retain_available_expressions(&mut self, blendshapes: &[String]) {
@@ -58,10 +67,10 @@ impl VrmPuppet {
             if !action.id.starts_with("expression.") {
                 return true;
             }
-            mapping
-                .expressions
-                .get(&action.id)
-                .is_some_and(|target| expression_matches(blendshapes, &action.id, &target.native))
+            mapping.expressions.get(&action.id).is_some_and(|target| {
+                expression_matches(blendshapes, &action.id, &target.native)
+                    || names::available_name(blendshapes, &target.native).is_some()
+            })
         });
     }
 
@@ -71,11 +80,11 @@ impl VrmPuppet {
             if channel.id.starts_with("head.") || channel.id.starts_with("gaze.") {
                 return true;
             }
-            mapping.channels.get(&channel.id).is_some_and(|target| {
-                blendshapes
-                    .iter()
-                    .any(|name| name.eq_ignore_ascii_case(&target.native))
-            }) || channel.id == "eye.open"
+            mapping
+                .channels
+                .get(&channel.id)
+                .is_some_and(|target| names::available_name(blendshapes, &target.native).is_some())
+                || channel.id == "eye.open"
         });
         for viseme in upap_proto::vocab::VISEMES {
             if self.capabilities.channel(viseme).is_none()
@@ -187,6 +196,7 @@ impl VrmPuppet {
             mapping,
             native: BTreeMap::new(),
             split_eyes,
+            available: Vec::new(),
         }
     }
 }
@@ -200,16 +210,19 @@ impl PuppetBackend for VrmPuppet {
         let mut native = BTreeMap::new();
         for (channel, value) in &pose.channels {
             if channel == "eye.open" && !self.split_eyes {
-                native.insert("Blink".into(), 1.0 - *value);
+                native.insert(self.resolve_native("Blink"), 1.0 - *value);
                 continue;
             }
             if let Some(target) = self.mapping.channels.get(channel) {
-                native.insert(target.native.clone(), target.bias + *value * target.scale);
+                native.insert(
+                    self.resolve_native(&target.native),
+                    target.bias + *value * target.scale,
+                );
             }
         }
         if let Some(expression) = &pose.expression {
             if let Some(target) = self.mapping.expressions.get(expression) {
-                native.insert(target.native.clone(), 1.0);
+                native.insert(self.resolve_native(&target.native), 1.0);
             }
         }
         self.native = native.clone();

@@ -1,11 +1,18 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    load_model, write_demo_textured_vrm, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    load_model, write_demo_textured_vrm, write_demo_textured_vrm1, PuppetRenderer, RenderKind,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-{name}.vrm"));
     write_demo_textured_vrm(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-{name}.vrm"));
+    write_demo_textured_vrm1(&path).unwrap();
     path
 }
 
@@ -46,6 +53,29 @@ fn textured_renderer_changes_with_mouth_and_blink() {
         let g = (pixel >> 8) & 0xff;
         r > 140 && g > 80 && g < 220
     }));
+}
+
+#[test]
+fn vrm1_node_binds_and_preset_aliases_drive_the_mesh() {
+    let path = fixture_vrm1_path("draw");
+    let model = load_model(&path).unwrap();
+    assert_eq!(model.primitives[0].mesh_index, 0);
+    assert_eq!(model.primitives[0].node_index, 1);
+    assert!(model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "aa")
+            && group.binds.iter().any(|bind| bind.mesh_index == 0)
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut mapped = BTreeMap::new();
+    mapped.insert("A".into(), 1.0);
+    mapped.insert("Blink_L".into(), 1.0);
+    let spoken = renderer.render("vrm", &mapped, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut preset = BTreeMap::new();
+    preset.insert("aa".into(), 1.0);
+    let preset_spoken = renderer.render("vrm", &preset, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), spoken.checksum());
+    assert_ne!(idle.checksum(), preset_spoken.checksum());
 }
 
 #[test]

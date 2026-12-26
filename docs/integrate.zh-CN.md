@@ -26,7 +26,7 @@
 ## 适配器
 
 - Live2D：默认映射见 `adapters/live2d/mapping.default.json`。可用 `--live2d` 读取 `model3.json` / `cdi3.json`。
-- VRM：默认映射见 `adapters/vrm/mapping.default.json`。可用 `--vrm` 读取 `.vrm` 或 GLB，检查能力并加载贴图网格。
+- VRM：默认映射见 `adapters/vrm/mapping.default.json`。可用 `--vrm` 读取 `.vrm` 或 GLB，检查 VRM 0.x / VRM 1.0 能力并加载贴图网格。
 - 第三方后端：使用 `sdk/adapter` 的 `Mapping`、`face_capabilities` 和 `MappedPuppet`。
 - 自定义映射：`--mapping path/to/mapping.json`
 

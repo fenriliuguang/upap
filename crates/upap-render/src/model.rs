@@ -19,6 +19,7 @@ pub struct MorphTarget {
 #[derive(Debug, Clone)]
 pub struct MeshPrimitive {
     pub mesh_index: usize,
+    pub node_index: usize,
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
@@ -156,6 +157,7 @@ fn visit_node(
                 continue;
             }
             out.push(load_primitive(
+                node.index(),
                 mesh.index(),
                 &primitive,
                 &names,
@@ -171,6 +173,7 @@ fn visit_node(
 }
 
 fn load_primitive(
+    node_index: usize,
     mesh_index: usize,
     primitive: &gltf::Primitive<'_>,
     morph_names: &[String],
@@ -235,6 +238,7 @@ fn load_primitive(
         .map(|info| info.texture().source().index());
     Ok(MeshPrimitive {
         mesh_index,
+        node_index,
         positions,
         normals,
         uvs,
@@ -269,7 +273,7 @@ fn blend_groups(document: &gltf::Document) -> Vec<BlendGroup> {
         collect_vrm0_groups(vrm, &mut groups);
     }
     if let Some(vrm) = extensions.get("VRMC_vrm") {
-        collect_vrm1_groups(vrm, &mut groups);
+        collect_vrm1_groups(document, vrm, &mut groups);
     }
     groups
 }
@@ -285,10 +289,14 @@ fn collect_vrm0_groups(vrm: &Value, out: &mut Vec<BlendGroup>) {
         let mut names = Vec::new();
         if let Some(name) = group.get("name").and_then(Value::as_str) {
             names.push(name.to_string());
+            names.extend(vrm_aliases(name).iter().map(|alias| (*alias).to_string()));
         }
         if let Some(preset) = group.get("presetName").and_then(Value::as_str) {
             names.push(preset.to_string());
+            names.extend(vrm_aliases(preset).iter().map(|alias| (*alias).to_string()));
         }
+        names.sort();
+        names.dedup();
         let mut binds = Vec::new();
         if let Some(items) = group.get("binds").and_then(Value::as_array) {
             for bind in items {
@@ -309,7 +317,7 @@ fn collect_vrm0_groups(vrm: &Value, out: &mut Vec<BlendGroup>) {
     }
 }
 
-fn collect_vrm1_groups(vrm: &Value, out: &mut Vec<BlendGroup>) {
+fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<BlendGroup>) {
     for key in ["preset", "custom"] {
         let Some(map) = vrm
             .pointer(&format!("/expressions/{key}"))
@@ -318,23 +326,39 @@ fn collect_vrm1_groups(vrm: &Value, out: &mut Vec<BlendGroup>) {
             continue;
         };
         for (name, expression) in map {
+            let mut names = vec![name.clone()];
+            names.extend(vrm_aliases(name).iter().map(|alias| (*alias).to_string()));
+            names.sort();
+            names.dedup();
             let mut binds = Vec::new();
             if let Some(items) = expression.get("morphTargetBinds").and_then(Value::as_array) {
                 for bind in items {
+                    let Some(node_index) = bind.get("node").and_then(Value::as_u64) else {
+                        continue;
+                    };
+                    let Some(mesh_index) = mesh_index_for_node(document, node_index as usize)
+                    else {
+                        continue;
+                    };
                     binds.push(BlendBind {
-                        mesh_index: bind.get("node").and_then(Value::as_u64).unwrap_or(0) as usize,
+                        mesh_index,
                         morph_index: bind.get("index").and_then(Value::as_u64).unwrap_or(0)
                             as usize,
                         weight: bind.get("weight").and_then(Value::as_f64).unwrap_or(1.0) as f32,
                     });
                 }
             }
-            out.push(BlendGroup {
-                names: vec![name.clone()],
-                binds,
-            });
+            out.push(BlendGroup { names, binds });
         }
     }
+}
+
+fn mesh_index_for_node(document: &gltf::Document, node_index: usize) -> Option<usize> {
+    document
+        .nodes()
+        .find(|node| node.index() == node_index)
+        .and_then(|node| node.mesh())
+        .map(|mesh| mesh.index())
 }
 
 fn morph_weights(
@@ -383,12 +407,44 @@ fn morph_weights(
 }
 
 fn lookup_native(native: &BTreeMap<String, f32>, name: &str) -> Option<f32> {
+    lookup_exact(native, name).or_else(|| {
+        vrm_aliases(name)
+            .iter()
+            .find_map(|alias| lookup_exact(native, alias))
+    })
+}
+
+fn lookup_exact(native: &BTreeMap<String, f32>, name: &str) -> Option<f32> {
     native.get(name).copied().or_else(|| {
         native
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
             .map(|(_, value)| *value)
     })
+}
+
+fn vrm_aliases(name: &str) -> &'static [&'static str] {
+    const GROUPS: &[&[&str]] = &[
+        &["A", "aa", "a"],
+        &["I", "ih", "i"],
+        &["U", "ou", "u"],
+        &["E", "ee", "e"],
+        &["O", "oh", "o"],
+        &["Blink", "blink"],
+        &["Blink_L", "blinkLeft", "blink_l"],
+        &["Blink_R", "blinkRight", "blink_r"],
+        &["happy", "joy", "Joy"],
+        &["sad", "sorrow", "Sorrow"],
+        &["angry", "Angry"],
+        &["surprised", "Surprised"],
+        &["relaxed", "fun", "Fun"],
+        &["neutral", "Neutral"],
+    ];
+    GROUPS
+        .iter()
+        .find(|group| group.iter().any(|alias| alias.eq_ignore_ascii_case(name)))
+        .copied()
+        .unwrap_or(&[])
 }
 
 fn fit_transform(model: &ModelAsset) -> (Vec3, f32) {

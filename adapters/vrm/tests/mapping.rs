@@ -95,6 +95,52 @@ fn inspect_omits_missing_mouth_form() {
 }
 
 #[test]
+fn inspects_vrm1_expressions_and_keeps_aliased_channels() {
+    let path = std::env::temp_dir().join("upap-demo-vrm1.vrm.json");
+    std::fs::write(
+        &path,
+        r#"{
+          "extensions": {
+            "VRMC_vrm": {
+              "meta": { "name": "Inspected VRM1" },
+              "expressions": {
+                "preset": {
+                  "aa": {},
+                  "ih": {},
+                  "blinkLeft": {},
+                  "blinkRight": {},
+                  "happy": {}
+                }
+              }
+            }
+          }
+        }"#,
+    )
+    .unwrap();
+    let info = inspect_vrm(&path).unwrap();
+    assert_eq!(info.name, "Inspected VRM1");
+    assert!(info.split_eyes);
+    let mut puppet =
+        VrmPuppet::from_model_path(&path, upap_adapter_vrm::default_mapping()).unwrap();
+    assert!(puppet.capabilities().channel("eye.left.open").is_some());
+    assert!(puppet.capabilities().channel("mouth.aa").is_some());
+    assert!(puppet.capabilities().channel("mouth.open").is_some());
+    assert!(puppet.capabilities().action("expression.happy").is_some());
+    let mut channels = BTreeMap::new();
+    channels.insert("mouth.open".into(), 1.0);
+    channels.insert("eye.left.open".into(), 0.0);
+    puppet.apply_pose(&Pose {
+        channels,
+        expression: Some("expression.happy".into()),
+        action: None,
+    });
+    let native = puppet.native_snapshot();
+    assert!((native["aa"] - 1.0).abs() < 0.001);
+    assert!((native["blinkLeft"] - 1.0).abs() < 0.001);
+    assert!((native["happy"] - 1.0).abs() < 0.001);
+}
+
+#[test]
 fn host_can_wink_without_native_names() {
     let mut runtime = Runtime::new(Box::new(VrmPuppet::demo()));
     runtime.handle(Envelope::new(
