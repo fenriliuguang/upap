@@ -10,8 +10,8 @@
 //! color binds, outline color binds, outline widths, outline width
 //! multiply textures, shade multiply textures, rim multiply
 //! textures, matcap textures, emission multiply textures, UV
-//! animation, MToon shading shift/toony, and shading shift
-//! textures, applies morph normal
+//! animation, MToon shading shift/toony, VRM 0.x shading grade
+//! textures, and VRM 1.0 shading shift textures, applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
 //! adapter is available.
@@ -37,6 +37,7 @@ pub use fixture::{
     demo_textured_vrm1_shade_glb, demo_textured_vrm1_shade_multiply_glb,
     demo_textured_vrm1_shade_multiply_zero_glb, demo_textured_vrm1_shading_base_glb,
     demo_textured_vrm1_shading_glb, demo_textured_vrm1_shading_shift_texture_glb,
+    demo_textured_vrm1_shading_shift_texture_mid_glb,
     demo_textured_vrm1_shading_shift_texture_zero_glb, demo_textured_vrm1_shading_shifted_glb,
     demo_textured_vrm1_skinned_glb, demo_textured_vrm1_uv_animation_glb,
     demo_textured_vrm1_uv_animation_masked_zero_glb, demo_textured_vrm1_uv_animation_rotation_glb,
@@ -52,6 +53,7 @@ pub use fixture::{
     demo_textured_vrm_shade_glb, demo_textured_vrm_shade_multiply_glb,
     demo_textured_vrm_shade_multiply_zero_glb, demo_textured_vrm_shading_base_glb,
     demo_textured_vrm_shading_glb, demo_textured_vrm_shading_shift_texture_glb,
+    demo_textured_vrm_shading_shift_texture_mid_glb,
     demo_textured_vrm_shading_shift_texture_zero_glb, demo_textured_vrm_shading_shifted_glb,
     demo_textured_vrm_skinned_glb, demo_textured_vrm_uv_animation_glb,
     demo_textured_vrm_uv_animation_masked_zero_glb, demo_textured_vrm_uv_animation_rotation_glb,
@@ -70,6 +72,7 @@ pub use fixture::{
     write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
     write_demo_textured_vrm1_shading, write_demo_textured_vrm1_shading_base,
     write_demo_textured_vrm1_shading_shift_texture,
+    write_demo_textured_vrm1_shading_shift_texture_mid,
     write_demo_textured_vrm1_shading_shift_texture_zero, write_demo_textured_vrm1_shading_shifted,
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
     write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
@@ -86,6 +89,7 @@ pub use fixture::{
     write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
     write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_shading,
     write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
+    write_demo_textured_vrm_shading_shift_texture_mid,
     write_demo_textured_vrm_shading_shift_texture_zero, write_demo_textured_vrm_shading_shifted,
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
@@ -93,9 +97,10 @@ pub use fixture::{
 };
 pub use model::{
     animate_uv, convert_vrm0_shading, load_model, mtoon_shading, outline_meshes, outline_visible,
-    sample_shading_shift_texture, sample_uv_animation_mask, DrawMesh, DrawVertex,
-    ExpressionOverride, MaterialOutlineWidth, MaterialShading, MaterialUvAnimation, ModelAsset,
-    OutlineWidthMode, TextureImage, OUTLINE_WIDTH,
+    sample_shading_shift_texture, sample_uv_animation_mask, vrm0_mtoon_shading,
+    vrm0_shading_grade_factor, DrawMesh, DrawVertex, ExpressionOverride, MaterialOutlineWidth,
+    MaterialShading, MaterialUvAnimation, ModelAsset, OutlineWidthMode, TextureImage,
+    OUTLINE_WIDTH,
 };
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};

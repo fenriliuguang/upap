@@ -155,6 +155,8 @@ pub struct MaterialShading {
     pub toony: f32,
     pub shift_texture: Option<usize>,
     pub shift_scale: f32,
+    pub grade_texture: Option<usize>,
+    pub grade_rate: f32,
 }
 
 impl Default for MaterialShading {
@@ -166,6 +168,8 @@ impl Default for MaterialShading {
             toony: 0.9,
             shift_texture: None,
             shift_scale: 1.0,
+            grade_texture: None,
+            grade_rate: 1.0,
         }
     }
 }
@@ -1325,7 +1329,7 @@ fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
                         continue;
                     }
                     let mut shading = vrm0_shading(item);
-                    if let Some((index, scale)) = vrm0_shading_shift_texture(document, item) {
+                    if let Some((index, rate)) = vrm0_shading_grade(document, item) {
                         let slot = shading.get_or_insert(MaterialShading {
                             enabled: true,
                             vrm0: true,
@@ -1333,8 +1337,8 @@ fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
                         });
                         slot.enabled = true;
                         slot.vrm0 = true;
-                        slot.shift_texture = Some(index);
-                        slot.shift_scale = scale;
+                        slot.grade_texture = index;
+                        slot.grade_rate = rate;
                     }
                     if let Some(shading) = shading {
                         return shading;
@@ -1389,17 +1393,43 @@ fn vrm1_shading_shift_texture(document: &gltf::Document, mtoon: &Value) -> Optio
     Some((texture_source_index(document, texture_index)?, scale))
 }
 
-fn vrm0_shading_shift_texture(document: &gltf::Document, item: &Value) -> Option<(usize, f32)> {
-    let texture_index = item
-        .pointer("/textureProperties/_ShadingShiftTexture")
-        .or_else(|| item.pointer("/textureProperties/ShadingShiftTexture"))
-        .and_then(Value::as_u64)? as usize;
-    let scale = item
-        .pointer("/floatProperties/_ShadingShiftTextureScale")
-        .or_else(|| item.pointer("/floatProperties/ShadingShiftTextureScale"))
+fn vrm0_shading_grade(document: &gltf::Document, item: &Value) -> Option<(Option<usize>, f32)> {
+    let texture = item
+        .pointer("/textureProperties/_ShadingGradeTexture")
+        .or_else(|| item.pointer("/textureProperties/ShadingGradeTexture"))
+        .and_then(Value::as_u64)
+        .and_then(|index| texture_source_index(document, index as usize));
+    let rate = item
+        .pointer("/floatProperties/_ShadingGradeRate")
+        .or_else(|| item.pointer("/floatProperties/ShadingGradeRate"))
         .and_then(Value::as_f64)
-        .unwrap_or(1.0) as f32;
-    Some((texture_source_index(document, texture_index)?, scale))
+        .map(|value| value as f32);
+    match (texture, rate) {
+        (None, None) => None,
+        (texture, rate) => Some((texture, rate.unwrap_or(1.0))),
+    }
+}
+
+pub fn vrm0_shading_grade_factor(texture_r: f32, rate: f32) -> f32 {
+    1.0 - rate * (1.0 - texture_r)
+}
+
+pub fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32) -> f32 {
+    let mut light = dot_nl * 0.5 + 0.5;
+    light *= grade;
+    light = light * 2.0 - 1.0;
+    let min_threshold = shift;
+    let max_threshold = (1.0 - toony) + toony * shift;
+    let width = max_threshold - min_threshold;
+    if width.abs() < 1e-5 {
+        if light >= min_threshold {
+            1.0
+        } else {
+            0.0
+        }
+    } else {
+        ((light - min_threshold) / width).clamp(0.0, 1.0)
+    }
 }
 
 pub fn sample_shading_shift_texture(

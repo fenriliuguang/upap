@@ -1,4 +1,7 @@
-use crate::model::{animate_uv, mtoon_shading, outline_meshes, DrawMesh, ModelAsset, TextureImage};
+use crate::model::{
+    animate_uv, mtoon_shading, outline_meshes, vrm0_mtoon_shading, vrm0_shading_grade_factor,
+    DrawMesh, ModelAsset, TextureImage,
+};
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
 
@@ -32,6 +35,10 @@ pub fn render_meshes(
             .shading
             .shift_texture
             .and_then(|index| textures.get(index));
+        let shading_grade_texture = mesh
+            .shading
+            .grade_texture
+            .and_then(|index| textures.get(index));
         let uv_mask_texture = mesh
             .uv_animation
             .mask_texture
@@ -53,6 +60,7 @@ pub fn render_meshes(
                     matcap_texture,
                     emission_texture,
                     shading_shift_texture,
+                    shading_grade_texture,
                     uv_animation: mesh.uv_animation,
                     uv_mask_texture,
                     shading: mesh.shading,
@@ -89,6 +97,7 @@ struct RasterCtx<'a> {
     matcap_texture: Option<&'a TextureImage>,
     emission_texture: Option<&'a TextureImage>,
     shading_shift_texture: Option<&'a TextureImage>,
+    shading_grade_texture: Option<&'a TextureImage>,
     uv_animation: crate::model::MaterialUvAnimation,
     uv_mask_texture: Option<&'a TextureImage>,
     shading: crate::model::MaterialShading,
@@ -112,6 +121,7 @@ fn raster_triangle(
     let matcap_texture = ctx.matcap_texture;
     let emission_texture = ctx.emission_texture;
     let shading_shift_texture = ctx.shading_shift_texture;
+    let shading_grade_texture = ctx.shading_grade_texture;
     let uv_animation = ctx.uv_animation;
     let uv_mask_texture = ctx.uv_mask_texture;
     let shading_params = ctx.shading;
@@ -198,11 +208,24 @@ fn raster_triangle(
                 continue;
             }
             let lit = if shading_params.enabled {
-                let (mut shift, toony) = shading_params.factors();
-                if let Some(texture) = shading_shift_texture {
-                    shift += sample_shift_r(texture, uv) * shading_params.shift_scale;
-                }
-                let shading = mtoon_shading(normal.dot(light), shift, toony);
+                let shading = if shading_params.vrm0 {
+                    let texture_r = shading_grade_texture
+                        .map(|texture| sample_shift_r(texture, uv))
+                        .unwrap_or(1.0);
+                    let grade = vrm0_shading_grade_factor(texture_r, shading_params.grade_rate);
+                    vrm0_mtoon_shading(
+                        normal.dot(light),
+                        shading_params.shift,
+                        shading_params.toony,
+                        grade,
+                    )
+                } else {
+                    let (mut shift, toony) = shading_params.factors();
+                    if let Some(texture) = shading_shift_texture {
+                        shift += sample_shift_r(texture, uv) * shading_params.shift_scale;
+                    }
+                    mtoon_shading(normal.dot(light), shift, toony)
+                };
                 let shade_term =
                     Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
                 shade_term.lerp(Vec3::new(albedo.x, albedo.y, albedo.z), shading)

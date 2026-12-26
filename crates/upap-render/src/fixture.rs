@@ -691,12 +691,20 @@ pub fn demo_textured_vrm_shading_shift_texture_zero_glb() -> Vec<u8> {
     shading_shift_texture_glb(false, 0)
 }
 
+pub fn demo_textured_vrm_shading_shift_texture_mid_glb() -> Vec<u8> {
+    shading_shift_texture_glb(false, 128)
+}
+
 pub fn demo_textured_vrm1_shading_shift_texture_glb() -> Vec<u8> {
     shading_shift_texture_glb(true, 255)
 }
 
 pub fn demo_textured_vrm1_shading_shift_texture_zero_glb() -> Vec<u8> {
     shading_shift_texture_glb(true, 0)
+}
+
+pub fn demo_textured_vrm1_shading_shift_texture_mid_glb() -> Vec<u8> {
+    shading_shift_texture_glb(true, 128)
 }
 
 pub fn write_demo_textured_vrm_shading_shift_texture(path: impl AsRef<Path>) -> Result<(), String> {
@@ -711,6 +719,13 @@ pub fn write_demo_textured_vrm_shading_shift_texture_zero(
         .map_err(|err| err.to_string())
 }
 
+pub fn write_demo_textured_vrm_shading_shift_texture_mid(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_shading_shift_texture_mid_glb())
+        .map_err(|err| err.to_string())
+}
+
 pub fn write_demo_textured_vrm1_shading_shift_texture(
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
@@ -722,6 +737,13 @@ pub fn write_demo_textured_vrm1_shading_shift_texture_zero(
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm1_shading_shift_texture_zero_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_shading_shift_texture_mid(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_shading_shift_texture_mid_glb())
         .map_err(|err| err.to_string())
 }
 
@@ -2561,15 +2583,15 @@ fn shading_shift_texture_glb(vrm1: bool, value: u8) -> Vec<u8> {
                     "name": "FaceMat",
                     "shader": "VRM/MToon",
                     "floatProperties": {
-                        "_ShadeShift": 0.8,
+                        "_ShadeShift": -0.5,
                         "_ShadeToony": 0.0,
-                        "_ShadingShiftTextureScale": 1.0
+                        "_ShadingGradeRate": 1.0
                     },
                     "vectorProperties": {
                         "_ShadeColor": [0.18, 0.22, 0.55, 1.0]
                     },
                     "textureProperties": {
-                        "_ShadingShiftTexture": 1
+                        "_ShadingGradeTexture": 1
                     }
                 }],
                 "blendShapeMaster": {

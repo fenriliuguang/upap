@@ -17,9 +17,9 @@ struct Uniforms {
 
 struct MeshUniforms {
     shading_shift_scale: f32,
+    shading_grade_rate: f32,
+    shading_vrm0: f32,
     _pad0: f32,
-    _pad1: f32,
-    _pad2: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -96,9 +96,16 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     var lit = albedo.rgb;
     if input.shading_enabled > 0.5 {
-        let shift = input.shading_shift
-            + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
-        let shading = mtoon_shading(dot(normal, light), shift, input.shading_toony);
+        var shading = 0.0;
+        if mesh_uniforms.shading_vrm0 > 0.5 {
+            let grade = 1.0 - mesh_uniforms.shading_grade_rate
+                * (1.0 - textureSample(shading_shift_tex, albedo_samp, uv).r);
+            shading = vrm0_mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony, grade);
+        } else {
+            let shift = input.shading_shift
+                + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
+            shading = mtoon_shading(dot(normal, light), shift, input.shading_toony);
+        }
         lit = mix(albedo.rgb * shade, albedo.rgb, shading);
     } else {
         let lambert = max(dot(normal, light), 0.18);
@@ -118,6 +125,19 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         lit + input.emission * emission_mul + input.rim * rim_mul * rim_factor + input.matcap * matcap_sample,
         albedo.a,
     );
+}
+
+fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32) -> f32 {
+    var light = dot_nl * 0.5 + 0.5;
+    light = light * grade;
+    light = light * 2.0 - 1.0;
+    let min_threshold = shift;
+    let max_threshold = (1.0 - toony) + toony * shift;
+    let width = max_threshold - min_threshold;
+    if abs(width) < 0.00001 {
+        return select(0.0, 1.0, light >= min_threshold);
+    }
+    return clamp((light - min_threshold) / width, 0.0, 1.0);
 }
 
 fn mtoon_shading(dot_nl: f32, shift: f32, toony: f32) -> f32 {

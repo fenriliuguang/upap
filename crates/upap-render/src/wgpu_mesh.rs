@@ -41,9 +41,9 @@ struct Uniforms {
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct MeshUniforms {
     shading_shift_scale: f32,
+    shading_grade_rate: f32,
+    shading_vrm0: f32,
     _pad0: f32,
-    _pad1: f32,
-    _pad2: f32,
 }
 
 pub struct WgpuRenderer {
@@ -55,8 +55,10 @@ pub struct WgpuRenderer {
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
     textures: Vec<GpuTexture>,
+    linear_textures: Vec<GpuTexture>,
     white: GpuTexture,
-    black: GpuTexture,
+    white_linear: GpuTexture,
+    black_linear: GpuTexture,
 }
 
 struct GpuTexture {
@@ -312,27 +314,26 @@ impl WgpuRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let white = upload_texture(
-            &device,
-            &queue,
-            &TextureImage {
-                width: 1,
-                height: 1,
-                rgba: vec![255, 255, 255, 255],
-            },
-        );
-        let black = upload_texture(
-            &device,
-            &queue,
-            &TextureImage {
-                width: 1,
-                height: 1,
-                rgba: vec![0, 0, 0, 255],
-            },
-        );
+        let white_image = TextureImage {
+            width: 1,
+            height: 1,
+            rgba: vec![255, 255, 255, 255],
+        };
+        let black_image = TextureImage {
+            width: 1,
+            height: 1,
+            rgba: vec![0, 0, 0, 255],
+        };
+        let white = upload_texture(&device, &queue, &white_image, true);
+        let white_linear = upload_texture(&device, &queue, &white_image, false);
+        let black_linear = upload_texture(&device, &queue, &black_image, false);
         let gpu_textures = textures
             .iter()
-            .map(|texture| upload_texture(&device, &queue, texture))
+            .map(|texture| upload_texture(&device, &queue, texture, true))
+            .collect();
+        let linear_textures = textures
+            .iter()
+            .map(|texture| upload_texture(&device, &queue, texture, false))
             .collect();
         Ok(Self {
             device,
@@ -343,8 +344,10 @@ impl WgpuRenderer {
             sampler,
             uniform_buffer,
             textures: gpu_textures,
+            linear_textures,
             white,
-            black,
+            white_linear,
+            black_linear,
         })
     }
 
@@ -512,7 +515,11 @@ impl WgpuRenderer {
         } else {
             0.0
         };
-        let (shading_shift, shading_toony) = mesh.shading.factors();
+        let (shading_shift, shading_toony) = if mesh.shading.vrm0 {
+            (mesh.shading.shift, mesh.shading.toony)
+        } else {
+            mesh.shading.factors()
+        };
         let shading_enabled = if mesh.shading.enabled { 1.0 } else { 0.0 };
         let vertices = mesh
             .vertices
@@ -583,20 +590,26 @@ impl WgpuRenderer {
             .mask_texture
             .and_then(|index| self.textures.get(index))
             .unwrap_or(&self.white);
-        let shading_shift_texture = mesh
-            .shading
-            .shift_texture
-            .and_then(|index| self.textures.get(index))
-            .unwrap_or(&self.black);
+        let shading_shift_texture = if mesh.shading.vrm0 {
+            mesh.shading
+                .grade_texture
+                .and_then(|index| self.linear_textures.get(index))
+                .unwrap_or(&self.white_linear)
+        } else {
+            mesh.shading
+                .shift_texture
+                .and_then(|index| self.linear_textures.get(index))
+                .unwrap_or(&self.black_linear)
+        };
         let mesh_uniform_buffer =
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                     label: Some("upap-mesh-uniforms"),
                     contents: bytemuck::bytes_of(&MeshUniforms {
                         shading_shift_scale: mesh.shading.shift_scale,
+                        shading_grade_rate: mesh.shading.grade_rate,
+                        shading_vrm0: if mesh.shading.vrm0 { 1.0 } else { 0.0 },
                         _pad0: 0.0,
-                        _pad1: 0.0,
-                        _pad2: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
@@ -674,7 +687,12 @@ async fn request_adapter(instance: &wgpu::Instance) -> Result<wgpu::Adapter, Str
         .ok_or_else(|| "no wgpu adapter available".to_string())
 }
 
-fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, image: &TextureImage) -> GpuTexture {
+fn upload_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    image: &TextureImage,
+    srgb: bool,
+) -> GpuTexture {
     let width = image.width.max(1);
     let height = image.height.max(1);
     let mut rgba = image.rgba.clone();
@@ -690,7 +708,11 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, image: &TextureIma
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        format: if srgb {
+            wgpu::TextureFormat::Rgba8UnormSrgb
+        } else {
+            wgpu::TextureFormat::Rgba8Unorm
+        },
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
