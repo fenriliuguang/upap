@@ -153,6 +153,10 @@ pub struct MaterialShading {
     pub vrm0: bool,
     pub shift: f32,
     pub toony: f32,
+    pub shift_texture: Option<usize>,
+    pub shift_scale: f32,
+    pub grade_texture: Option<usize>,
+    pub grade_rate: f32,
 }
 
 impl Default for MaterialShading {
@@ -162,6 +166,10 @@ impl Default for MaterialShading {
             vrm0: false,
             shift: 0.0,
             toony: 0.9,
+            shift_texture: None,
+            shift_scale: 1.0,
+            grade_texture: None,
+            grade_rate: 1.0,
         }
     }
 }
@@ -1296,7 +1304,19 @@ fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
                 .extensions()
                 .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
             {
-                if let Some(shading) = vrm1_shading(mtoon) {
+                let mut shading = vrm1_shading(mtoon);
+                if let Some((index, scale)) = vrm1_shading_shift_texture(document, mtoon) {
+                    let slot = shading.get_or_insert(MaterialShading {
+                        enabled: true,
+                        vrm0: false,
+                        ..MaterialShading::default()
+                    });
+                    slot.enabled = true;
+                    slot.vrm0 = false;
+                    slot.shift_texture = Some(index);
+                    slot.shift_scale = scale;
+                }
+                if let Some(shading) = shading {
                     return shading;
                 }
             }
@@ -1308,7 +1328,19 @@ fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
                     if !item_name.eq_ignore_ascii_case(name) {
                         continue;
                     }
-                    if let Some(shading) = vrm0_shading(item) {
+                    let mut shading = vrm0_shading(item);
+                    if let Some((index, rate)) = vrm0_shading_grade(document, item) {
+                        let slot = shading.get_or_insert(MaterialShading {
+                            enabled: true,
+                            vrm0: true,
+                            ..MaterialShading::default()
+                        });
+                        slot.enabled = true;
+                        slot.vrm0 = true;
+                        slot.grade_texture = index;
+                        slot.grade_rate = rate;
+                    }
+                    if let Some(shading) = shading {
                         return shading;
                     }
                 }
@@ -1328,6 +1360,7 @@ fn vrm1_shading(mtoon: &Value) -> Option<MaterialShading> {
             vrm0: false,
             shift: shift.unwrap_or(0.0) as f32,
             toony: toony.unwrap_or(0.9) as f32,
+            ..MaterialShading::default()
         }),
     }
 }
@@ -1348,8 +1381,77 @@ fn vrm0_shading(item: &Value) -> Option<MaterialShading> {
             vrm0: true,
             shift: shift.unwrap_or(0.0) as f32,
             toony: toony.unwrap_or(0.9) as f32,
+            ..MaterialShading::default()
         }),
     }
+}
+
+fn vrm1_shading_shift_texture(document: &gltf::Document, mtoon: &Value) -> Option<(usize, f32)> {
+    let texture = mtoon.get("shadingShiftTexture")?;
+    let texture_index = texture.get("index").and_then(Value::as_u64)? as usize;
+    let scale = texture.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    Some((texture_source_index(document, texture_index)?, scale))
+}
+
+fn vrm0_shading_grade(document: &gltf::Document, item: &Value) -> Option<(Option<usize>, f32)> {
+    let texture = item
+        .pointer("/textureProperties/_ShadingGradeTexture")
+        .or_else(|| item.pointer("/textureProperties/ShadingGradeTexture"))
+        .and_then(Value::as_u64)
+        .and_then(|index| texture_source_index(document, index as usize));
+    let rate = item
+        .pointer("/floatProperties/_ShadingGradeRate")
+        .or_else(|| item.pointer("/floatProperties/ShadingGradeRate"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32);
+    match (texture, rate) {
+        (None, None) => None,
+        (texture, rate) => Some((texture, rate.unwrap_or(1.0))),
+    }
+}
+
+pub fn vrm0_shading_grade_factor(texture_r: f32, rate: f32) -> f32 {
+    1.0 - rate * (1.0 - texture_r)
+}
+
+pub fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32) -> f32 {
+    let mut light = dot_nl * 0.5 + 0.5;
+    light *= grade;
+    light = light * 2.0 - 1.0;
+    let min_threshold = shift;
+    let max_threshold = (1.0 - toony) + toony * shift;
+    let width = max_threshold - min_threshold;
+    if width.abs() < 1e-5 {
+        if light >= min_threshold {
+            1.0
+        } else {
+            0.0
+        }
+    } else {
+        ((light - min_threshold) / width).clamp(0.0, 1.0)
+    }
+}
+
+pub fn sample_shading_shift_texture(
+    textures: &[TextureImage],
+    texture: Option<usize>,
+    uv: [f32; 2],
+) -> f32 {
+    let Some(index) = texture else {
+        return 0.0;
+    };
+    let Some(image) = textures.get(index) else {
+        return 0.0;
+    };
+    if image.rgba.len() < 4 || image.width == 0 || image.height == 0 {
+        return 0.0;
+    }
+    let u = uv[0].rem_euclid(1.0);
+    let v = uv[1].rem_euclid(1.0);
+    let x = ((u * image.width as f32) as u32).min(image.width - 1);
+    let y = ((v * image.height as f32) as u32).min(image.height - 1);
+    let offset = ((y * image.width + x) * 4) as usize;
+    image.rgba.get(offset).copied().unwrap_or(0) as f32 / 255.0
 }
 
 pub fn convert_vrm0_shading(toony_0x: f32, shift_0x: f32) -> (f32, f32) {

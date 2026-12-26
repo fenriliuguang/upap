@@ -2,7 +2,7 @@
 
 这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/b7bbde3e-c999-4f84-afe3-c07d082d7b6d
 
-状态对应参考实现 **0.27.0**。协议版本仍为 **UPAP v1**。
+状态对应参考实现 **0.28.0**。协议版本仍为 **UPAP v1**。
 
 ## 阶段状态
 
@@ -12,7 +12,7 @@
 | P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
 | P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、分层仲裁、viseme、会话规则与互斥组冲突 | — |
 | P3 Live2D 适配器 | 已完成 | 参数/表情映射、口型、降级、`model3.json` / `cdi3.json` 检查、`CubismSink`、JSON sidecar、可选的用户自备 Cubism Core 运行时与贴图回放 | Cubism Core 本身仍留在仓库外，因为它单独授权且不可再分发 |
-| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、二值表情、表情覆盖 | — |
+| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖 | — |
 | P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
 | P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、`capability_tools` | — |
 
@@ -61,6 +61,8 @@
 0.26.0 补上 VRM UV 动画缺口：贴图回放已经会采样底色、阴影、边缘光、发光和描边宽度贴图，但每次采样都使用静止 UV。渲染器现在会读取 VRM 0.x 的 `_UvAnimScrollX` / `_UvAnimScrollY` / `_UvAnimRotation` / `_UvAnimMaskTexture`，以及 VRM 1.0 的 `uvAnimationScrollXSpeedFactor` / `uvAnimationScrollYSpeedFactor` / `uvAnimationRotationSpeedFactor` / `uvAnimationMaskTexture`，再按时间滚动或旋转这些 UV。未声明该动画的材质仍使用原来的静止 UV。matcap 仍按视线空间法线采样。morph、材质颜色、UV 变换、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.27.0 补上 VRM MToon 着色偏移与卡通过渡缺口：0.14.0 已经能把暗部混向声明的阴影色，但每个像素都使用固定的 lambert 过渡。渲染器现在会读取 VRM 0.x 的 `_ShadeShift` / `_ShadeToony`，以及 VRM 1.0 的 `shadingShiftFactor` / `shadingToonyFactor`，按 UniVRM 迁移公式转换 VRM 0.x 取值，再应用 MToon 的 linearstep 过渡。未声明这两项的材质仍使用原来的 lambert 光照。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+
+0.28.0 补上 VRM 着色混合贴图缺口：0.27.0 已经能按 MToon 偏移与卡通过渡计算明暗，但每个像素都使用同一光照。渲染器现在会读取 VRM 0.x 的 `_ShadingGradeTexture` / `_ShadingGradeRate`，按 UniVRM 的 shading grade 公式压暗光照后再进入 0.x 的明暗过渡。同时读取 VRM 1.0 的 `shadingShiftTexture` / `shadingShiftTexture.scale`，按线性空间采样该贴图，再把红色通道乘上缩放后加到着色偏移上。未声明这些贴图的材质仍使用原来的光照。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 ## v1 范围外
 
