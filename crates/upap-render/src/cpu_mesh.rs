@@ -26,6 +26,7 @@ pub fn render_meshes(
         let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
         let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
         let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
+        let emission_texture = mesh.emission_texture.and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -41,6 +42,7 @@ pub fn render_meshes(
                     shade_texture,
                     rim_texture,
                     matcap_texture,
+                    emission_texture,
                 },
                 a,
                 b,
@@ -65,6 +67,7 @@ struct RasterCtx<'a> {
     shade_texture: Option<&'a TextureImage>,
     rim_texture: Option<&'a TextureImage>,
     matcap_texture: Option<&'a TextureImage>,
+    emission_texture: Option<&'a TextureImage>,
 }
 
 fn raster_triangle(
@@ -82,6 +85,7 @@ fn raster_triangle(
     let shade_texture = ctx.shade_texture;
     let rim_texture = ctx.rim_texture;
     let matcap_texture = ctx.matcap_texture;
+    let emission_texture = ctx.emission_texture;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
     let pc = project(view_proj, c.position, frame.width, frame.height);
@@ -132,9 +136,11 @@ fn raster_triangle(
             let color = Vec4::from_array(a.color) * b0
                 + Vec4::from_array(b.color) * b1
                 + Vec4::from_array(c.color) * b2;
-            let emission = Vec3::from_array(a.emission) * b0
+            let emission_mul = sample(emission_texture, uv);
+            let emission = (Vec3::from_array(a.emission) * b0
                 + Vec3::from_array(b.emission) * b1
-                + Vec3::from_array(c.emission) * b2;
+                + Vec3::from_array(c.emission) * b2)
+                * Vec3::new(emission_mul.x, emission_mul.y, emission_mul.z);
             let shade_mul = sample(shade_texture, uv);
             let shade = (Vec3::from_array(a.shade) * b0
                 + Vec3::from_array(b.shade) * b1

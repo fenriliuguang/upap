@@ -165,6 +165,7 @@ impl CubismModel {
                 shade_texture: None,
                 rim_texture: None,
                 matcap_texture: None,
+                emission_texture: None,
             });
         }
         if meshes.is_empty() {

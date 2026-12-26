@@ -192,6 +192,7 @@ pub struct ModelAsset {
     pub material_shade_textures: Vec<Option<usize>>,
     pub material_rim_textures: Vec<Option<usize>>,
     pub material_matcap_textures: Vec<Option<usize>>,
+    pub material_emission_textures: Vec<Option<usize>>,
 }
 
 #[derive(Debug, Clone)]
@@ -253,6 +254,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 shade_texture: None,
                 rim_texture: None,
                 matcap_texture: None,
+                emission_texture: None,
             })
         })
         .collect()
@@ -266,6 +268,7 @@ pub struct DrawMesh {
     pub shade_texture: Option<usize>,
     pub rim_texture: Option<usize>,
     pub matcap_texture: Option<usize>,
+    pub emission_texture: Option<usize>,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -314,6 +317,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_shade_textures: material_shade_textures(&document),
         material_rim_textures: material_rim_textures(&document),
         material_matcap_textures: material_matcap_textures(&document),
+        material_emission_textures: material_emission_textures(&document),
     })
     .map(|mut model| {
         enable_textured_matcaps(&mut model);
@@ -409,6 +413,13 @@ pub fn deform_model(
             let matcap_texture = primitive
                 .material_index
                 .and_then(|index| model.material_matcap_textures.get(index).copied().flatten());
+            let emission_texture = primitive.material_index.and_then(|index| {
+                model
+                    .material_emission_textures
+                    .get(index)
+                    .copied()
+                    .flatten()
+            });
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -464,6 +475,7 @@ pub fn deform_model(
                 shade_texture,
                 rim_texture,
                 matcap_texture,
+                emission_texture,
             }
         })
         .collect()
@@ -976,6 +988,43 @@ fn material_outlines(document: &gltf::Document) -> Vec<[f32; 3]> {
             [0.0, 0.0, 0.0]
         })
         .collect()
+}
+
+fn material_emission_textures(document: &gltf::Document) -> Vec<Option<usize>> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(index) = vrm0_emission_texture(document, item) {
+                        return Some(index);
+                    }
+                }
+            }
+            material
+                .emissive_texture()
+                .map(|info| info.texture().source().index())
+        })
+        .collect()
+}
+
+fn vrm0_emission_texture(document: &gltf::Document, item: &Value) -> Option<usize> {
+    let texture_index = item
+        .pointer("/textureProperties/_EmissionMap")
+        .or_else(|| item.pointer("/textureProperties/EmissionMap"))
+        .and_then(Value::as_u64)? as usize;
+    texture_source_index(document, texture_index)
 }
 
 fn material_shade_textures(document: &gltf::Document) -> Vec<Option<usize>> {
