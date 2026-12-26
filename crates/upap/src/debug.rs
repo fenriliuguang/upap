@@ -37,7 +37,7 @@ async fn main() -> Result<()> {
         return run_demo(&mut client).await;
     }
 
-    println!("commands: caps | state | play <action> | stop | set <channel> <value> | speak <state> [mouth] | interrupt [scope] | tools | events | bye");
+    println!("commands: caps | state | play <action> | stop | set <channel> <value> | stream <channel> <value> [seq] [clockMs] | speak <state> [mouth] | flags <json> | interrupt [scope] | tools | events | bye");
     let stdin = io::stdin();
     let mut stdout = io::stdout();
     loop {
@@ -61,6 +61,17 @@ async fn main() -> Result<()> {
         }
         for event in client.drain_events() {
             println!("event {}", event.payload);
+            if event.payload["name"] == "puppet.changed" {
+                match client.refresh_capabilities().await {
+                    Ok(capabilities) => {
+                        println!(
+                            "puppet-changed id={} backend={}",
+                            capabilities.puppet.id, capabilities.puppet.backend
+                        );
+                    }
+                    Err(err) => eprintln!("error: refresh capabilities failed: {err:#}"),
+                }
+            }
         }
     }
     Ok(())
@@ -107,10 +118,30 @@ async fn handle_command(client: &mut Client, line: &str) -> Result<String> {
             let reply = client.set_channels(json!({ channel: value })).await?;
             Ok(reply.payload.to_string())
         }
+        "stream" => {
+            let channel = parts
+                .next()
+                .ok_or_else(|| anyhow!("stream needs a channel"))?;
+            let value: f32 = parts
+                .next()
+                .ok_or_else(|| anyhow!("stream needs a value"))?
+                .parse()?;
+            let seq = parts.next().map(|item| item.parse::<u64>()).transpose()?;
+            let clock_ms = parts.next().map(|item| item.parse::<u64>()).transpose()?;
+            let reply = client
+                .stream_sample(json!({ channel: value }), seq, clock_ms)
+                .await?;
+            Ok(reply.payload.to_string())
+        }
         "speak" => {
             let state = parts.next().unwrap_or("speaking");
             let mouth = parts.next().map(|item| item.parse::<f32>()).transpose()?;
             let reply = client.speak(state, mouth, None).await?;
+            Ok(reply.payload.to_string())
+        }
+        "flags" => {
+            let payload: Value = serde_json::from_str(line["flags".len()..].trim())?;
+            let reply = client.speak_flags(payload).await?;
             Ok(reply.payload.to_string())
         }
         "interrupt" => {

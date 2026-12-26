@@ -1,4 +1,6 @@
-use upap_proto::{core_actions, default_channel, Capabilities, PuppetInfo, SpeechDecl};
+use upap_proto::{
+    core_actions, default_channel, Capabilities, DeriveDecl, PuppetInfo, SpeechDecl, StreamAck,
+};
 use upap_sdk::capability_tools;
 
 #[test]
@@ -19,6 +21,9 @@ fn capability_tools_follow_declared_actions_and_channels() {
         degrade: vec![],
         mutex_groups: vec![],
         extensions: vec![],
+        derive: DeriveDecl::default(),
+        local_motion: vec![],
+        stream_ack: StreamAck::Ok,
     };
     let tools = capability_tools(&capabilities);
     let names: Vec<&str> = tools
@@ -37,4 +42,9 @@ fn capability_tools_follow_declared_actions_and_channels() {
         .unwrap()
         .iter()
         .any(|item| item == "nod"));
+    assert!(play["catalog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["id"] == "nod" && item["description"].as_str().unwrap().contains("nod")));
 }
