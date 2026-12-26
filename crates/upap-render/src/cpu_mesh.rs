@@ -1,4 +1,4 @@
-use crate::model::{outline_meshes, DrawMesh, ModelAsset, TextureImage};
+use crate::model::{animate_uv, outline_meshes, DrawMesh, ModelAsset, TextureImage};
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
 
@@ -7,6 +7,7 @@ pub fn render_meshes(
     textures: &[TextureImage],
     width: u32,
     height: u32,
+    time: f32,
 ) -> Frame {
     let mut frame = Frame::new(width, height, rgb(16, 16, 24));
     let mut depth = vec![f32::INFINITY; (width * height) as usize];
@@ -27,6 +28,10 @@ pub fn render_meshes(
         let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
         let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
         let emission_texture = mesh.emission_texture.and_then(|index| textures.get(index));
+        let uv_mask_texture = mesh
+            .uv_animation
+            .mask_texture
+            .and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -43,6 +48,9 @@ pub fn render_meshes(
                     rim_texture,
                     matcap_texture,
                     emission_texture,
+                    uv_animation: mesh.uv_animation,
+                    uv_mask_texture,
+                    time,
                 },
                 a,
                 b,
@@ -53,8 +61,14 @@ pub fn render_meshes(
     frame
 }
 
-pub fn render_model_cpu(model: &ModelAsset, meshes: &[DrawMesh], width: u32, height: u32) -> Frame {
-    render_meshes(meshes, &model.textures, width, height)
+pub fn render_model_cpu(
+    model: &ModelAsset,
+    meshes: &[DrawMesh],
+    width: u32,
+    height: u32,
+    time: f32,
+) -> Frame {
+    render_meshes(meshes, &model.textures, width, height, time)
 }
 
 struct RasterCtx<'a> {
@@ -68,6 +82,9 @@ struct RasterCtx<'a> {
     rim_texture: Option<&'a TextureImage>,
     matcap_texture: Option<&'a TextureImage>,
     emission_texture: Option<&'a TextureImage>,
+    uv_animation: crate::model::MaterialUvAnimation,
+    uv_mask_texture: Option<&'a TextureImage>,
+    time: f32,
 }
 
 fn raster_triangle(
@@ -86,6 +103,9 @@ fn raster_triangle(
     let rim_texture = ctx.rim_texture;
     let matcap_texture = ctx.matcap_texture;
     let emission_texture = ctx.emission_texture;
+    let uv_animation = ctx.uv_animation;
+    let uv_mask_texture = ctx.uv_mask_texture;
+    let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
     let pc = project(view_proj, c.position, frame.width, frame.height);
@@ -129,6 +149,12 @@ fn raster_triangle(
                 a.uv[0] * b0 + b.uv[0] * b1 + c.uv[0] * b2,
                 a.uv[1] * b0 + b.uv[1] * b1 + c.uv[1] * b2,
             ];
+            let mask = if uv_mask_texture.is_some() {
+                sample_mask_channel(uv_mask_texture, uv, uv_animation.mask_blue)
+            } else {
+                1.0
+            };
+            let uv = animate_uv(uv, uv_animation, time, mask);
             let normal = (Vec3::from_array(a.normal) * b0
                 + Vec3::from_array(b.normal) * b1
                 + Vec3::from_array(c.normal) * b2)
@@ -269,6 +295,15 @@ fn sphere_matcap(normal: Vec3, camera: Vec3) -> f32 {
 fn sphere_matcap_uv(normal: Vec3, camera: Vec3) -> [f32; 2] {
     let view_n = sphere_view_normal(normal, camera);
     [view_n.x * 0.5 + 0.5, view_n.y * 0.5 + 0.5]
+}
+
+fn sample_mask_channel(texture: Option<&TextureImage>, uv: [f32; 2], mask_blue: bool) -> f32 {
+    let sampled = sample(texture, uv);
+    if mask_blue {
+        sampled.z
+    } else {
+        sampled.x
+    }
 }
 
 fn sample(texture: Option<&TextureImage>, uv: [f32; 2]) -> Vec4 {

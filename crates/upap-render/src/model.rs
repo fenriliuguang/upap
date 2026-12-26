@@ -138,6 +138,31 @@ pub struct MaterialUvBind {
     pub offset: [f32; 2],
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialUvAnimation {
+    pub scroll: [f32; 2],
+    pub rotation: f32,
+    pub mask_texture: Option<usize>,
+    pub mask_blue: bool,
+}
+
+impl Default for MaterialUvAnimation {
+    fn default() -> Self {
+        Self {
+            scroll: [0.0, 0.0],
+            rotation: 0.0,
+            mask_texture: None,
+            mask_blue: true,
+        }
+    }
+}
+
+impl MaterialUvAnimation {
+    pub fn is_active(self) -> bool {
+        self.scroll[0].abs() > 1e-6 || self.scroll[1].abs() > 1e-6 || self.rotation.abs() > 1e-6
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ExpressionOverride {
     #[default]
@@ -193,6 +218,7 @@ pub struct ModelAsset {
     pub material_rim_textures: Vec<Option<usize>>,
     pub material_matcap_textures: Vec<Option<usize>>,
     pub material_emission_textures: Vec<Option<usize>>,
+    pub material_uv_animations: Vec<MaterialUvAnimation>,
 }
 
 #[derive(Debug, Clone)]
@@ -255,6 +281,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 rim_texture: None,
                 matcap_texture: None,
                 emission_texture: None,
+                uv_animation: MaterialUvAnimation::default(),
             })
         })
         .collect()
@@ -269,6 +296,7 @@ pub struct DrawMesh {
     pub rim_texture: Option<usize>,
     pub matcap_texture: Option<usize>,
     pub emission_texture: Option<usize>,
+    pub uv_animation: MaterialUvAnimation,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -318,6 +346,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_rim_textures: material_rim_textures(&document),
         material_matcap_textures: material_matcap_textures(&document),
         material_emission_textures: material_emission_textures(&document),
+        material_uv_animations: material_uv_animations(&document),
     })
     .map(|mut model| {
         enable_textured_matcaps(&mut model);
@@ -331,6 +360,7 @@ pub fn deform_model(
     yaw: f32,
     pitch: f32,
     roll: f32,
+    time: f32,
 ) -> Vec<DrawMesh> {
     let native = expand_look_native(native);
     let native = apply_expression_controls(model, &native);
@@ -420,6 +450,10 @@ pub fn deform_model(
                     .copied()
                     .flatten()
             });
+            let uv_animation = primitive
+                .material_index
+                .and_then(|index| model.material_uv_animations.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -454,6 +488,12 @@ pub fn deform_model(
                     primitive.uvs[index][0] * uv_scale[0] + uv_offset[0],
                     primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
                 ];
+                let animated_uv = animate_uv(
+                    uv,
+                    uv_animation,
+                    time,
+                    sample_uv_animation_mask(&model.textures, uv_animation, uv),
+                );
                 vertices.push(DrawVertex {
                     position: pos.to_array(),
                     normal: normal.to_array(),
@@ -465,7 +505,11 @@ pub fn deform_model(
                     matcap,
                     outline,
                     outline_width: outline_width
-                        * sample_outline_width_multiply(&model.textures, outline_width_texture, uv),
+                        * sample_outline_width_multiply(
+                            &model.textures,
+                            outline_width_texture,
+                            animated_uv,
+                        ),
                 });
             }
             DrawMesh {
@@ -476,6 +520,7 @@ pub fn deform_model(
                 rim_texture,
                 matcap_texture,
                 emission_texture,
+                uv_animation,
             }
         })
         .collect()
@@ -1025,6 +1070,144 @@ fn vrm0_emission_texture(document: &gltf::Document, item: &Value) -> Option<usiz
         .or_else(|| item.pointer("/textureProperties/EmissionMap"))
         .and_then(Value::as_u64)? as usize;
     texture_source_index(document, texture_index)
+}
+
+fn material_uv_animations(document: &gltf::Document) -> Vec<MaterialUvAnimation> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                if let Some(animation) = vrm1_uv_animation(document, mtoon) {
+                    return animation;
+                }
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(animation) = vrm0_uv_animation(document, item) {
+                        return animation;
+                    }
+                }
+            }
+            MaterialUvAnimation::default()
+        })
+        .collect()
+}
+
+fn vrm1_uv_animation(document: &gltf::Document, mtoon: &Value) -> Option<MaterialUvAnimation> {
+    let scroll = [
+        mtoon
+            .get("uvAnimationScrollXSpeedFactor")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0) as f32,
+        mtoon
+            .get("uvAnimationScrollYSpeedFactor")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0) as f32,
+    ];
+    let rotation = mtoon
+        .get("uvAnimationRotationSpeedFactor")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0) as f32;
+    let mask_texture = mtoon
+        .get("uvAnimationMaskTexture")
+        .and_then(|texture| texture.get("index"))
+        .and_then(Value::as_u64)
+        .and_then(|index| texture_source_index(document, index as usize));
+    let animation = MaterialUvAnimation {
+        scroll,
+        rotation,
+        mask_texture,
+        mask_blue: true,
+    };
+    animation
+        .is_active()
+        .then_some(animation)
+        .or_else(|| mask_texture.map(|_| animation))
+}
+
+fn vrm0_uv_animation(document: &gltf::Document, item: &Value) -> Option<MaterialUvAnimation> {
+    let scroll_x = item
+        .pointer("/floatProperties/_UvAnimScrollX")
+        .or_else(|| item.pointer("/floatProperties/UvAnimScrollX"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0) as f32;
+    let scroll_y = item
+        .pointer("/floatProperties/_UvAnimScrollY")
+        .or_else(|| item.pointer("/floatProperties/UvAnimScrollY"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0) as f32;
+    let rotation_turns = item
+        .pointer("/floatProperties/_UvAnimRotation")
+        .or_else(|| item.pointer("/floatProperties/UvAnimRotation"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0) as f32;
+    let mask_texture = item
+        .pointer("/textureProperties/_UvAnimMaskTexture")
+        .or_else(|| item.pointer("/textureProperties/UvAnimMaskTexture"))
+        .and_then(Value::as_u64)
+        .and_then(|index| texture_source_index(document, index as usize));
+    let animation = MaterialUvAnimation {
+        scroll: [scroll_x, -scroll_y],
+        rotation: rotation_turns * std::f32::consts::TAU,
+        mask_texture,
+        mask_blue: false,
+    };
+    animation
+        .is_active()
+        .then_some(animation)
+        .or_else(|| mask_texture.map(|_| animation))
+}
+
+pub fn animate_uv(uv: [f32; 2], animation: MaterialUvAnimation, time: f32, mask: f32) -> [f32; 2] {
+    if !animation.is_active() || time == 0.0 || mask == 0.0 {
+        return uv;
+    }
+    let phase = time * mask;
+    let angle = animation.rotation * phase;
+    let (sin, cos) = angle.sin_cos();
+    let x = uv[0] - 0.5;
+    let y = uv[1] - 0.5;
+    [
+        cos * x - sin * y + 0.5 + animation.scroll[0] * phase,
+        sin * x + cos * y + 0.5 + animation.scroll[1] * phase,
+    ]
+}
+
+pub fn sample_uv_animation_mask(
+    textures: &[TextureImage],
+    animation: MaterialUvAnimation,
+    uv: [f32; 2],
+) -> f32 {
+    let Some(index) = animation.mask_texture else {
+        return 1.0;
+    };
+    let Some(image) = textures.get(index) else {
+        return 1.0;
+    };
+    if image.rgba.len() < 4 || image.width == 0 || image.height == 0 {
+        return 1.0;
+    }
+    let u = uv[0].rem_euclid(1.0);
+    let v = uv[1].rem_euclid(1.0);
+    let x = ((u * image.width as f32) as u32).min(image.width - 1);
+    let y = ((v * image.height as f32) as u32).min(image.height - 1);
+    let offset = ((y * image.width + x) * 4) as usize;
+    let channel = if animation.mask_blue { 2 } else { 0 };
+    image.rgba.get(offset + channel).copied().unwrap_or(255) as f32 / 255.0
 }
 
 fn material_shade_textures(document: &gltf::Document) -> Vec<Option<usize>> {

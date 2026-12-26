@@ -5,6 +5,7 @@ use crate::raster::{render_face, Frame};
 use crate::wgpu_mesh::WgpuRenderer;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderKind {
@@ -28,6 +29,7 @@ pub struct PuppetRenderer {
     textures: Vec<TextureImage>,
     wgpu: Option<WgpuRenderer>,
     kind: RenderKind,
+    started_at: Instant,
 }
 
 impl PuppetRenderer {
@@ -37,6 +39,7 @@ impl PuppetRenderer {
             textures: Vec::new(),
             wgpu: None,
             kind: RenderKind::SoftwareFace,
+            started_at: Instant::now(),
         }
     }
 
@@ -52,6 +55,7 @@ impl PuppetRenderer {
             textures,
             wgpu,
             kind,
+            started_at: Instant::now(),
         }
     }
 
@@ -68,6 +72,7 @@ impl PuppetRenderer {
             model: Some(model),
             wgpu,
             kind,
+            started_at: Instant::now(),
         })
     }
 
@@ -86,25 +91,57 @@ impl PuppetRenderer {
         width: u32,
         height: u32,
     ) -> Frame {
+        self.render_at(
+            backend,
+            native,
+            width,
+            height,
+            self.started_at.elapsed().as_secs_f32(),
+        )
+    }
+
+    pub fn render_at(
+        &mut self,
+        backend: &str,
+        native: &BTreeMap<String, f32>,
+        width: u32,
+        height: u32,
+        time: f32,
+    ) -> Frame {
         let pose = pose_from_native(backend, native);
         let Some(model) = &self.model else {
             return render_face(&pose, width, height);
         };
-        let meshes = deform_model(model, native, pose.yaw, pose.pitch, pose.roll);
+        let meshes = deform_model(model, native, pose.yaw, pose.pitch, pose.roll, time);
         if let Some(wgpu) = &self.wgpu {
-            if let Ok(frame) = wgpu.render(&meshes, width, height) {
+            if let Ok(frame) = wgpu.render(&meshes, width, height, time) {
                 return frame;
             }
         }
-        render_model_cpu(model, &meshes, width, height)
+        render_model_cpu(model, &meshes, width, height, time)
     }
 
     pub fn render_meshes(&mut self, meshes: &[DrawMesh], width: u32, height: u32) -> Frame {
+        self.render_meshes_at(
+            meshes,
+            width,
+            height,
+            self.started_at.elapsed().as_secs_f32(),
+        )
+    }
+
+    pub fn render_meshes_at(
+        &mut self,
+        meshes: &[DrawMesh],
+        width: u32,
+        height: u32,
+        time: f32,
+    ) -> Frame {
         if let Some(wgpu) = &self.wgpu {
-            if let Ok(frame) = wgpu.render(meshes, width, height) {
+            if let Ok(frame) = wgpu.render(meshes, width, height, time) {
                 return frame;
             }
         }
-        crate::cpu_mesh::render_meshes(meshes, &self.textures, width, height)
+        crate::cpu_mesh::render_meshes(meshes, &self.textures, width, height, time)
     }
 }

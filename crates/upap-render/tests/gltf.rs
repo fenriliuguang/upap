@@ -12,19 +12,22 @@ use upap_render::{
     write_demo_textured_vrm1_rim, write_demo_textured_vrm1_rim_multiply,
     write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_shade,
     write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
-    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv, write_demo_textured_vrm_binary,
-    write_demo_textured_vrm_emission, write_demo_textured_vrm_emission_multiply,
-    write_demo_textured_vrm_emission_multiply_zero, write_demo_textured_vrm_look,
-    write_demo_textured_vrm_matcap, write_demo_textured_vrm_matcap_texture,
-    write_demo_textured_vrm_matcap_texture_zero, write_demo_textured_vrm_material,
-    write_demo_textured_vrm_normal, write_demo_textured_vrm_outline,
-    write_demo_textured_vrm_outline_width, write_demo_textured_vrm_outline_width_multiply,
+    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
+    write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
+    write_demo_textured_vrm_binary, write_demo_textured_vrm_emission,
+    write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
+    write_demo_textured_vrm_look, write_demo_textured_vrm_matcap,
+    write_demo_textured_vrm_matcap_texture, write_demo_textured_vrm_matcap_texture_zero,
+    write_demo_textured_vrm_material, write_demo_textured_vrm_normal,
+    write_demo_textured_vrm_outline, write_demo_textured_vrm_outline_width,
+    write_demo_textured_vrm_outline_width_multiply,
     write_demo_textured_vrm_outline_width_multiply_zero, write_demo_textured_vrm_rim,
     write_demo_textured_vrm_rim_multiply, write_demo_textured_vrm_rim_multiply_zero,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
     write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_skinned,
-    write_demo_textured_vrm_uv, OutlineWidthMode, PuppetRenderer, RenderKind, DEFAULT_HEIGHT,
-    DEFAULT_WIDTH,
+    write_demo_textured_vrm_uv, write_demo_textured_vrm_uv_animation,
+    write_demo_textured_vrm_uv_animation_masked_zero, OutlineWidthMode, PuppetRenderer, RenderKind,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -304,6 +307,35 @@ fn fixture_vrm1_emission_multiply_zero_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-emission-multiply-zero-{name}.vrm"
     ));
     write_demo_textured_vrm1_emission_multiply_zero(&path).unwrap();
+    path
+}
+
+fn fixture_uv_animation_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-uv-animation-{name}.vrm"));
+    write_demo_textured_vrm_uv_animation(&path).unwrap();
+    path
+}
+
+fn fixture_uv_animation_masked_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-uv-animation-masked-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm_uv_animation_masked_zero(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_uv_animation_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-uv-animation-{name}.vrm"));
+    write_demo_textured_vrm1_uv_animation(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_uv_animation_masked_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-uv-animation-masked-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_uv_animation_masked_zero(&path).unwrap();
     path
 }
 
@@ -992,6 +1024,44 @@ fn vrm1_emission_multiply_changes_the_frame() {
     let full_frame = full_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(full_frame.checksum(), zero_frame.checksum());
+}
+
+#[test]
+fn vrm_uv_animation_changes_the_frame() {
+    let path = fixture_uv_animation_path("draw");
+    let masked = fixture_uv_animation_masked_zero_path("draw");
+    let model = load_model(&path).unwrap();
+    let masked_model = load_model(&masked).unwrap();
+    assert_eq!(model.material_uv_animations[0].scroll, [1.0, 0.0]);
+    assert!(!model.material_uv_animations[0].mask_blue);
+    assert_eq!(masked_model.material_uv_animations[0].mask_texture, Some(1));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut masked_renderer = PuppetRenderer::from_model_path(&masked).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let masked_later =
+        masked_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_ne!(start.checksum(), later.checksum());
+    assert_eq!(start.checksum(), masked_later.checksum());
+}
+
+#[test]
+fn vrm1_uv_animation_changes_the_frame() {
+    let path = fixture_vrm1_uv_animation_path("draw");
+    let masked = fixture_vrm1_uv_animation_masked_zero_path("draw");
+    let model = load_model(&path).unwrap();
+    let masked_model = load_model(&masked).unwrap();
+    assert_eq!(model.material_uv_animations[0].scroll, [1.0, 0.0]);
+    assert!(model.material_uv_animations[0].mask_blue);
+    assert_eq!(masked_model.material_uv_animations[0].mask_texture, Some(1));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut masked_renderer = PuppetRenderer::from_model_path(&masked).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let masked_later =
+        masked_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_ne!(start.checksum(), later.checksum());
+    assert_eq!(start.checksum(), masked_later.checksum());
 }
 
 #[test]
