@@ -188,6 +188,7 @@ pub struct ModelAsset {
     pub material_matcaps: Vec<[f32; 3]>,
     pub material_outlines: Vec<[f32; 3]>,
     pub material_outline_widths: Vec<MaterialOutlineWidth>,
+    pub material_outline_width_textures: Vec<Option<usize>>,
 }
 
 #[derive(Debug, Clone)]
@@ -300,6 +301,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_matcaps: material_matcaps(&document),
         material_outlines: material_outlines(&document),
         material_outline_widths: material_outline_widths(&document),
+        material_outline_width_textures: material_outline_width_textures(&document),
     })
 }
 
@@ -375,6 +377,13 @@ pub fn deform_model(
                 .and_then(|index| outline_widths.get(index).copied())
                 .map(|width| fitted_outline_width(width, scale))
                 .unwrap_or(OUTLINE_WIDTH);
+            let outline_width_texture = primitive.material_index.and_then(|index| {
+                model
+                    .material_outline_width_textures
+                    .get(index)
+                    .copied()
+                    .flatten()
+            });
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -405,20 +414,22 @@ pub fn deform_model(
                 pos = (pos - center) * scale;
                 pos = rotation.transform_point3(pos);
                 normal = rotation.transform_vector3(normal).normalize_or_zero();
+                let uv = [
+                    primitive.uvs[index][0] * uv_scale[0] + uv_offset[0],
+                    primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
+                ];
                 vertices.push(DrawVertex {
                     position: pos.to_array(),
                     normal: normal.to_array(),
-                    uv: [
-                        primitive.uvs[index][0] * uv_scale[0] + uv_offset[0],
-                        primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
-                    ],
+                    uv,
                     color,
                     emission,
                     shade,
                     rim,
                     matcap,
                     outline,
-                    outline_width,
+                    outline_width: outline_width
+                        * sample_outline_width_multiply(&model.textures, outline_width_texture, uv),
                 });
             }
             DrawMesh {
@@ -874,6 +885,86 @@ fn material_outlines(document: &gltf::Document) -> Vec<[f32; 3]> {
             [0.0, 0.0, 0.0]
         })
         .collect()
+}
+
+fn material_outline_width_textures(document: &gltf::Document) -> Vec<Option<usize>> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                if let Some(index) = vrm1_outline_width_texture(document, mtoon) {
+                    return Some(index);
+                }
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(index) = vrm0_outline_width_texture(document, item) {
+                        return Some(index);
+                    }
+                }
+            }
+            None
+        })
+        .collect()
+}
+
+fn vrm1_outline_width_texture(document: &gltf::Document, mtoon: &Value) -> Option<usize> {
+    let texture_index = mtoon
+        .get("outlineWidthMultiplyTexture")
+        .and_then(|texture| texture.get("index"))
+        .and_then(Value::as_u64)? as usize;
+    texture_source_index(document, texture_index)
+}
+
+fn vrm0_outline_width_texture(document: &gltf::Document, item: &Value) -> Option<usize> {
+    let texture_index = item
+        .pointer("/textureProperties/_OutlineWidthTexture")
+        .or_else(|| item.pointer("/textureProperties/OutlineWidthTexture"))
+        .and_then(Value::as_u64)? as usize;
+    texture_source_index(document, texture_index)
+}
+
+fn texture_source_index(document: &gltf::Document, texture_index: usize) -> Option<usize> {
+    document
+        .textures()
+        .nth(texture_index)
+        .map(|texture| texture.source().index())
+}
+
+fn sample_outline_width_multiply(
+    textures: &[TextureImage],
+    texture: Option<usize>,
+    uv: [f32; 2],
+) -> f32 {
+    let Some(index) = texture else {
+        return 1.0;
+    };
+    let Some(image) = textures.get(index) else {
+        return 1.0;
+    };
+    if image.rgba.len() < 4 || image.width == 0 || image.height == 0 {
+        return 1.0;
+    }
+    let u = uv[0].rem_euclid(1.0);
+    let v = uv[1].rem_euclid(1.0);
+    let x = ((u * image.width as f32) as u32).min(image.width - 1);
+    let y = ((v * image.height as f32) as u32).min(image.height - 1);
+    let offset = ((y * image.width + x) * 4) as usize;
+    image.rgba.get(offset + 1).copied().unwrap_or(255) as f32 / 255.0
 }
 
 fn material_outline_widths(document: &gltf::Document) -> Vec<MaterialOutlineWidth> {

@@ -2,7 +2,7 @@
 
 这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/b7bbde3e-c999-4f84-afe3-c07d082d7b6d
 
-状态对应参考实现 **0.20.0**。协议版本仍为 **UPAP v1**。
+状态对应参考实现 **0.21.0**。协议版本仍为 **UPAP v1**。
 
 ## 阶段状态
 
@@ -12,7 +12,7 @@
 | P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
 | P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、分层仲裁、viseme、会话规则与互斥组冲突 | — |
 | P3 Live2D 适配器 | 已完成 | 参数/表情映射、口型、降级、`model3.json` / `cdi3.json` 检查、`CubismSink`、JSON sidecar、可选的用户自备 Cubism Core 运行时与贴图回放 | Cubism Core 本身仍留在仓库外，因为它单独授权且不可再分发 |
-| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、二值表情、表情覆盖 | — |
+| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、二值表情、表情覆盖 | — |
 | P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
 | P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、`capability_tools` | — |
 
@@ -47,6 +47,8 @@
 0.19.0 补上 VRM 表情控制缺口：检查已经声明 `happy` 等表情，但贴图回放按线性权重应用全部表情，眨眼、视线和口型也会同时生效。渲染器现在会把 VRM 0.x / VRM 1.0 的 `isBinary` 表情在 0.5 处取整，并应用 VRM 1.0 的 `overrideBlink`、`overrideLookAt` 和 `overrideMouth`，让阻挡或混合覆盖压低这些程序化权重。morph、材质颜色、UV 变换、发光色、阴影色、边缘光色、matcap 色、描边色、视线、皮肤和头颈姿态保持不变。
 
 0.20.0 补上 VRM 描边宽度缺口：0.17.0 已经能按表情描边色画出轮廓外壳，但所有外壳都使用固定宽度。渲染器现在会读取 VRM 0.x 的 `_OutlineWidth` / `_OutlineWidthMode` 以及 VRM 1.0 的 `outlineWidthFactor` / `outlineWidthMode`，并应用 VRM 0.x 的 `_OutlineWidth` 材质绑定。更宽的描边会改变贴图画面。未声明宽度的材质仍使用原来的默认外壳。morph、材质颜色、UV 变换、发光色、阴影色、边缘光色、matcap 色、描边色、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+
+0.21.0 补上 VRM 描边宽度乘贴图缺口：0.20.0 已经能按声明宽度扩张轮廓外壳，但每个顶点都使用同一宽度。渲染器现在会读取 VRM 0.x 的 `_OutlineWidthTexture` 以及 VRM 1.0 的 `outlineWidthMultiplyTexture`，再按贴图绿色通道乘到每个顶点的描边宽度上。被遮罩的描边会改变贴图画面。未声明该贴图的材质仍使用原来的未遮罩外壳。morph、材质颜色、UV 变换、发光色、阴影色、边缘光色、matcap 色、描边色、描边宽度、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 ## v1 范围外
 
