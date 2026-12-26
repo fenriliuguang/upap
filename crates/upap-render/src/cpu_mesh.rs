@@ -1,6 +1,6 @@
 use crate::model::{
-    animate_uv, mtoon_shading, outline_meshes, vrm0_mtoon_shading, vrm0_shading_grade_factor,
-    DrawMesh, ModelAsset, TextureImage,
+    animate_uv, mtoon_shading, outline_meshes, parametric_rim, vrm0_mtoon_shading,
+    vrm0_shading_grade_factor, DrawMesh, ModelAsset, TextureImage,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -64,6 +64,7 @@ pub fn render_meshes(
                     uv_animation: mesh.uv_animation,
                     uv_mask_texture,
                     shading: mesh.shading,
+                    rim_shape: mesh.rim_shape,
                     time,
                 },
                 a,
@@ -101,6 +102,7 @@ struct RasterCtx<'a> {
     uv_animation: crate::model::MaterialUvAnimation,
     uv_mask_texture: Option<&'a TextureImage>,
     shading: crate::model::MaterialShading,
+    rim_shape: crate::model::MaterialRimShape,
     time: f32,
 }
 
@@ -125,6 +127,7 @@ fn raster_triangle(
     let uv_animation = ctx.uv_animation;
     let uv_mask_texture = ctx.uv_mask_texture;
     let shading_params = ctx.shading;
+    let rim_shape = ctx.rim_shape;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -240,7 +243,8 @@ fn raster_triangle(
                 )
             };
             let view = (camera - world).normalize_or_zero();
-            let rim_factor = (1.0 - normal.dot(view).max(0.0)).clamp(0.0, 1.0).powi(2);
+            let (rim_fresnel, rim_lift) = rim_shape.factors();
+            let rim_factor = parametric_rim(normal.dot(view), rim_fresnel, rim_lift);
             let matcap_sample = if matcap_texture.is_some() {
                 let sampled = sample(matcap_texture, sphere_matcap_uv(normal, camera));
                 Vec3::new(sampled.x, sampled.y, sampled.z)

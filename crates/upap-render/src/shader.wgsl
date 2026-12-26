@@ -19,7 +19,11 @@ struct MeshUniforms {
     shading_shift_scale: f32,
     shading_grade_rate: f32,
     shading_vrm0: f32,
+    rim_fresnel: f32,
+    rim_lift: f32,
+    rim_shape_enabled: f32,
     _pad0: f32,
+    _pad1: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -115,7 +119,9 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     }
     let emission_mul = textureSample(emission_tex, albedo_samp, uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
-    let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0), 0.0, 1.0), 2.0);
+    let rim_fresnel = select(2.0, max(mesh_uniforms.rim_fresnel, 0.00001), mesh_uniforms.rim_shape_enabled > 0.5);
+    let rim_lift = select(0.0, mesh_uniforms.rim_lift, mesh_uniforms.rim_shape_enabled > 0.5);
+    let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0) + rim_lift, 0.0, 1.0), rim_fresnel);
     let rim_mul = textureSample(rim_tex, albedo_samp, uv).rgb;
     var matcap_sample = vec3<f32>(sphere_matcap(normal));
     if input.matcap_textured > 0.5 {

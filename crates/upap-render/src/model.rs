@@ -194,6 +194,40 @@ pub struct MaterialShadingBind {
     pub toony: Option<f32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialRimShape {
+    pub enabled: bool,
+    pub fresnel: f32,
+    pub lift: f32,
+}
+
+impl Default for MaterialRimShape {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            fresnel: 2.0,
+            lift: 0.0,
+        }
+    }
+}
+
+impl MaterialRimShape {
+    pub fn factors(self) -> (f32, f32) {
+        if self.enabled {
+            (self.fresnel.max(1e-5), self.lift)
+        } else {
+            (2.0, 0.0)
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialRimShapeBind {
+    pub material_index: usize,
+    pub fresnel: Option<f32>,
+    pub lift: Option<f32>,
+}
+
 impl Default for MaterialUvAnimation {
     fn default() -> Self {
         Self {
@@ -232,6 +266,7 @@ pub struct BlendGroup {
     pub outline_binds: Vec<MaterialOutlineBind>,
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
     pub shading_binds: Vec<MaterialShadingBind>,
+    pub rim_shape_binds: Vec<MaterialRimShapeBind>,
     pub uv_binds: Vec<MaterialUvBind>,
     pub is_binary: bool,
     pub override_blink: ExpressionOverride,
@@ -270,6 +305,7 @@ pub struct ModelAsset {
     pub material_emission_textures: Vec<Option<usize>>,
     pub material_uv_animations: Vec<MaterialUvAnimation>,
     pub material_shadings: Vec<MaterialShading>,
+    pub material_rim_shapes: Vec<MaterialRimShape>,
 }
 
 #[derive(Debug, Clone)]
@@ -334,6 +370,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 emission_texture: None,
                 uv_animation: MaterialUvAnimation::default(),
                 shading: MaterialShading::default(),
+                rim_shape: MaterialRimShape::default(),
             })
         })
         .collect()
@@ -350,6 +387,7 @@ pub struct DrawMesh {
     pub emission_texture: Option<usize>,
     pub uv_animation: MaterialUvAnimation,
     pub shading: MaterialShading,
+    pub rim_shape: MaterialRimShape,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -401,6 +439,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_emission_textures: material_emission_textures(&document),
         material_uv_animations: material_uv_animations(&document),
         material_shadings: material_shadings(&document),
+        material_rim_shapes: material_rim_shapes(&document),
     })
     .map(|mut model| {
         enable_textured_matcaps(&mut model);
@@ -427,6 +466,7 @@ pub fn deform_model(
     let outlines = posed_material_outlines(model, &native);
     let outline_widths = posed_material_outline_widths(model, &native);
     let shadings = posed_material_shadings(model, &native);
+    let rim_shapes = posed_material_rim_shapes(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
     let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
@@ -513,6 +553,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| shadings.get(index).copied())
                 .unwrap_or_default();
+            let rim_shape = primitive
+                .material_index
+                .and_then(|index| rim_shapes.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -581,6 +625,7 @@ pub fn deform_model(
                 emission_texture,
                 uv_animation,
                 shading,
+                rim_shape,
             }
         })
         .collect()
@@ -779,6 +824,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let outline_binds = vrm0_outline_binds(document, group);
         let outline_width_binds = vrm0_outline_width_binds(document, group);
         let shading_binds = vrm0_shading_binds(document, group);
+        let rim_shape_binds = vrm0_rim_shape_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
         if !names.is_empty() {
             out.push(BlendGroup {
@@ -792,6 +838,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_binds,
                 outline_width_binds,
                 shading_binds,
+                rim_shape_binds,
                 uv_binds,
                 is_binary: group
                     .get("isBinary")
@@ -847,6 +894,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_binds: vrm1_outline_binds(expression),
                 outline_width_binds: Vec::new(),
                 shading_binds: Vec::new(),
+                rim_shape_binds: Vec::new(),
                 uv_binds: vrm1_uv_binds(expression),
                 is_binary: expression
                     .get("isBinary")
@@ -1350,6 +1398,75 @@ fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
         .collect()
 }
 
+fn material_rim_shapes(document: &gltf::Document) -> Vec<MaterialRimShape> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                if let Some(shape) = vrm1_rim_shape(mtoon) {
+                    return shape;
+                }
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(shape) = vrm0_rim_shape(item) {
+                        return shape;
+                    }
+                }
+            }
+            MaterialRimShape::default()
+        })
+        .collect()
+}
+
+fn vrm1_rim_shape(mtoon: &Value) -> Option<MaterialRimShape> {
+    let fresnel = mtoon
+        .get("parametricRimFresnelPowerFactor")
+        .and_then(Value::as_f64);
+    let lift = mtoon.get("parametricRimLiftFactor").and_then(Value::as_f64);
+    match (fresnel, lift) {
+        (None, None) => None,
+        (fresnel, lift) => Some(MaterialRimShape {
+            enabled: true,
+            fresnel: fresnel.unwrap_or(5.0) as f32,
+            lift: lift.unwrap_or(0.0) as f32,
+        }),
+    }
+}
+
+fn vrm0_rim_shape(item: &Value) -> Option<MaterialRimShape> {
+    let fresnel = item
+        .pointer("/floatProperties/_RimFresnelPower")
+        .or_else(|| item.pointer("/floatProperties/RimFresnelPower"))
+        .and_then(Value::as_f64);
+    let lift = item
+        .pointer("/floatProperties/_RimLift")
+        .or_else(|| item.pointer("/floatProperties/RimLift"))
+        .and_then(Value::as_f64);
+    match (fresnel, lift) {
+        (None, None) => None,
+        (fresnel, lift) => Some(MaterialRimShape {
+            enabled: true,
+            fresnel: fresnel.unwrap_or(1.0) as f32,
+            lift: lift.unwrap_or(0.0) as f32,
+        }),
+    }
+}
+
 fn vrm1_shading(mtoon: &Value) -> Option<MaterialShading> {
     let shift = mtoon.get("shadingShiftFactor").and_then(Value::as_f64);
     let toony = mtoon.get("shadingToonyFactor").and_then(Value::as_f64);
@@ -1412,6 +1529,11 @@ fn vrm0_shading_grade(document: &gltf::Document, item: &Value) -> Option<(Option
 
 pub fn vrm0_shading_grade_factor(texture_r: f32, rate: f32) -> f32 {
     1.0 - rate * (1.0 - texture_r)
+}
+
+pub fn parametric_rim(dot_nv: f32, fresnel: f32, lift: f32) -> f32 {
+    let rim = (1.0 - dot_nv.max(0.0) + lift).clamp(0.0, 1.0);
+    rim.powf(fresnel.max(1e-5))
 }
 
 pub fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32) -> f32 {
@@ -1985,6 +2107,41 @@ fn posed_material_shadings(
     shadings
 }
 
+fn posed_material_rim_shapes(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialRimShape> {
+    let mut shapes = model.material_rim_shapes.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.rim_shape_binds {
+            let Some(slot) = shapes.get_mut(bind.material_index) else {
+                continue;
+            };
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            if let Some(fresnel) = bind.fresnel {
+                slot.fresnel += (fresnel - slot.fresnel) * weight;
+            }
+            if let Some(lift) = bind.lift {
+                slot.lift += (lift - slot.lift) * weight;
+            }
+        }
+    }
+    shapes
+}
+
 fn lerp_color(from: [f32; 4], to: [f32; 4], weight: f32) -> [f32; 4] {
     [
         from[0] + (to[0] - from[0]) * weight,
@@ -2420,6 +2577,66 @@ fn vrm0_shading_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialS
         });
     }
     binds
+}
+
+fn vrm0_rim_shape_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialRimShapeBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds: Vec<MaterialRimShapeBind> = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        let is_fresnel = is_rim_fresnel_property(property);
+        let is_lift = is_rim_lift_property(property);
+        if !is_fresnel && !is_lift {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        if let Some(existing) = binds
+            .iter_mut()
+            .find(|bind| bind.material_index == material_index)
+        {
+            if is_fresnel {
+                existing.fresnel = Some(raw);
+            } else {
+                existing.lift = Some(raw);
+            }
+            continue;
+        }
+        binds.push(MaterialRimShapeBind {
+            material_index,
+            fresnel: is_fresnel.then_some(raw),
+            lift: is_lift.then_some(raw),
+        });
+    }
+    binds
+}
+
+fn is_rim_fresnel_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_RimFresnelPower"
+            | "RimFresnelPower"
+            | "parametricRimFresnelPowerFactor"
+            | "_RimFresnelPowerFactor"
+    )
+}
+
+fn is_rim_lift_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_RimLift" | "RimLift" | "parametricRimLiftFactor" | "_RimLiftFactor"
+    )
 }
 
 fn is_shade_shift_property(name: &str) -> bool {
