@@ -2,7 +2,7 @@
 
 这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/b7bbde3e-c999-4f84-afe3-c07d082d7b6d
 
-状态对应参考实现 **0.17.0**。协议版本仍为 **UPAP v1**。
+状态对应参考实现 **0.18.0**。协议版本仍为 **UPAP v1**。
 
 ## 阶段状态
 
@@ -12,7 +12,7 @@
 | P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
 | P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、分层仲裁、viseme、会话规则与互斥组冲突 | — |
 | P3 Live2D 适配器 | 已完成 | 参数/表情映射、口型、降级、`model3.json` / `cdi3.json` 检查、`CubismSink`、JSON sidecar、可选的用户自备 Cubism Core 运行时与贴图回放 | Cubism Core 本身仍留在仓库外，因为它单独授权且不可再分发 |
-| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定 | — |
+| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定 | — |
 | P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
 | P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、`capability_tools` | — |
 
@@ -41,6 +41,8 @@
 0.16.0 补上 VRM matcap 表情缺口：检查已经声明这类表情，但贴图回放忽略 matcap 绑定。渲染器现在会应用 VRM 0.x 的 `materialValues` `_MatCapColor` 绑定，以及 VRM 1.0 类型为 `matcapColor` 的 `materialColorBinds`，再按视线空间法线做球面采样。只改 matcap 色的表情也会点亮贴图画面。默认 matcap 为黑色，现有光照保持不变。morph 表情、材质颜色、UV 变换、发光色、阴影色、边缘光色、视线、皮肤和头颈姿态保持不变。
 
 0.17.0 补上 VRM 描边表情缺口：检查已经声明这类表情，但贴图回放忽略描边绑定。渲染器现在会应用 VRM 0.x 的 `materialValues` `_OutlineColor` 绑定，以及 VRM 1.0 类型为 `outlineColor` 的 `materialColorBinds`，再沿轮廓画出扩张外壳。只改描边色的表情也会改变贴图画面。默认描边为黑色，现有光照保持不变。morph 表情、材质颜色、UV 变换、发光色、阴影色、边缘光色、matcap 色、视线、皮肤和头颈姿态保持不变。
+
+0.18.0 补上 VRM morph 法线缺口：检查和映射已经声明 `A` / `aa`、`happy` 等 morph，贴图回放也已经应用位置增量，但忽略 morph 的 `NORMAL` 目标。渲染器现在会在皮肤和光照之前加上这些法线增量。只改法线的 morph 也会改变贴图画面。位置 morph、材质颜色、UV 变换、发光色、阴影色、边缘光色、matcap 色、描边色、视线、皮肤和头颈姿态保持不变。
 
 ## v1 范围外
 
