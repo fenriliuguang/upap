@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use upap_render::{
     load_model, write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_material, write_demo_textured_vrm1_skinned,
-    write_demo_textured_vrm_look, write_demo_textured_vrm_material,
-    write_demo_textured_vrm_skinned, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    write_demo_textured_vrm1_uv, write_demo_textured_vrm_look, write_demo_textured_vrm_material,
+    write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv, PuppetRenderer, RenderKind,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -51,6 +52,18 @@ fn fixture_material_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_material_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-material-{name}.vrm"));
     write_demo_textured_vrm1_material(&path).unwrap();
+    path
+}
+
+fn fixture_uv_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-uv-{name}.vrm"));
+    write_demo_textured_vrm_uv(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_uv_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-uv-{name}.vrm"));
+    write_demo_textured_vrm1_uv(&path).unwrap();
     path
 }
 
@@ -223,6 +236,46 @@ fn vrm1_expression_material_color_changes_the_frame() {
                 .material_binds
                 .iter()
                 .any(|bind| bind.material_index == 0)
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut mapped = BTreeMap::new();
+    mapped.insert("happy".into(), 1.0);
+    let smiled = renderer.render("vrm", &mapped, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut speaking = BTreeMap::new();
+    speaking.insert("A".into(), 1.0);
+    let spoken = renderer.render("vrm", &speaking, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), smiled.checksum());
+    assert_ne!(idle.checksum(), spoken.checksum());
+}
+
+#[test]
+fn vrm_expression_uv_transform_changes_the_frame() {
+    let path = fixture_uv_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group.uv_binds.iter().any(|bind| bind.material_index == 0)
+    }));
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut joy = BTreeMap::new();
+    joy.insert("joy".into(), 1.0);
+    let aliased = renderer.render("vrm", &joy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(idle.checksum(), smiled.checksum());
+    assert_ne!(idle.checksum(), aliased.checksum());
+}
+
+#[test]
+fn vrm1_expression_uv_transform_changes_the_frame() {
+    let path = fixture_vrm1_uv_path("draw");
+    let model = load_model(&path).unwrap();
+    assert!(model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group.uv_binds.iter().any(|bind| bind.material_index == 0)
     }));
     let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
     let idle = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);

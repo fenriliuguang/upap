@@ -26,7 +26,7 @@
 ## 适配器
 
 - Live2D：默认映射见 `adapters/live2d/mapping.default.json`。可用 `--live2d` 读取 `model3.json` / `cdi3.json`。
-- VRM：默认映射见 `adapters/vrm/mapping.default.json`。可用 `--vrm` 读取 `.vrm` 或 GLB，检查 VRM 0.x / VRM 1.0 能力并加载贴图网格。带皮肤的资产会按关节权重变形。`head.yaw` / `head.pitch` / `head.roll` 会驱动 humanoid 头骨和颈骨。`gaze.x` / `gaze.y` 会驱动 `LookLeft`/`lookLeft` 等视线形状；没有这些形状时，会旋转 humanoid 眼骨上的网格。表情若只绑定材质颜色，贴图回放会应用 VRM 0.x `materialValues` 与 VRM 1.0 `materialColorBinds`。
+- VRM：默认映射见 `adapters/vrm/mapping.default.json`。可用 `--vrm` 读取 `.vrm` 或 GLB，检查 VRM 0.x / VRM 1.0 能力并加载贴图网格。带皮肤的资产会按关节权重变形。`head.yaw` / `head.pitch` / `head.roll` 会驱动 humanoid 头骨和颈骨。`gaze.x` / `gaze.y` 会驱动 `LookLeft`/`lookLeft` 等视线形状；没有这些形状时，会旋转 humanoid 眼骨上的网格。表情若只绑定材质颜色，贴图回放会应用 VRM 0.x `materialValues` 与 VRM 1.0 `materialColorBinds`。表情若只绑定 UV 变换，贴图回放会应用 VRM 0.x `_MainTex_ST` 与 VRM 1.0 `textureTransformBinds`。
 - 第三方后端：使用 `sdk/adapter` 的 `Mapping`、`face_capabilities` 和 `MappedPuppet`。
 - 自定义映射：`--mapping path/to/mapping.json`
 

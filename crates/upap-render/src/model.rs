@@ -71,10 +71,18 @@ pub struct MaterialColorBind {
 }
 
 #[derive(Debug, Clone)]
+pub struct MaterialUvBind {
+    pub material_index: usize,
+    pub scale: [f32; 2],
+    pub offset: [f32; 2],
+}
+
+#[derive(Debug, Clone)]
 pub struct BlendGroup {
     pub names: Vec<String>,
     pub binds: Vec<BlendBind>,
     pub material_binds: Vec<MaterialColorBind>,
+    pub uv_binds: Vec<MaterialUvBind>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -161,6 +169,7 @@ pub fn deform_model(
     let native = expand_look_native(native);
     let weights = morph_weights(model, &native);
     let colors = posed_material_colors(model, &native);
+    let uv_xforms = posed_material_uvs(model, &native);
     let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
         Mat4::IDENTITY
@@ -190,6 +199,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| colors.get(index).copied())
                 .unwrap_or(primitive.base_color);
+            let (uv_scale, uv_offset) = primitive
+                .material_index
+                .and_then(|index| uv_xforms.get(index).copied())
+                .unwrap_or(([1.0, 1.0], [0.0, 0.0]));
             for (index, position) in primitive.positions.iter().enumerate() {
                 let mut pos = Vec3::from_array(*position);
                 let mut normal = Vec3::from_array(primitive.normals[index]);
@@ -216,7 +229,10 @@ pub fn deform_model(
                 vertices.push(DrawVertex {
                     position: pos.to_array(),
                     normal: normal.to_array(),
-                    uv: primitive.uvs[index],
+                    uv: [
+                        primitive.uvs[index][0] * uv_scale[0] + uv_offset[0],
+                        primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
+                    ],
                     color,
                 });
             }
@@ -409,11 +425,13 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
             }
         }
         let material_binds = vrm0_material_binds(document, group);
+        let uv_binds = vrm0_uv_binds(document, group);
         if !names.is_empty() {
             out.push(BlendGroup {
                 names,
                 binds,
                 material_binds,
+                uv_binds,
             });
         }
     }
@@ -454,6 +472,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 names,
                 binds,
                 material_binds: vrm1_material_binds(expression),
+                uv_binds: vrm1_uv_binds(expression),
             });
         }
     }
@@ -505,6 +524,42 @@ fn lerp_color(from: [f32; 4], to: [f32; 4], weight: f32) -> [f32; 4] {
         from[2] + (to[2] - from[2]) * weight,
         from[3] + (to[3] - from[3]) * weight,
     ]
+}
+
+fn posed_material_uvs(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<([f32; 2], [f32; 2])> {
+    let mut xforms = vec![([1.0, 1.0], [0.0, 0.0]); model.material_colors.len()];
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.uv_binds {
+            let Some(slot) = xforms.get_mut(bind.material_index) else {
+                continue;
+            };
+            let scale = [
+                1.0 + (bind.scale[0] - 1.0) * weight,
+                1.0 + (bind.scale[1] - 1.0) * weight,
+            ];
+            let offset = [bind.offset[0] * weight, bind.offset[1] * weight];
+            slot.0 = [slot.0[0] * scale[0], slot.0[1] * scale[1]];
+            slot.1 = [
+                slot.1[0] * scale[0] + offset[0],
+                slot.1[1] * scale[1] + offset[1],
+            ];
+        }
+    }
+    xforms
 }
 
 fn vrm0_material_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialColorBind> {
@@ -563,11 +618,99 @@ fn vrm1_material_binds(expression: &Value) -> Vec<MaterialColorBind> {
     binds
 }
 
+fn vrm0_uv_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialUvBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_uv_transform_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some((scale, offset)) = uv_from_st(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialUvBind {
+            material_index,
+            scale,
+            offset,
+        });
+    }
+    binds
+}
+
+fn vrm1_uv_binds(expression: &Value) -> Vec<MaterialUvBind> {
+    let Some(items) = expression
+        .get("textureTransformBinds")
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(material_index) = item.get("material").and_then(Value::as_u64) else {
+            continue;
+        };
+        let scale = vec2_from_value(item.get("scale")).unwrap_or([1.0, 1.0]);
+        let offset = vec2_from_value(item.get("offset")).unwrap_or([0.0, 0.0]);
+        binds.push(MaterialUvBind {
+            material_index: material_index as usize,
+            scale,
+            offset,
+        });
+    }
+    binds
+}
+
 fn is_base_color_property(name: &str) -> bool {
     matches!(
         name,
         "_Color" | "Color" | "_BaseColor" | "baseColor" | "_BaseColorFactor"
     )
+}
+
+fn is_uv_transform_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_MainTex_ST" | "MainTex_ST" | "_BaseMap_ST" | "_BaseColorMap_ST"
+    )
+}
+
+fn uv_from_st(value: Option<&Value>) -> Option<([f32; 2], [f32; 2])> {
+    let items = value?.as_array()?;
+    if items.len() < 4 {
+        return None;
+    }
+    Some((
+        [
+            items[0].as_f64().unwrap_or(1.0) as f32,
+            items[1].as_f64().unwrap_or(1.0) as f32,
+        ],
+        [
+            items[2].as_f64().unwrap_or(0.0) as f32,
+            items[3].as_f64().unwrap_or(0.0) as f32,
+        ],
+    ))
+}
+
+fn vec2_from_value(value: Option<&Value>) -> Option<[f32; 2]> {
+    let items = value?.as_array()?;
+    if items.len() < 2 {
+        return None;
+    }
+    Some([
+        items[0].as_f64().unwrap_or(0.0) as f32,
+        items[1].as_f64().unwrap_or(0.0) as f32,
+    ])
 }
 
 fn material_index_by_name(document: &gltf::Document, name: &str) -> Option<usize> {
