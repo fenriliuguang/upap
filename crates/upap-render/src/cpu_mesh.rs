@@ -1,0 +1,165 @@
+use crate::model::{DrawMesh, ModelAsset, TextureImage};
+use crate::raster::Frame;
+use glam::{Vec3, Vec4};
+
+pub fn render_meshes(
+    meshes: &[DrawMesh],
+    textures: &[TextureImage],
+    width: u32,
+    height: u32,
+) -> Frame {
+    let mut frame = Frame::new(width, height, rgb(16, 16, 24));
+    let mut depth = vec![f32::INFINITY; (width * height) as usize];
+    let view_proj = view_proj(width, height);
+    let light = Vec3::new(-0.35, 0.55, 0.75).normalize();
+    for mesh in meshes {
+        let texture = mesh.texture.and_then(|index| textures.get(index));
+        for triangle in mesh.indices.chunks_exact(3) {
+            let a = &mesh.vertices[triangle[0] as usize];
+            let b = &mesh.vertices[triangle[1] as usize];
+            let c = &mesh.vertices[triangle[2] as usize];
+            raster_triangle(
+                &mut RasterCtx {
+                    frame: &mut frame,
+                    depth: &mut depth,
+                    view_proj,
+                    light,
+                    texture,
+                },
+                a,
+                b,
+                c,
+            );
+        }
+    }
+    frame
+}
+
+pub fn render_model_cpu(model: &ModelAsset, meshes: &[DrawMesh], width: u32, height: u32) -> Frame {
+    render_meshes(meshes, &model.textures, width, height)
+}
+
+struct RasterCtx<'a> {
+    frame: &'a mut Frame,
+    depth: &'a mut [f32],
+    view_proj: glam::Mat4,
+    light: Vec3,
+    texture: Option<&'a TextureImage>,
+}
+
+fn raster_triangle(
+    ctx: &mut RasterCtx<'_>,
+    a: &crate::model::DrawVertex,
+    b: &crate::model::DrawVertex,
+    c: &crate::model::DrawVertex,
+) {
+    let frame = &mut *ctx.frame;
+    let depth = &mut *ctx.depth;
+    let view_proj = ctx.view_proj;
+    let light = ctx.light;
+    let texture = ctx.texture;
+    let pa = project(view_proj, a.position, frame.width, frame.height);
+    let pb = project(view_proj, b.position, frame.width, frame.height);
+    let pc = project(view_proj, c.position, frame.width, frame.height);
+    let min_x = pa.x.min(pb.x).min(pc.x).floor().max(0.0) as i32;
+    let max_x =
+        pa.x.max(pb.x)
+            .max(pc.x)
+            .ceil()
+            .min(frame.width as f32 - 1.0) as i32;
+    let min_y = pa.y.min(pb.y).min(pc.y).floor().max(0.0) as i32;
+    let max_y =
+        pa.y.max(pb.y)
+            .max(pc.y)
+            .ceil()
+            .min(frame.height as f32 - 1.0) as i32;
+    let area = edge(pa, pb, pc.x, pc.y);
+    if area.abs() < 0.001 {
+        return;
+    }
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            let w0 = edge(pb, pc, px, py);
+            let w1 = edge(pc, pa, px, py);
+            let w2 = edge(pa, pb, px, py);
+            if !((w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0) || (w0 <= 0.0 && w1 <= 0.0 && w2 <= 0.0)) {
+                continue;
+            }
+            let inv = 1.0 / area;
+            let b0 = w0 * inv;
+            let b1 = w1 * inv;
+            let b2 = w2 * inv;
+            let z = pa.z * b0 + pb.z * b1 + pc.z * b2;
+            let index = (y as u32 * frame.width + x as u32) as usize;
+            if z >= depth[index] {
+                continue;
+            }
+            depth[index] = z;
+            let uv = [
+                a.uv[0] * b0 + b.uv[0] * b1 + c.uv[0] * b2,
+                a.uv[1] * b0 + b.uv[1] * b1 + c.uv[1] * b2,
+            ];
+            let normal = (Vec3::from_array(a.normal) * b0
+                + Vec3::from_array(b.normal) * b1
+                + Vec3::from_array(c.normal) * b2)
+                .normalize_or_zero();
+            let color = Vec4::from_array(a.color) * b0
+                + Vec4::from_array(b.color) * b1
+                + Vec4::from_array(c.color) * b2;
+            let albedo = sample(texture, uv) * color;
+            let lambert = normal.dot(light).max(0.18);
+            frame.pixels[index] = rgb(
+                (albedo.x * lambert * 255.0).clamp(0.0, 255.0) as u8,
+                (albedo.y * lambert * 255.0).clamp(0.0, 255.0) as u8,
+                (albedo.z * lambert * 255.0).clamp(0.0, 255.0) as u8,
+            );
+        }
+    }
+}
+
+fn sample(texture: Option<&TextureImage>, uv: [f32; 2]) -> Vec4 {
+    let Some(texture) = texture else {
+        return Vec4::ONE;
+    };
+    if texture.rgba.len() < 4 {
+        return Vec4::ONE;
+    }
+    let u = uv[0].rem_euclid(1.0);
+    let v = uv[1].rem_euclid(1.0);
+    let x = ((u * texture.width as f32) as u32).min(texture.width - 1);
+    let y = ((v * texture.height as f32) as u32).min(texture.height - 1);
+    let index = ((y * texture.width + x) * 4) as usize;
+    Vec4::new(
+        texture.rgba[index] as f32 / 255.0,
+        texture.rgba[index + 1] as f32 / 255.0,
+        texture.rgba[index + 2] as f32 / 255.0,
+        texture.rgba[index + 3] as f32 / 255.0,
+    )
+}
+
+fn view_proj(width: u32, height: u32) -> glam::Mat4 {
+    let aspect = width as f32 / height.max(1) as f32;
+    let proj = glam::Mat4::perspective_rh(45f32.to_radians(), aspect, 0.1, 20.0);
+    let view = glam::Mat4::look_at_rh(Vec3::new(0.0, 0.12, 2.6), Vec3::ZERO, Vec3::Y);
+    proj * view
+}
+
+fn project(view_proj: glam::Mat4, position: [f32; 3], width: u32, height: u32) -> Vec3 {
+    let clip = view_proj * Vec4::new(position[0], position[1], position[2], 1.0);
+    let ndc = clip.truncate() / clip.w.max(1e-5);
+    Vec3::new(
+        (ndc.x * 0.5 + 0.5) * width as f32,
+        (1.0 - (ndc.y * 0.5 + 0.5)) * height as f32,
+        ndc.z,
+    )
+}
+
+fn edge(a: Vec3, b: Vec3, x: f32, y: f32) -> f32 {
+    (x - a.x) * (b.y - a.y) - (y - a.y) * (b.x - a.x)
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> u32 {
+    (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
+}

@@ -1,14 +1,23 @@
-//! CPU software renderer for UPAP native snapshots.
+//! Render UPAP native snapshots for Live2D and VRM.
 //!
-//! Hosts stay backend-agnostic. This crate reads adapter `native_snapshot()`
-//! values and draws a desktop-pet head. It does not load Cubism or a full
-//! textured glTF pipeline.
+//! Hosts stay backend-agnostic. Without a model file this crate draws a
+//! software desktop-pet head. With a `.vrm` / glTF asset it loads meshes and
+//! textures, applies blendshapes from the native snapshot, and draws with wgpu
+//! when an adapter is available.
 
+mod cpu_mesh;
+mod fixture;
+mod model;
 mod pose;
 mod raster;
+mod scene;
+mod wgpu_mesh;
 
+pub use fixture::{demo_textured_vrm_glb, write_demo_textured_vrm};
+pub use model::{load_model, ModelAsset};
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};
+pub use scene::{PuppetRenderer, RenderKind};
 
 pub const DEFAULT_WIDTH: u32 = 800;
 pub const DEFAULT_HEIGHT: u32 = 600;

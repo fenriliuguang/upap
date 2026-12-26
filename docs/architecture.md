@@ -12,14 +12,14 @@ Live2D adapter / VRM adapter
         v
 native parameters or blendshapes
         v
-software renderer / native window / external Cubism runtime
+software renderer / wgpu textured VRM / native window / external Cubism runtime
 ```
 
 The host never sends `ParamAngleX` or `Blink_L`. Those names exist only in adapter mapping files.
 
 Cubism and other closed runtimes bind through the adapter's native snapshot. The Live2D adapter exposes `CubismSink` and can write a JSON sidecar for a licensed Cubism process. The protocol does not depend on Cubism.
 
-The desktop-pet host can open a native window and draw the current native snapshot with the software renderer in `crates/upap-render`.
+The desktop-pet host can open a native window and draw the current native snapshot with `crates/upap-render`. Without a model file it uses the software face renderer. With `--vrm` it loads glTF/VRM meshes and textures, applies blendshapes from the native snapshot, and draws with wgpu.
 
 When a model file is supplied, adapters declare only the channels and expressions that file can actually drive. Missing split-eye, viseme, or action names degrade when a rule exists.
 

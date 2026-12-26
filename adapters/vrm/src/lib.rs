@@ -1,6 +1,6 @@
 //! VRM adapter. Maps UPAP channels onto head pose and blendshapes.
-//! A future loader can feed a real `.vrm` file; v1 ships a software puppet
-//! with the same native names so hosts stay backend-agnostic.
+//! `--vrm` inspects a real `.vrm` / GLB file for capabilities. The renderer
+//! loads the same file for textured mesh playback.
 
 mod inspect;
 

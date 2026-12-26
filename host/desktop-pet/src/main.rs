@@ -11,7 +11,7 @@ use upap::{serve_shared, ServerConfig, SharedRuntime};
 use upap_adapter_live2d::{CubismSnapshot, Live2dPuppet};
 use upap_adapter_vrm::VrmPuppet;
 use upap_proto::Source;
-use upap_render::{pose_from_native, render_face, DEFAULT_HEIGHT, DEFAULT_WIDTH};
+use upap_render::{PuppetRenderer, DEFAULT_HEIGHT, DEFAULT_WIDTH};
 use upap_runtime::PuppetBackend;
 use upap_sdk::Client;
 
@@ -63,7 +63,13 @@ impl BackendKind {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt().with_env_filter("info").init();
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                tracing_subscriber::EnvFilter::new("info,wgpu_hal=warn,wgpu_core=warn,naga=warn")
+            }),
+        )
+        .init();
     let args = Args::parse();
     let backend = make_backend(
         args.backend.clone(),
@@ -74,6 +80,8 @@ async fn main() -> Result<()> {
     )?;
     let puppet_id = backend.capabilities().puppet.id.clone();
     let shared = SharedRuntime::new(backend);
+    let mut renderer = make_renderer(args.backend.as_str(), args.vrm.as_deref());
+    println!("renderer={}", renderer.kind().as_str());
 
     let server_runtime = shared.clone();
     let port = args.port;
@@ -109,7 +117,7 @@ async fn main() -> Result<()> {
     }
 
     if let Some(path) = &args.dump_frame {
-        dump_current_frame(&shared, args.backend.as_str(), path).await?;
+        dump_current_frame(&shared, &mut renderer, args.backend.as_str(), path).await?;
         println!("dumped={}", path.display());
     }
 
@@ -126,6 +134,7 @@ async fn main() -> Result<()> {
     if args.window || args.window_frames.is_some() {
         run_native_window(
             shared,
+            renderer,
             args.backend.as_str().to_string(),
             args.cubism_out.clone(),
             args.window_frames,
@@ -199,16 +208,36 @@ fn make_backend(
     }
 }
 
-async fn dump_current_frame(shared: &SharedRuntime, backend: &str, path: &Path) -> Result<()> {
+fn make_renderer(backend: &str, vrm: Option<&Path>) -> PuppetRenderer {
+    if backend == "vrm" {
+        if let Some(path) = vrm {
+            match PuppetRenderer::from_model_path(path) {
+                Ok(renderer) => return renderer,
+                Err(err) => {
+                    tracing::warn!("textured VRM load failed, using software face: {err}");
+                }
+            }
+        }
+    }
+    PuppetRenderer::software()
+}
+
+async fn dump_current_frame(
+    shared: &SharedRuntime,
+    renderer: &mut PuppetRenderer,
+    backend: &str,
+    path: &Path,
+) -> Result<()> {
     let native = shared.native_snapshot().await;
-    let pose = pose_from_native(backend, &native);
-    render_face(&pose, DEFAULT_WIDTH, DEFAULT_HEIGHT)
+    renderer
+        .render(backend, &native, DEFAULT_WIDTH, DEFAULT_HEIGHT)
         .write_ppm(path)
         .map_err(|err| anyhow!(err))
 }
 
 async fn run_native_window(
     shared: SharedRuntime,
+    mut renderer: PuppetRenderer,
     backend: String,
     cubism_out: Option<PathBuf>,
     max_frames: Option<u32>,
@@ -244,8 +273,7 @@ async fn run_native_window(
             if let Some(path) = &cubism_out {
                 let _ = CubismSnapshot::from_native(&native).write_path(path);
             }
-            let pose = pose_from_native(&backend, &native);
-            let frame = render_face(&pose, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+            let frame = renderer.render(&backend, &native, DEFAULT_WIDTH, DEFAULT_HEIGHT);
             window
                 .update_with_buffer(&frame.pixels, frame.width as usize, frame.height as usize)
                 .map_err(|err| anyhow!("native window update failed: {err}"))?;

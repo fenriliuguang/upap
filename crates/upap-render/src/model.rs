@@ -1,0 +1,445 @@
+use glam::{Mat4, Vec3};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+#[derive(Debug, Clone)]
+pub struct TextureImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+#[derive(Debug, Clone)]
+pub struct MorphTarget {
+    pub name: String,
+    pub position_deltas: Vec<[f32; 3]>,
+}
+
+#[derive(Debug, Clone)]
+pub struct MeshPrimitive {
+    pub mesh_index: usize,
+    pub positions: Vec<[f32; 3]>,
+    pub normals: Vec<[f32; 3]>,
+    pub uvs: Vec<[f32; 2]>,
+    pub indices: Vec<u32>,
+    pub morphs: Vec<MorphTarget>,
+    pub texture: Option<usize>,
+    pub base_color: [f32; 4],
+}
+
+#[derive(Debug, Clone)]
+pub struct BlendBind {
+    pub mesh_index: usize,
+    pub morph_index: usize,
+    pub weight: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct BlendGroup {
+    pub names: Vec<String>,
+    pub binds: Vec<BlendBind>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ModelAsset {
+    pub name: String,
+    pub primitives: Vec<MeshPrimitive>,
+    pub textures: Vec<TextureImage>,
+    pub groups: Vec<BlendGroup>,
+}
+
+#[derive(Debug, Clone)]
+pub struct DrawVertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub uv: [f32; 2],
+    pub color: [f32; 4],
+}
+
+#[derive(Debug, Clone)]
+pub struct DrawMesh {
+    pub vertices: Vec<DrawVertex>,
+    pub indices: Vec<u32>,
+    pub texture: Option<usize>,
+}
+
+pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
+    let path = path.as_ref();
+    let (document, buffers, images) = gltf::import(path).map_err(|err| err.to_string())?;
+    let textures = images.iter().map(image_to_rgba).collect::<Vec<_>>();
+    let mut primitives = Vec::new();
+    let scene = document
+        .default_scene()
+        .or_else(|| document.scenes().next())
+        .ok_or_else(|| "glTF has no scene".to_string())?;
+    for node in scene.nodes() {
+        visit_node(node, Mat4::IDENTITY, &buffers, &mut primitives)?;
+    }
+    if primitives.is_empty() {
+        return Err("glTF has no triangle meshes".into());
+    }
+    let name = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("vrm")
+        .to_string();
+    Ok(ModelAsset {
+        name,
+        primitives,
+        textures,
+        groups: blend_groups(&document),
+    })
+}
+
+pub fn deform_model(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+    yaw: f32,
+    pitch: f32,
+    roll: f32,
+) -> Vec<DrawMesh> {
+    let weights = morph_weights(model, native);
+    let rotation = Mat4::from_rotation_z(roll.to_radians())
+        * Mat4::from_rotation_x(pitch.to_radians() * 0.7)
+        * Mat4::from_rotation_y(yaw.to_radians() * 0.7);
+    let (center, scale) = fit_transform(model);
+    model
+        .primitives
+        .iter()
+        .enumerate()
+        .map(|(prim_index, primitive)| {
+            let mut vertices = Vec::with_capacity(primitive.positions.len());
+            for (index, position) in primitive.positions.iter().enumerate() {
+                let mut pos = Vec3::from_array(*position);
+                let mut normal = Vec3::from_array(primitive.normals[index]);
+                if let Some(morph_weights) = weights.get(&prim_index) {
+                    for (morph_index, weight) in morph_weights {
+                        if let Some(morph) = primitive.morphs.get(*morph_index) {
+                            if let Some(delta) = morph.position_deltas.get(index) {
+                                pos += Vec3::from_array(*delta) * *weight;
+                            }
+                        }
+                    }
+                }
+                pos = (pos - center) * scale;
+                pos = rotation.transform_point3(pos);
+                normal = rotation.transform_vector3(normal).normalize_or_zero();
+                vertices.push(DrawVertex {
+                    position: pos.to_array(),
+                    normal: normal.to_array(),
+                    uv: primitive.uvs[index],
+                    color: primitive.base_color,
+                });
+            }
+            DrawMesh {
+                vertices,
+                indices: primitive.indices.clone(),
+                texture: primitive.texture,
+            }
+        })
+        .collect()
+}
+
+fn visit_node(
+    node: gltf::Node<'_>,
+    parent: Mat4,
+    buffers: &[gltf::buffer::Data],
+    out: &mut Vec<MeshPrimitive>,
+) -> Result<(), String> {
+    let local = Mat4::from_cols_array_2d(&node.transform().matrix());
+    let world = parent * local;
+    if let Some(mesh) = node.mesh() {
+        let names = morph_names(&mesh);
+        for primitive in mesh.primitives() {
+            if primitive.mode() != gltf::mesh::Mode::Triangles {
+                continue;
+            }
+            out.push(load_primitive(
+                mesh.index(),
+                &primitive,
+                &names,
+                world,
+                buffers,
+            )?);
+        }
+    }
+    for child in node.children() {
+        visit_node(child, world, buffers, out)?;
+    }
+    Ok(())
+}
+
+fn load_primitive(
+    mesh_index: usize,
+    primitive: &gltf::Primitive<'_>,
+    morph_names: &[String],
+    world: Mat4,
+    buffers: &[gltf::buffer::Data],
+) -> Result<MeshPrimitive, String> {
+    let reader = primitive.reader(|buffer| Some(&buffers[buffer.index()]));
+    let positions = reader
+        .read_positions()
+        .ok_or_else(|| "mesh primitive is missing POSITION".to_string())?
+        .map(|position| {
+            world
+                .transform_point3(Vec3::from_array(position))
+                .to_array()
+        })
+        .collect::<Vec<_>>();
+    if positions.is_empty() {
+        return Err("mesh primitive has no vertices".into());
+    }
+    let normals = if let Some(iter) = reader.read_normals() {
+        iter.map(|normal| {
+            world
+                .transform_vector3(Vec3::from_array(normal))
+                .normalize_or_zero()
+                .to_array()
+        })
+        .collect::<Vec<_>>()
+    } else {
+        vec![[0.0, 0.0, 1.0]; positions.len()]
+    };
+    let uvs = if let Some(iter) = reader.read_tex_coords(0) {
+        iter.into_f32().collect::<Vec<_>>()
+    } else {
+        vec![[0.0, 0.0]; positions.len()]
+    };
+    let indices = if let Some(iter) = reader.read_indices() {
+        iter.into_u32().collect::<Vec<_>>()
+    } else {
+        (0..positions.len() as u32).collect()
+    };
+    let mut morphs = Vec::new();
+    for (index, target) in reader.read_morph_targets().enumerate() {
+        let deltas = if let Some(positions) = target.0 {
+            positions
+                .map(|delta| world.transform_vector3(Vec3::from_array(delta)).to_array())
+                .collect()
+        } else {
+            vec![[0.0, 0.0, 0.0]; positions.len()]
+        };
+        morphs.push(MorphTarget {
+            name: morph_names
+                .get(index)
+                .cloned()
+                .unwrap_or_else(|| format!("morph{index}")),
+            position_deltas: deltas,
+        });
+    }
+    let material = primitive.material();
+    let pbr = material.pbr_metallic_roughness();
+    let texture = pbr
+        .base_color_texture()
+        .map(|info| info.texture().source().index());
+    Ok(MeshPrimitive {
+        mesh_index,
+        positions,
+        normals,
+        uvs,
+        indices,
+        morphs,
+        texture,
+        base_color: pbr.base_color_factor(),
+    })
+}
+
+fn morph_names(mesh: &gltf::Mesh<'_>) -> Vec<String> {
+    if let Some(extras) = mesh.extras() {
+        if let Ok(value) = serde_json::from_str::<Value>(extras.get()) {
+            if let Some(names) = value.get("targetNames").and_then(Value::as_array) {
+                return names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .collect();
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn blend_groups(document: &gltf::Document) -> Vec<BlendGroup> {
+    let Some(extensions) = document.extensions() else {
+        return Vec::new();
+    };
+    let mut groups = Vec::new();
+    if let Some(vrm) = extensions.get("VRM") {
+        collect_vrm0_groups(vrm, &mut groups);
+    }
+    if let Some(vrm) = extensions.get("VRMC_vrm") {
+        collect_vrm1_groups(vrm, &mut groups);
+    }
+    groups
+}
+
+fn collect_vrm0_groups(vrm: &Value, out: &mut Vec<BlendGroup>) {
+    let Some(groups) = vrm
+        .pointer("/blendShapeMaster/blendShapeGroups")
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for group in groups {
+        let mut names = Vec::new();
+        if let Some(name) = group.get("name").and_then(Value::as_str) {
+            names.push(name.to_string());
+        }
+        if let Some(preset) = group.get("presetName").and_then(Value::as_str) {
+            names.push(preset.to_string());
+        }
+        let mut binds = Vec::new();
+        if let Some(items) = group.get("binds").and_then(Value::as_array) {
+            for bind in items {
+                let mesh_index = bind.get("mesh").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let morph_index = bind.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let weight =
+                    bind.get("weight").and_then(Value::as_f64).unwrap_or(100.0) as f32 / 100.0;
+                binds.push(BlendBind {
+                    mesh_index,
+                    morph_index,
+                    weight,
+                });
+            }
+        }
+        if !names.is_empty() {
+            out.push(BlendGroup { names, binds });
+        }
+    }
+}
+
+fn collect_vrm1_groups(vrm: &Value, out: &mut Vec<BlendGroup>) {
+    for key in ["preset", "custom"] {
+        let Some(map) = vrm
+            .pointer(&format!("/expressions/{key}"))
+            .and_then(Value::as_object)
+        else {
+            continue;
+        };
+        for (name, expression) in map {
+            let mut binds = Vec::new();
+            if let Some(items) = expression.get("morphTargetBinds").and_then(Value::as_array) {
+                for bind in items {
+                    binds.push(BlendBind {
+                        mesh_index: bind.get("node").and_then(Value::as_u64).unwrap_or(0) as usize,
+                        morph_index: bind.get("index").and_then(Value::as_u64).unwrap_or(0)
+                            as usize,
+                        weight: bind.get("weight").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+                    });
+                }
+            }
+            out.push(BlendGroup {
+                names: vec![name.clone()],
+                binds,
+            });
+        }
+    }
+}
+
+fn morph_weights(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> BTreeMap<usize, Vec<(usize, f32)>> {
+    let mut weights: BTreeMap<usize, Vec<(usize, f32)>> = BTreeMap::new();
+    for (prim_index, primitive) in model.primitives.iter().enumerate() {
+        for (morph_index, morph) in primitive.morphs.iter().enumerate() {
+            if let Some(value) = lookup_native(native, &morph.name) {
+                weights
+                    .entry(prim_index)
+                    .or_default()
+                    .push((morph_index, value));
+            }
+        }
+    }
+    for group in &model.groups {
+        let Some(value) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        for bind in &group.binds {
+            for (prim_index, primitive) in model.primitives.iter().enumerate() {
+                if primitive.mesh_index != bind.mesh_index {
+                    continue;
+                }
+                if primitive
+                    .morphs
+                    .get(bind.morph_index)
+                    .is_some_and(|morph| lookup_native(native, &morph.name).is_some())
+                {
+                    continue;
+                }
+                weights
+                    .entry(prim_index)
+                    .or_default()
+                    .push((bind.morph_index, value * bind.weight));
+            }
+        }
+    }
+    weights
+}
+
+fn lookup_native(native: &BTreeMap<String, f32>, name: &str) -> Option<f32> {
+    native.get(name).copied().or_else(|| {
+        native
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| *value)
+    })
+}
+
+fn fit_transform(model: &ModelAsset) -> (Vec3, f32) {
+    let mut min = Vec3::splat(f32::MAX);
+    let mut max = Vec3::splat(f32::MIN);
+    for primitive in &model.primitives {
+        for position in &primitive.positions {
+            let point = Vec3::from_array(*position);
+            min = min.min(point);
+            max = max.max(point);
+        }
+    }
+    let center = (min + max) * 0.5;
+    let extent = (max - min).max_element().max(0.001);
+    (center, 1.6 / extent)
+}
+
+fn image_to_rgba(image: &gltf::image::Data) -> TextureImage {
+    let rgba = match image.format {
+        gltf::image::Format::R8G8B8A8 => image.pixels.clone(),
+        gltf::image::Format::R8G8B8 => image
+            .pixels
+            .chunks_exact(3)
+            .flat_map(|px| [px[0], px[1], px[2], 255])
+            .collect(),
+        gltf::image::Format::R8 => image
+            .pixels
+            .iter()
+            .flat_map(|value| [*value, *value, *value, 255])
+            .collect(),
+        gltf::image::Format::R8G8 => image
+            .pixels
+            .chunks_exact(2)
+            .flat_map(|px| [px[0], px[0], px[0], px[1]])
+            .collect(),
+        _ => image
+            .pixels
+            .chunks(image.pixels.len().max(1) / (image.width * image.height).max(1) as usize)
+            .flat_map(|px| {
+                [
+                    *px.first().unwrap_or(&255),
+                    *px.get(1).unwrap_or(px.first().unwrap_or(&255)),
+                    *px.get(2).unwrap_or(px.first().unwrap_or(&255)),
+                    *px.get(3).unwrap_or(&255),
+                ]
+            })
+            .collect(),
+    };
+    TextureImage {
+        width: image.width.max(1),
+        height: image.height.max(1),
+        rgba,
+    }
+}
