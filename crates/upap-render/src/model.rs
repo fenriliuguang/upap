@@ -52,6 +52,7 @@ pub struct MeshPrimitive {
     pub indices: Vec<u32>,
     pub morphs: Vec<MorphTarget>,
     pub texture: Option<usize>,
+    pub material_index: Option<usize>,
     pub base_color: [f32; 4],
     pub skin: Option<SkinWeights>,
 }
@@ -64,9 +65,16 @@ pub struct BlendBind {
 }
 
 #[derive(Debug, Clone)]
+pub struct MaterialColorBind {
+    pub material_index: usize,
+    pub target: [f32; 4],
+}
+
+#[derive(Debug, Clone)]
 pub struct BlendGroup {
     pub names: Vec<String>,
     pub binds: Vec<BlendBind>,
+    pub material_binds: Vec<MaterialColorBind>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -86,6 +94,7 @@ pub struct ModelAsset {
     pub nodes: Vec<NodePose>,
     pub skins: Vec<SkinAsset>,
     pub head: HeadRig,
+    pub material_colors: Vec<[f32; 4]>,
 }
 
 #[derive(Debug, Clone)]
@@ -138,6 +147,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         nodes,
         skins,
         head,
+        material_colors: material_colors(&document),
     })
 }
 
@@ -150,6 +160,7 @@ pub fn deform_model(
 ) -> Vec<DrawMesh> {
     let native = expand_look_native(native);
     let weights = morph_weights(model, &native);
+    let colors = posed_material_colors(model, &native);
     let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
         Mat4::IDENTITY
@@ -175,6 +186,10 @@ pub fn deform_model(
                 None
             };
             let eye_rotation = eye_origin.map(|_| look_rotation(gaze_x, gaze_y));
+            let color = primitive
+                .material_index
+                .and_then(|index| colors.get(index).copied())
+                .unwrap_or(primitive.base_color);
             for (index, position) in primitive.positions.iter().enumerate() {
                 let mut pos = Vec3::from_array(*position);
                 let mut normal = Vec3::from_array(primitive.normals[index]);
@@ -202,7 +217,7 @@ pub fn deform_model(
                     position: pos.to_array(),
                     normal: normal.to_array(),
                     uv: primitive.uvs[index],
-                    color: primitive.base_color,
+                    color,
                 });
             }
             DrawMesh {
@@ -305,6 +320,7 @@ fn load_primitive(
         indices,
         morphs,
         texture,
+        material_index: material.index(),
         base_color: pbr.base_color_factor(),
         skin,
     })
@@ -351,7 +367,7 @@ fn blend_groups(document: &gltf::Document) -> Vec<BlendGroup> {
     };
     let mut groups = Vec::new();
     if let Some(vrm) = extensions.get("VRM") {
-        collect_vrm0_groups(vrm, &mut groups);
+        collect_vrm0_groups(document, vrm, &mut groups);
     }
     if let Some(vrm) = extensions.get("VRMC_vrm") {
         collect_vrm1_groups(document, vrm, &mut groups);
@@ -359,7 +375,7 @@ fn blend_groups(document: &gltf::Document) -> Vec<BlendGroup> {
     groups
 }
 
-fn collect_vrm0_groups(vrm: &Value, out: &mut Vec<BlendGroup>) {
+fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<BlendGroup>) {
     let Some(groups) = vrm
         .pointer("/blendShapeMaster/blendShapeGroups")
         .and_then(Value::as_array)
@@ -392,8 +408,13 @@ fn collect_vrm0_groups(vrm: &Value, out: &mut Vec<BlendGroup>) {
                 });
             }
         }
+        let material_binds = vrm0_material_binds(document, group);
         if !names.is_empty() {
-            out.push(BlendGroup { names, binds });
+            out.push(BlendGroup {
+                names,
+                binds,
+                material_binds,
+            });
         }
     }
 }
@@ -429,7 +450,11 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                     });
                 }
             }
-            out.push(BlendGroup { names, binds });
+            out.push(BlendGroup {
+                names,
+                binds,
+                material_binds: vrm1_material_binds(expression),
+            });
         }
     }
 }
@@ -440,6 +465,131 @@ fn mesh_index_for_node(document: &gltf::Document, node_index: usize) -> Option<u
         .find(|node| node.index() == node_index)
         .and_then(|node| node.mesh())
         .map(|mesh| mesh.index())
+}
+
+fn material_colors(document: &gltf::Document) -> Vec<[f32; 4]> {
+    document
+        .materials()
+        .map(|material| material.pbr_metallic_roughness().base_color_factor())
+        .collect()
+}
+
+fn posed_material_colors(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<[f32; 4]> {
+    let mut colors = model.material_colors.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.material_binds {
+            let Some(slot) = colors.get_mut(bind.material_index) else {
+                continue;
+            };
+            *slot = lerp_color(*slot, bind.target, weight);
+        }
+    }
+    colors
+}
+
+fn lerp_color(from: [f32; 4], to: [f32; 4], weight: f32) -> [f32; 4] {
+    [
+        from[0] + (to[0] - from[0]) * weight,
+        from[1] + (to[1] - from[1]) * weight,
+        from[2] + (to[2] - from[2]) * weight,
+        from[3] + (to[3] - from[3]) * weight,
+    ]
+}
+
+fn vrm0_material_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialColorBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_base_color_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(target) = color_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialColorBind {
+            material_index,
+            target,
+        });
+    }
+    binds
+}
+
+fn vrm1_material_binds(expression: &Value) -> Vec<MaterialColorBind> {
+    let Some(items) = expression
+        .get("materialColorBinds")
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let kind = item.get("type").and_then(Value::as_str).unwrap_or("color");
+        if !kind.eq_ignore_ascii_case("color") {
+            continue;
+        }
+        let Some(material_index) = item.get("material").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(target) = color_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialColorBind {
+            material_index: material_index as usize,
+            target,
+        });
+    }
+    binds
+}
+
+fn is_base_color_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_Color" | "Color" | "_BaseColor" | "baseColor" | "_BaseColorFactor"
+    )
+}
+
+fn material_index_by_name(document: &gltf::Document, name: &str) -> Option<usize> {
+    document.materials().find_map(|material| {
+        material
+            .name()
+            .filter(|item| item.eq_ignore_ascii_case(name))
+            .and_then(|_| material.index())
+    })
+}
+
+fn color_from_value(value: Option<&Value>) -> Option<[f32; 4]> {
+    let items = value?.as_array()?;
+    if items.len() < 3 {
+        return None;
+    }
+    Some([
+        items[0].as_f64().unwrap_or(1.0) as f32,
+        items[1].as_f64().unwrap_or(1.0) as f32,
+        items[2].as_f64().unwrap_or(1.0) as f32,
+        items.get(3).and_then(Value::as_f64).unwrap_or(1.0) as f32,
+    ])
 }
 
 fn morph_weights(

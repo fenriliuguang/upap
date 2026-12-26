@@ -1,4 +1,4 @@
-//! VRM adapter. Maps UPAP channels onto head pose, blendshapes, and look-at.
+//! VRM adapter. Maps UPAP channels onto head pose, blendshapes, look-at, and expressions.
 //! `--vrm` inspects a real `.vrm` / GLB file for capabilities. The renderer
 //! loads the same file for textured mesh playback.
 

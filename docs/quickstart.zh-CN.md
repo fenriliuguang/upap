@@ -51,4 +51,4 @@ cargo run -p upap-desktop-pet -- --backend live2d --live2d /path/to/model --cubi
 
 Live2D 会读取 `model3.json` 和可选的 `cdi3.json`，据此判断是否支持单眼眨眼。Cubism Core 需按 Live2D 许可自行下载，仓库不打包。可用 `--cubism-core` 或环境变量 `UPAP_CUBISM_CORE` 指向该库。未提供 Core 时，仍可用 `--cubism-out path.json` 把当前 Cubism 参数和表情写成 sidecar，供外部运行时轮询。
 
-VRM 会读取 `.vrm` / GLB 的网格、贴图、皮肤和 morph target。VRM 0.x 使用 blendshape 组，VRM 1.0 使用 `VRMC_vrm` 表情；`A` 与 `aa`、`Blink_L` 与 `blinkLeft`、`LookRight` 与 `lookRight` 会对应到同一套 UPAP 通道。说话、眨眼、表情、视线和转头通过适配器写出的原生名称驱动模型变形；有 humanoid 头骨时，转头作用在头颈骨骼上。
+VRM 会读取 `.vrm` / GLB 的网格、贴图、皮肤和 morph target。VRM 0.x 使用 blendshape 组，VRM 1.0 使用 `VRMC_vrm` 表情；`A` 与 `aa`、`Blink_L` 与 `blinkLeft`、`LookRight` 与 `lookRight` 会对应到同一套 UPAP 通道。说话、眨眼、表情、视线和转头通过适配器写出的原生名称驱动模型变形；有 humanoid 头骨时，转头作用在头颈骨骼上。只改材质颜色的表情会按 VRM 0.x `materialValues` 或 VRM 1.0 `materialColorBinds` 改变贴图颜色。
