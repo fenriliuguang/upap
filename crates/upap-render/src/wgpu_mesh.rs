@@ -49,7 +49,11 @@ struct MeshUniforms {
     rim_lighting_mix: f32,
     rim_lighting_mix_enabled: f32,
     rim_vrm1: f32,
-    _pad: [f32; 3],
+    outline_lighting_mix: f32,
+    outline_lighting_mix_enabled: f32,
+    outline_vrm1: f32,
+    outline_color: [f32; 3],
+    _pad: f32,
 }
 
 pub struct WgpuRenderer {
@@ -535,6 +539,12 @@ impl WgpuRenderer {
         } else {
             0.0
         };
+        let outline_lighting_mix = mesh.outline_lighting_mix.factor();
+        let outline_lighting_mix_enabled = if mesh.outline_lighting_mix.enabled {
+            1.0
+        } else {
+            0.0
+        };
         let vertices = mesh
             .vertices
             .iter()
@@ -629,7 +639,19 @@ impl WgpuRenderer {
                         rim_lighting_mix,
                         rim_lighting_mix_enabled,
                         rim_vrm1: if mesh.rim_shape.vrm1 { 1.0 } else { 0.0 },
-                        _pad: [0.0; 3],
+                        outline_lighting_mix,
+                        outline_lighting_mix_enabled,
+                        outline_vrm1: if mesh.outline_lighting_mix.vrm1 {
+                            1.0
+                        } else {
+                            0.0
+                        },
+                        outline_color: mesh
+                            .vertices
+                            .first()
+                            .map(|vertex| vertex.outline)
+                            .unwrap_or([0.0, 0.0, 0.0]),
+                        _pad: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
