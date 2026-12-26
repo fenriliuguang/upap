@@ -71,6 +71,12 @@ pub struct MaterialColorBind {
 }
 
 #[derive(Debug, Clone)]
+pub struct MaterialEmissionBind {
+    pub material_index: usize,
+    pub target: [f32; 3],
+}
+
+#[derive(Debug, Clone)]
 pub struct MaterialUvBind {
     pub material_index: usize,
     pub scale: [f32; 2],
@@ -82,6 +88,7 @@ pub struct BlendGroup {
     pub names: Vec<String>,
     pub binds: Vec<BlendBind>,
     pub material_binds: Vec<MaterialColorBind>,
+    pub emission_binds: Vec<MaterialEmissionBind>,
     pub uv_binds: Vec<MaterialUvBind>,
 }
 
@@ -103,6 +110,7 @@ pub struct ModelAsset {
     pub skins: Vec<SkinAsset>,
     pub head: HeadRig,
     pub material_colors: Vec<[f32; 4]>,
+    pub material_emissions: Vec<[f32; 3]>,
 }
 
 #[derive(Debug, Clone)]
@@ -111,6 +119,7 @@ pub struct DrawVertex {
     pub normal: [f32; 3],
     pub uv: [f32; 2],
     pub color: [f32; 4],
+    pub emission: [f32; 3],
 }
 
 #[derive(Debug, Clone)]
@@ -156,6 +165,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         skins,
         head,
         material_colors: material_colors(&document),
+        material_emissions: material_emissions(&document),
     })
 }
 
@@ -169,6 +179,7 @@ pub fn deform_model(
     let native = expand_look_native(native);
     let weights = morph_weights(model, &native);
     let colors = posed_material_colors(model, &native);
+    let emissions = posed_material_emissions(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
     let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
@@ -199,6 +210,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| colors.get(index).copied())
                 .unwrap_or(primitive.base_color);
+            let emission = primitive
+                .material_index
+                .and_then(|index| emissions.get(index).copied())
+                .unwrap_or([0.0, 0.0, 0.0]);
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -234,6 +249,7 @@ pub fn deform_model(
                         primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
                     ],
                     color,
+                    emission,
                 });
             }
             DrawMesh {
@@ -425,12 +441,14 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
             }
         }
         let material_binds = vrm0_material_binds(document, group);
+        let emission_binds = vrm0_emission_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
         if !names.is_empty() {
             out.push(BlendGroup {
                 names,
                 binds,
                 material_binds,
+                emission_binds,
                 uv_binds,
             });
         }
@@ -472,6 +490,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 names,
                 binds,
                 material_binds: vrm1_material_binds(expression),
+                emission_binds: vrm1_emission_binds(expression),
                 uv_binds: vrm1_uv_binds(expression),
             });
         }
@@ -490,6 +509,13 @@ fn material_colors(document: &gltf::Document) -> Vec<[f32; 4]> {
     document
         .materials()
         .map(|material| material.pbr_metallic_roughness().base_color_factor())
+        .collect()
+}
+
+fn material_emissions(document: &gltf::Document) -> Vec<[f32; 3]> {
+    document
+        .materials()
+        .map(|material| material.emissive_factor())
         .collect()
 }
 
@@ -517,12 +543,44 @@ fn posed_material_colors(model: &ModelAsset, native: &BTreeMap<String, f32>) -> 
     colors
 }
 
+fn posed_material_emissions(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<[f32; 3]> {
+    let mut emissions = model.material_emissions.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.emission_binds {
+            let Some(slot) = emissions.get_mut(bind.material_index) else {
+                continue;
+            };
+            *slot = lerp_emission(*slot, bind.target, weight);
+        }
+    }
+    emissions
+}
+
 fn lerp_color(from: [f32; 4], to: [f32; 4], weight: f32) -> [f32; 4] {
     [
         from[0] + (to[0] - from[0]) * weight,
         from[1] + (to[1] - from[1]) * weight,
         from[2] + (to[2] - from[2]) * weight,
         from[3] + (to[3] - from[3]) * weight,
+    ]
+}
+
+fn lerp_emission(from: [f32; 3], to: [f32; 3], weight: f32) -> [f32; 3] {
+    [
+        from[0] + (to[0] - from[0]) * weight,
+        from[1] + (to[1] - from[1]) * weight,
+        from[2] + (to[2] - from[2]) * weight,
     ]
 }
 
@@ -591,6 +649,35 @@ fn vrm0_material_binds(document: &gltf::Document, group: &Value) -> Vec<Material
     binds
 }
 
+fn vrm0_emission_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialEmissionBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_emission_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(target) = emission_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialEmissionBind {
+            material_index,
+            target,
+        });
+    }
+    binds
+}
+
 fn vrm1_material_binds(expression: &Value) -> Vec<MaterialColorBind> {
     let Some(items) = expression
         .get("materialColorBinds")
@@ -611,6 +698,33 @@ fn vrm1_material_binds(expression: &Value) -> Vec<MaterialColorBind> {
             continue;
         };
         binds.push(MaterialColorBind {
+            material_index: material_index as usize,
+            target,
+        });
+    }
+    binds
+}
+
+fn vrm1_emission_binds(expression: &Value) -> Vec<MaterialEmissionBind> {
+    let Some(items) = expression
+        .get("materialColorBinds")
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let kind = item.get("type").and_then(Value::as_str).unwrap_or("color");
+        if !kind.eq_ignore_ascii_case("emissionColor") {
+            continue;
+        }
+        let Some(material_index) = item.get("material").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(target) = emission_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialEmissionBind {
             material_index: material_index as usize,
             target,
         });
@@ -678,6 +792,13 @@ fn is_base_color_property(name: &str) -> bool {
     )
 }
 
+fn is_emission_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_EmissionColor" | "EmissionColor" | "_Emission" | "emissiveFactor" | "_EmissiveColor"
+    )
+}
+
 fn is_uv_transform_property(name: &str) -> bool {
     matches!(
         name,
@@ -721,6 +842,11 @@ fn material_index_by_name(document: &gltf::Document, name: &str) -> Option<usize
             .filter(|item| item.eq_ignore_ascii_case(name))
             .and_then(|_| material.index())
     })
+}
+
+fn emission_from_value(value: Option<&Value>) -> Option<[f32; 3]> {
+    let color = color_from_value(value)?;
+    Some([color[0], color[1], color[2]])
 }
 
 fn color_from_value(value: Option<&Value>) -> Option<[f32; 4]> {
