@@ -121,6 +121,9 @@ fn raster_triangle(
             let rim = Vec3::from_array(a.rim) * b0
                 + Vec3::from_array(b.rim) * b1
                 + Vec3::from_array(c.rim) * b2;
+            let matcap = Vec3::from_array(a.matcap) * b0
+                + Vec3::from_array(b.matcap) * b1
+                + Vec3::from_array(c.matcap) * b2;
             let world = Vec3::from_array(a.position) * b0
                 + Vec3::from_array(b.position) * b1
                 + Vec3::from_array(c.position) * b2;
@@ -133,16 +136,37 @@ fn raster_triangle(
             let tint = Vec3::ONE.lerp(shade, shadow);
             let view = (camera - world).normalize_or_zero();
             let rim_factor = (1.0 - normal.dot(view).max(0.0)).clamp(0.0, 1.0).powi(2);
+            let matcap_factor = sphere_matcap(normal, camera);
             frame.pixels[index] = rgb(
-                ((albedo.x * lambert * tint.x + emission.x + rim.x * rim_factor) * 255.0)
+                ((albedo.x * lambert * tint.x
+                    + emission.x
+                    + rim.x * rim_factor
+                    + matcap.x * matcap_factor)
+                    * 255.0)
                     .clamp(0.0, 255.0) as u8,
-                ((albedo.y * lambert * tint.y + emission.y + rim.y * rim_factor) * 255.0)
+                ((albedo.y * lambert * tint.y
+                    + emission.y
+                    + rim.y * rim_factor
+                    + matcap.y * matcap_factor)
+                    * 255.0)
                     .clamp(0.0, 255.0) as u8,
-                ((albedo.z * lambert * tint.z + emission.z + rim.z * rim_factor) * 255.0)
+                ((albedo.z * lambert * tint.z
+                    + emission.z
+                    + rim.z * rim_factor
+                    + matcap.z * matcap_factor)
+                    * 255.0)
                     .clamp(0.0, 255.0) as u8,
             );
         }
     }
+}
+
+fn sphere_matcap(normal: Vec3, camera: Vec3) -> f32 {
+    let forward = (Vec3::ZERO - camera).normalize_or_zero();
+    let right = forward.cross(Vec3::Y).normalize_or_zero();
+    let up = right.cross(forward);
+    let view_n = Vec3::new(normal.dot(right), normal.dot(up), normal.dot(-forward));
+    (1.0 - view_n.truncate().length()).clamp(0.0, 1.0)
 }
 
 fn sample(texture: Option<&TextureImage>, uv: [f32; 2]) -> Vec4 {

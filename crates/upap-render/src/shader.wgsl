@@ -16,6 +16,7 @@ struct VertexInput {
     @location(4) emission: vec3<f32>,
     @location(5) shade: vec3<f32>,
     @location(6) rim: vec3<f32>,
+    @location(7) matcap: vec3<f32>,
 };
 
 struct VertexOutput {
@@ -27,6 +28,7 @@ struct VertexOutput {
     @location(4) shade: vec3<f32>,
     @location(5) rim: vec3<f32>,
     @location(6) world_pos: vec3<f32>,
+    @location(7) matcap: vec3<f32>,
 };
 
 @vertex
@@ -39,6 +41,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.emission = input.emission;
     output.shade = input.shade;
     output.rim = input.rim;
+    output.matcap = input.matcap;
     output.world_pos = input.position;
     return output;
 }
@@ -53,5 +56,18 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let albedo = textureSample(albedo_tex, albedo_samp, input.uv) * input.color;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
     let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0), 0.0, 1.0), 2.0);
-    return vec4<f32>(albedo.rgb * lambert * tint + input.emission + input.rim * rim_factor, albedo.a);
+    let matcap_factor = sphere_matcap(normal);
+    return vec4<f32>(
+        albedo.rgb * lambert * tint + input.emission + input.rim * rim_factor + input.matcap * matcap_factor,
+        albedo.a,
+    );
+}
+
+fn sphere_matcap(normal: vec3<f32>) -> f32 {
+    let eye = uniforms.camera_pos.xyz;
+    let forward = normalize(vec3<f32>(0.0, 0.0, 0.0) - eye);
+    let right = normalize(cross(forward, vec3<f32>(0.0, 1.0, 0.0)));
+    let up = cross(right, forward);
+    let view_n = vec3<f32>(dot(normal, right), dot(normal, up), dot(normal, -forward));
+    return clamp(1.0 - length(view_n.xy), 0.0, 1.0);
 }

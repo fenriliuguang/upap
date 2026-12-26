@@ -89,6 +89,12 @@ pub struct MaterialRimBind {
 }
 
 #[derive(Debug, Clone)]
+pub struct MaterialMatcapBind {
+    pub material_index: usize,
+    pub target: [f32; 3],
+}
+
+#[derive(Debug, Clone)]
 pub struct MaterialUvBind {
     pub material_index: usize,
     pub scale: [f32; 2],
@@ -103,6 +109,7 @@ pub struct BlendGroup {
     pub emission_binds: Vec<MaterialEmissionBind>,
     pub shade_binds: Vec<MaterialShadeBind>,
     pub rim_binds: Vec<MaterialRimBind>,
+    pub matcap_binds: Vec<MaterialMatcapBind>,
     pub uv_binds: Vec<MaterialUvBind>,
 }
 
@@ -127,6 +134,7 @@ pub struct ModelAsset {
     pub material_emissions: Vec<[f32; 3]>,
     pub material_shades: Vec<[f32; 3]>,
     pub material_rims: Vec<[f32; 3]>,
+    pub material_matcaps: Vec<[f32; 3]>,
 }
 
 #[derive(Debug, Clone)]
@@ -138,6 +146,7 @@ pub struct DrawVertex {
     pub emission: [f32; 3],
     pub shade: [f32; 3],
     pub rim: [f32; 3],
+    pub matcap: [f32; 3],
 }
 
 #[derive(Debug, Clone)]
@@ -186,6 +195,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_emissions: material_emissions(&document),
         material_shades: material_shades(&document),
         material_rims: material_rims(&document),
+        material_matcaps: material_matcaps(&document),
     })
 }
 
@@ -202,6 +212,7 @@ pub fn deform_model(
     let emissions = posed_material_emissions(model, &native);
     let shades = posed_material_shades(model, &native);
     let rims = posed_material_rims(model, &native);
+    let matcaps = posed_material_matcaps(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
     let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
@@ -244,6 +255,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| rims.get(index).copied())
                 .unwrap_or([0.0, 0.0, 0.0]);
+            let matcap = primitive
+                .material_index
+                .and_then(|index| matcaps.get(index).copied())
+                .unwrap_or([0.0, 0.0, 0.0]);
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -282,6 +297,7 @@ pub fn deform_model(
                     emission,
                     shade,
                     rim,
+                    matcap,
                 });
             }
             DrawMesh {
@@ -476,6 +492,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let emission_binds = vrm0_emission_binds(document, group);
         let shade_binds = vrm0_shade_binds(document, group);
         let rim_binds = vrm0_rim_binds(document, group);
+        let matcap_binds = vrm0_matcap_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
         if !names.is_empty() {
             out.push(BlendGroup {
@@ -485,6 +502,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 emission_binds,
                 shade_binds,
                 rim_binds,
+                matcap_binds,
                 uv_binds,
             });
         }
@@ -529,6 +547,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 emission_binds: vrm1_emission_binds(expression),
                 shade_binds: vrm1_shade_binds(expression),
                 rim_binds: vrm1_rim_binds(expression),
+                matcap_binds: vrm1_matcap_binds(expression),
                 uv_binds: vrm1_uv_binds(expression),
             });
         }
@@ -631,6 +650,48 @@ fn material_rims(document: &gltf::Document) -> Vec<[f32; 3]> {
         .collect()
 }
 
+fn material_matcaps(document: &gltf::Document) -> Vec<[f32; 3]> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(matcap) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                .and_then(|mtoon| emission_from_value(mtoon.get("matcapFactor")))
+            {
+                // Spec default is white, but MToon only adds matcap when a
+                // texture is assigned. Keep idle lighting unchanged unless an
+                // expression bind or a non-default factor is present.
+                if matcap != [1.0, 1.0, 1.0] {
+                    return matcap;
+                }
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(matcap) = item
+                        .pointer("/vectorProperties/_MatCapColor")
+                        .and_then(|value| emission_from_value(Some(value)))
+                    {
+                        return matcap;
+                    }
+                }
+            }
+            [0.0, 0.0, 0.0]
+        })
+        .collect()
+}
+
 fn posed_material_colors(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<[f32; 4]> {
     let mut colors = model.material_colors.clone();
     for group in &model.groups {
@@ -725,6 +786,30 @@ fn posed_material_rims(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Ve
         }
     }
     rims
+}
+
+fn posed_material_matcaps(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<[f32; 3]> {
+    let mut matcaps = model.material_matcaps.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.matcap_binds {
+            let Some(slot) = matcaps.get_mut(bind.material_index) else {
+                continue;
+            };
+            *slot = lerp_emission(*slot, bind.target, weight);
+        }
+    }
+    matcaps
 }
 
 fn lerp_color(from: [f32; 4], to: [f32; 4], weight: f32) -> [f32; 4] {
@@ -1004,6 +1089,62 @@ fn vrm1_rim_binds(expression: &Value) -> Vec<MaterialRimBind> {
     binds
 }
 
+fn vrm0_matcap_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialMatcapBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_matcap_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(target) = emission_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialMatcapBind {
+            material_index,
+            target,
+        });
+    }
+    binds
+}
+
+fn vrm1_matcap_binds(expression: &Value) -> Vec<MaterialMatcapBind> {
+    let Some(items) = expression
+        .get("materialColorBinds")
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let kind = item.get("type").and_then(Value::as_str).unwrap_or("color");
+        if !kind.eq_ignore_ascii_case("matcapColor") {
+            continue;
+        }
+        let Some(material_index) = item.get("material").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(target) = emission_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialMatcapBind {
+            material_index: material_index as usize,
+            target,
+        });
+    }
+    binds
+}
+
 fn vrm0_uv_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialUvBind> {
     let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
         return Vec::new();
@@ -1082,6 +1223,13 @@ fn is_rim_property(name: &str) -> bool {
     matches!(
         name,
         "_RimColor" | "RimColor" | "parametricRimColorFactor" | "_RimColorFactor"
+    )
+}
+
+fn is_matcap_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_MatCapColor" | "MatCapColor" | "matcapFactor" | "_MatCapFactor" | "_SphereAdd"
     )
 }
 
