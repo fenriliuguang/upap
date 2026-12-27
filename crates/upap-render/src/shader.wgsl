@@ -225,6 +225,20 @@ fn sphere_view_normal(normal: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(dot(normal, right), dot(normal, up), dot(normal, -forward));
 }
 
+fn raw_gi(normal: vec3<f32>) -> vec3<f32> {
+    let n = normalize(normal);
+    let up = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+    let sky = vec3<f32>(0.42, 0.46, 0.52);
+    let ground = vec3<f32>(0.10, 0.09, 0.08);
+    return mix(ground, sky, up);
+}
+
+fn gi_lighting(normal: vec3<f32>, equalization: f32) -> vec3<f32> {
+    let passthrough = raw_gi(normal);
+    let uniformed = (raw_gi(vec3<f32>(0.0, 1.0, 0.0)) + raw_gi(vec3<f32>(0.0, -1.0, 0.0))) * 0.5;
+    return mix(passthrough, uniformed, clamp(equalization, 0.0, 1.0));
+}
+
 fn sphere_matcap(normal: vec3<f32>) -> f32 {
     let view_n = sphere_view_normal(normal);
     return clamp(1.0 - length(view_n.xy), 0.0, 1.0);

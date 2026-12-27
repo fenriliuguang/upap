@@ -2980,6 +2980,52 @@ fn is_outline_lighting_mix_property(name: &str) -> bool {
     )
 }
 
+fn vrm0_gi_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialGiBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_gi_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        let target = if is_vrm0_gi_intensity_property(property) {
+            convert_vrm0_gi_equalization(raw)
+        } else {
+            raw.clamp(0.0, 1.0)
+        };
+        binds.push(MaterialGiBind {
+            material_index,
+            target,
+        });
+    }
+    binds
+}
+
+fn is_gi_property(name: &str) -> bool {
+    is_vrm0_gi_intensity_property(name)
+        || matches!(
+            name,
+            "giEqualizationFactor" | "_GiEqualization" | "GiEqualization"
+        )
+}
+
+fn is_vrm0_gi_intensity_property(name: &str) -> bool {
+    matches!(name, "_IndirectLightIntensity" | "IndirectLightIntensity")
+}
+
 fn vrm0_shading_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialShadingBind> {
     let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
         return Vec::new();
