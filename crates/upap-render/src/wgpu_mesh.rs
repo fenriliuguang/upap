@@ -2,6 +2,7 @@ use crate::model::{outline_meshes, DrawMesh, TextureImage};
 use crate::raster::Frame;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use wgpu::util::DeviceExt;
 
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -53,7 +54,11 @@ struct MeshUniforms {
     outline_lighting_mix_enabled: f32,
     outline_vrm1: f32,
     outline_color: [f32; 3],
-    _pad: f32,
+    gi_equalization: f32,
+    gi_enabled: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
 }
 
 pub struct WgpuRenderer {
@@ -75,12 +80,30 @@ struct GpuTexture {
     view: wgpu::TextureView,
 }
 
-impl WgpuRenderer {
-    pub fn new(textures: &[TextureImage]) -> Result<Self, String> {
-        pollster::block_on(Self::new_async(textures))
-    }
+struct GpuShared {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pipeline: wgpu::RenderPipeline,
+    outline_pipeline: wgpu::RenderPipeline,
+    bind_layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+}
 
-    async fn new_async(textures: &[TextureImage]) -> Result<Self, String> {
+fn gpu_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+fn shared_gpu() -> Result<&'static GpuShared, String> {
+    static GPU: OnceLock<Result<GpuShared, String>> = OnceLock::new();
+    match GPU.get_or_init(|| pollster::block_on(GpuShared::new_async())) {
+        Ok(gpu) => Ok(gpu),
+        Err(err) => Err(err.clone()),
+    }
+}
+
+impl GpuShared {
+    async fn new_async() -> Result<Self, String> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
             flags: wgpu::InstanceFlags::empty(),
@@ -318,6 +341,23 @@ impl WgpuRenderer {
             address_mode_v: wgpu::AddressMode::Repeat,
             ..Default::default()
         });
+        Ok(Self {
+            device,
+            queue,
+            pipeline,
+            outline_pipeline,
+            bind_layout,
+            sampler,
+        })
+    }
+}
+
+impl WgpuRenderer {
+    pub fn new(textures: &[TextureImage]) -> Result<Self, String> {
+        let _guard = gpu_lock();
+        let gpu = shared_gpu()?;
+        let device = gpu.device.clone();
+        let queue = gpu.queue.clone();
         let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("upap-uniforms"),
             size: std::mem::size_of::<Uniforms>() as u64,
@@ -348,10 +388,10 @@ impl WgpuRenderer {
         Ok(Self {
             device,
             queue,
-            pipeline,
-            outline_pipeline,
-            bind_layout,
-            sampler,
+            pipeline: gpu.pipeline.clone(),
+            outline_pipeline: gpu.outline_pipeline.clone(),
+            bind_layout: gpu.bind_layout.clone(),
+            sampler: gpu.sampler.clone(),
             uniform_buffer,
             textures: gpu_textures,
             linear_textures,
@@ -368,6 +408,7 @@ impl WgpuRenderer {
         height: u32,
         time: f32,
     ) -> Result<Frame, String> {
+        let _guard = gpu_lock();
         let width = width.max(1);
         let height = height.max(1);
         let uniforms = Uniforms {
@@ -545,6 +586,8 @@ impl WgpuRenderer {
         } else {
             0.0
         };
+        let gi_equalization = mesh.gi.factor();
+        let gi_enabled = if mesh.gi.enabled { 1.0 } else { 0.0 };
         let vertices = mesh
             .vertices
             .iter()
@@ -651,7 +694,11 @@ impl WgpuRenderer {
                             .first()
                             .map(|vertex| vertex.outline)
                             .unwrap_or([0.0, 0.0, 0.0]),
-                        _pad: 0.0,
+                        gi_equalization,
+                        gi_enabled,
+                        _pad0: 0.0,
+                        _pad1: 0.0,
+                        _pad2: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
