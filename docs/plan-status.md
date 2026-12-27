@@ -1,6 +1,6 @@
 # UPAP v1 plan status
 
-This is the durable plan record for the reference implementation. The Cursor canvas “UPAP v1 规划” is kept in sync with this file: https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/045c2906-dee8-4d0d-9c37-6d968e3dc264
+This is the durable plan record for the reference implementation. The Cursor canvas “UPAP v1 规划” is kept in sync with this file: https://cursor.com/canvas/store-56d7ee86-be22-4e6a-9968-e2b18c5ddfc8/cbc14a62-447a-4aa3-a8ae-642781b873c9
 
 Status as of reference implementation **0.33.0**. Protocol version remains **UPAP v1**.
 
