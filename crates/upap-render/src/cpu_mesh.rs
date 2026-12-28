@@ -2,10 +2,10 @@ use crate::model::{
     animate_uv, apply_direct_light_color, blend_is_transparent, cutoff_discards, gi_lighting,
     light_color_attenuation, light_direction, light_view_proj, mtoon_shading, ordered_pass_meshes,
     outline_lighting_mix, outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor,
-    rim_lighting_mix, triangle_culled, triangle_front_facing, view_proj_matrix, vrm0_mtoon_shading,
-    vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, MaterialBlend, MaterialCutoff,
-    MaterialLightColorAttenuation, ModelAsset, TextureImage, ViewCamera, SHADOW_BIAS,
-    SHADOW_MAP_SIZE,
+    rim_lighting_mix, sample_texture_rgba, triangle_culled, triangle_front_facing,
+    view_proj_matrix, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
+    DrawMesh, MaterialBlend, MaterialCutoff, MaterialLightColorAttenuation, ModelAsset,
+    TextureImage, ViewCamera, SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -748,20 +748,7 @@ fn sample(texture: Option<&TextureImage>, uv: [f32; 2]) -> Vec4 {
     let Some(texture) = texture else {
         return Vec4::ONE;
     };
-    if texture.rgba.len() < 4 {
-        return Vec4::ONE;
-    }
-    let u = uv[0].rem_euclid(1.0);
-    let v = uv[1].rem_euclid(1.0);
-    let x = ((u * texture.width as f32) as u32).min(texture.width - 1);
-    let y = ((v * texture.height as f32) as u32).min(texture.height - 1);
-    let index = ((y * texture.width + x) * 4) as usize;
-    Vec4::new(
-        texture.rgba[index] as f32 / 255.0,
-        texture.rgba[index + 1] as f32 / 255.0,
-        texture.rgba[index + 2] as f32 / 255.0,
-        texture.rgba[index + 3] as f32 / 255.0,
-    )
+    Vec4::from_array(sample_texture_rgba(texture, uv))
 }
 
 fn build_shadow_map(

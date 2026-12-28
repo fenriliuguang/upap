@@ -18,8 +18,8 @@
 //! VRM 0.x outline scaled max distance, VRM 0.x outline color mode,
 //! VRM cull mode, VRM cutoff, VRM blend mode, VRM render
 //! queue offset, VRM first-person mesh annotations, VRM spring bones,
-//! VRM 1.0 node constraints, VRM look-at range maps, and VRM
-//! first-person camera offsets,
+//! VRM 1.0 node constraints, VRM look-at range maps, VRM
+//! first-person camera offsets, and glTF sampler wrap/filter,
 //! applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
@@ -77,6 +77,7 @@ pub use fixture::{
     demo_textured_vrm1_rim_lighting_mix_zero_glb, demo_textured_vrm1_rim_multiply_glb,
     demo_textured_vrm1_rim_multiply_zero_glb, demo_textured_vrm1_rim_shape_glb,
     demo_textured_vrm1_rim_shape_lifted_glb, demo_textured_vrm1_rim_shape_sharp_glb,
+    demo_textured_vrm1_sampler_clamp_glb, demo_textured_vrm1_sampler_omitted_glb,
     demo_textured_vrm1_shade_glb, demo_textured_vrm1_shade_multiply_glb,
     demo_textured_vrm1_shade_multiply_zero_glb, demo_textured_vrm1_shading_base_glb,
     demo_textured_vrm1_shading_glb, demo_textured_vrm1_shading_shift_texture_glb,
@@ -183,6 +184,7 @@ pub use fixture::{
     write_demo_textured_vrm1_rim_lighting_mix_zero, write_demo_textured_vrm1_rim_multiply,
     write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_rim_shape,
     write_demo_textured_vrm1_rim_shape_lifted, write_demo_textured_vrm1_rim_shape_sharp,
+    write_demo_textured_vrm1_sampler_clamp, write_demo_textured_vrm1_sampler_omitted,
     write_demo_textured_vrm1_shade, write_demo_textured_vrm1_shade_multiply,
     write_demo_textured_vrm1_shade_multiply_zero, write_demo_textured_vrm1_shading,
     write_demo_textured_vrm1_shading_base, write_demo_textured_vrm1_shading_shift_texture,
@@ -239,6 +241,9 @@ pub use fixture::{
     write_demo_textured_vrm_rim_lighting_mix_full, write_demo_textured_vrm_rim_multiply,
     write_demo_textured_vrm_rim_multiply_zero, write_demo_textured_vrm_rim_shape,
     write_demo_textured_vrm_rim_shape_lifted, write_demo_textured_vrm_rim_shape_sharp,
+    write_demo_textured_vrm_sampler_clamp, write_demo_textured_vrm_sampler_linear,
+    write_demo_textured_vrm_sampler_mirror, write_demo_textured_vrm_sampler_nearest,
+    write_demo_textured_vrm_sampler_omitted, write_demo_textured_vrm_sampler_repeat,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
     write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_shading,
     write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
@@ -261,15 +266,16 @@ pub use model::{
     outline_scaled_max_distance_scale, outline_visible, parametric_rim, parse_blend_mode,
     parse_cull_mode, parse_first_person_flag, parse_look_at_type, parse_outline_color_mode,
     perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix, sample_shading_shift_texture,
-    sample_uv_animation_mask, triangle_culled, triangle_front_facing, vrm0_mtoon_shading,
-    vrm0_receive_shadow_rate, vrm0_shading_grade_factor, BlendMode, CullMode, DrawMesh, DrawVertex,
-    ExpressionOverride, FirstPersonFlag, FirstPersonRig, LookAtRangeMap, LookAtType, MaterialBlend,
-    MaterialCull, MaterialCutoff, MaterialGi, MaterialLightColorAttenuation,
-    MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialOutlineScaledMaxDistance,
-    MaterialOutlineWidth, MaterialReceiveShadow, MaterialRenderQueue, MaterialRimShape,
-    MaterialShading, MaterialUvAnimation, ModelAsset, OutlineColorMode, OutlineWidthMode,
-    TextureImage, ViewCamera, ViewMode, CAMERA_POS, DEFAULT_FIRST_PERSON_OFFSET, LIGHT_COLOR,
-    LIGHT_DIR, OUTLINE_WIDTH, SHADOW_BIAS, SHADOW_MAP_SIZE,
+    sample_texture_rgba, sample_uv_animation_mask, triangle_culled, triangle_front_facing,
+    vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor, wrap_tex_coord,
+    BlendMode, CullMode, DrawMesh, DrawVertex, ExpressionOverride, FirstPersonFlag, FirstPersonRig,
+    LookAtRangeMap, LookAtType, MaterialBlend, MaterialCull, MaterialCutoff, MaterialGi,
+    MaterialLightColorAttenuation, MaterialOutlineColorMode, MaterialOutlineLightingMix,
+    MaterialOutlineScaledMaxDistance, MaterialOutlineWidth, MaterialReceiveShadow,
+    MaterialRenderQueue, MaterialRimShape, MaterialShading, MaterialUvAnimation, ModelAsset,
+    OutlineColorMode, OutlineWidthMode, TextureFilter, TextureImage, TextureSampler, TextureWrap,
+    ViewCamera, ViewMode, CAMERA_POS, DEFAULT_FIRST_PERSON_OFFSET, LIGHT_COLOR, LIGHT_DIR,
+    OUTLINE_WIDTH, SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};

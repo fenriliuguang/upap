@@ -1,6 +1,7 @@
 use crate::model::{
     blend_is_transparent, light_view_proj, ordered_pass_meshes, outline_meshes, view_proj_matrix,
-    CullMode, DrawMesh, TextureImage, ViewCamera, SHADOW_MAP_SIZE,
+    CullMode, DrawMesh, TextureFilter, TextureImage, TextureSampler, TextureWrap, ViewCamera,
+    SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use bytemuck::{Pod, Zeroable};
@@ -102,6 +103,7 @@ pub struct WgpuRenderer {
     uniform_buffer: wgpu::Buffer,
     textures: Vec<GpuTexture>,
     linear_textures: Vec<GpuTexture>,
+    samplers: Vec<wgpu::Sampler>,
     white: GpuTexture,
     white_linear: GpuTexture,
     black_linear: GpuTexture,
@@ -298,6 +300,14 @@ impl GpuShared {
                     },
                     count: None,
                 },
+                sampler_layout_entry(14),
+                sampler_layout_entry(15),
+                sampler_layout_entry(16),
+                sampler_layout_entry(17),
+                sampler_layout_entry(18),
+                sampler_layout_entry(19),
+                sampler_layout_entry(20),
+                sampler_layout_entry(21),
             ],
         });
         let shadow_bind_layout =
@@ -350,6 +360,7 @@ impl GpuShared {
                         },
                         count: None,
                     },
+                    sampler_layout_entry(18),
                 ],
             });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -805,11 +816,13 @@ impl WgpuRenderer {
             width: 1,
             height: 1,
             rgba: vec![255, 255, 255, 255],
+            sampler: TextureSampler::default(),
         };
         let black_image = TextureImage {
             width: 1,
             height: 1,
             rgba: vec![0, 0, 0, 255],
+            sampler: TextureSampler::default(),
         };
         let white = upload_texture(&device, &queue, &white_image, true);
         let white_linear = upload_texture(&device, &queue, &white_image, false);
@@ -818,6 +831,7 @@ impl WgpuRenderer {
             width: 1,
             height: 1,
             rgba: vec![128, 128, 255, 255],
+            sampler: TextureSampler::default(),
         };
         let flat_normal = upload_texture(&device, &queue, &flat_normal_image, false);
         let gpu_textures = textures
@@ -827,6 +841,10 @@ impl WgpuRenderer {
         let linear_textures = textures
             .iter()
             .map(|texture| upload_texture(&device, &queue, texture, false))
+            .collect();
+        let samplers = textures
+            .iter()
+            .map(|texture| create_texture_sampler(&device, texture.sampler))
             .collect();
         Ok(Self {
             device,
@@ -845,6 +863,7 @@ impl WgpuRenderer {
             uniform_buffer,
             textures: gpu_textures,
             linear_textures,
+            samplers,
             white,
             white_linear,
             black_linear,
@@ -1148,6 +1167,8 @@ impl WgpuRenderer {
             .mask_texture
             .and_then(|index| self.textures.get(index))
             .unwrap_or(&self.white);
+        let albedo_sampler = self.sampler_for(mesh.texture);
+        let uv_mask_sampler = self.sampler_for(mesh.uv_animation.mask_texture);
         let mesh_uniform_buffer =
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1212,7 +1233,7 @@ impl WgpuRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    resource: wgpu::BindingResource::Sampler(albedo_sampler),
                 },
                 wgpu::BindGroupEntry {
                     binding: 7,
@@ -1221,6 +1242,10 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: mesh_uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 18,
+                    resource: wgpu::BindingResource::Sampler(uv_mask_sampler),
                 },
             ],
         });
@@ -1373,6 +1398,19 @@ impl WgpuRenderer {
             .texture
             .and_then(|index| self.linear_textures.get(index))
             .unwrap_or(&self.white_linear);
+        let albedo_sampler = self.sampler_for(mesh.texture);
+        let shade_sampler = self.sampler_for(mesh.shade_texture);
+        let rim_sampler = self.sampler_for(mesh.rim_texture);
+        let matcap_sampler = self.sampler_for(mesh.matcap_texture);
+        let emission_sampler = self.sampler_for(mesh.emission_texture);
+        let uv_mask_sampler = self.sampler_for(mesh.uv_animation.mask_texture);
+        let shading_shift_sampler = if mesh.shading.vrm0 {
+            self.sampler_for(mesh.shading.grade_texture)
+        } else {
+            self.sampler_for(mesh.shading.shift_texture)
+        };
+        let normal_sampler = self.sampler_for(mesh.normal_texture);
+        let receive_shadow_sampler = self.sampler_for(mesh.receive_shadow.texture);
         let mesh_uniform_buffer =
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1445,7 +1483,7 @@ impl WgpuRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    resource: wgpu::BindingResource::Sampler(albedo_sampler),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
@@ -1491,12 +1529,50 @@ impl WgpuRenderer {
                     binding: 13,
                     resource: wgpu::BindingResource::TextureView(&receive_shadow_texture.view),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 14,
+                    resource: wgpu::BindingResource::Sampler(shade_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 15,
+                    resource: wgpu::BindingResource::Sampler(rim_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 16,
+                    resource: wgpu::BindingResource::Sampler(matcap_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 17,
+                    resource: wgpu::BindingResource::Sampler(emission_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 18,
+                    resource: wgpu::BindingResource::Sampler(uv_mask_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 19,
+                    resource: wgpu::BindingResource::Sampler(shading_shift_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 20,
+                    resource: wgpu::BindingResource::Sampler(normal_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 21,
+                    resource: wgpu::BindingResource::Sampler(receive_shadow_sampler),
+                },
             ],
         });
         pass.set_bind_group(0, &bind_group, &[]);
         pass.set_vertex_buffer(0, vertex_buffer.slice(..));
         pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
         pass.draw_indexed(0..mesh.indices.len() as u32, 0, 0..1);
+    }
+
+    fn sampler_for(&self, index: Option<usize>) -> &wgpu::Sampler {
+        index
+            .and_then(|index| self.samplers.get(index))
+            .unwrap_or(&self.sampler)
     }
 }
 
@@ -1571,6 +1647,55 @@ fn upload_texture(
     );
     GpuTexture {
         view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+    }
+}
+
+fn sampler_layout_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        count: None,
+    }
+}
+
+fn create_texture_sampler(device: &wgpu::Device, sampler: TextureSampler) -> wgpu::Sampler {
+    let mag_filter = match sampler.wgpu_filter() {
+        TextureFilter::Nearest => wgpu::FilterMode::Nearest,
+        TextureFilter::Linear => wgpu::FilterMode::Linear,
+    };
+    let min_filter = match if sampler.declared {
+        sampler.min_filter
+    } else {
+        TextureFilter::Linear
+    } {
+        TextureFilter::Nearest => wgpu::FilterMode::Nearest,
+        TextureFilter::Linear => wgpu::FilterMode::Linear,
+    };
+    let wrap_s = wgpu_wrap(if sampler.declared {
+        sampler.wrap_s
+    } else {
+        TextureWrap::Repeat
+    });
+    let wrap_t = wgpu_wrap(if sampler.declared {
+        sampler.wrap_t
+    } else {
+        TextureWrap::Repeat
+    });
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        mag_filter,
+        min_filter,
+        address_mode_u: wrap_s,
+        address_mode_v: wrap_t,
+        ..Default::default()
+    })
+}
+
+fn wgpu_wrap(wrap: TextureWrap) -> wgpu::AddressMode {
+    match wrap {
+        TextureWrap::Repeat => wgpu::AddressMode::Repeat,
+        TextureWrap::ClampToEdge => wgpu::AddressMode::ClampToEdge,
+        TextureWrap::MirroredRepeat => wgpu::AddressMode::MirrorRepeat,
     }
 }
 

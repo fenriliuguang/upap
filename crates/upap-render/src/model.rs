@@ -31,11 +31,66 @@ pub struct HeadRig {
     pub neck: Option<usize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextureWrap {
+    #[default]
+    Repeat,
+    ClampToEdge,
+    MirroredRepeat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextureFilter {
+    #[default]
+    Nearest,
+    Linear,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextureSampler {
+    pub wrap_s: TextureWrap,
+    pub wrap_t: TextureWrap,
+    pub mag_filter: TextureFilter,
+    pub min_filter: TextureFilter,
+    pub declared: bool,
+}
+
+impl Default for TextureSampler {
+    fn default() -> Self {
+        Self {
+            wrap_s: TextureWrap::Repeat,
+            wrap_t: TextureWrap::Repeat,
+            mag_filter: TextureFilter::Nearest,
+            min_filter: TextureFilter::Nearest,
+            declared: false,
+        }
+    }
+}
+
+impl TextureSampler {
+    pub fn cpu_filter(self) -> TextureFilter {
+        if self.declared {
+            self.mag_filter
+        } else {
+            TextureFilter::Nearest
+        }
+    }
+
+    pub fn wgpu_filter(self) -> TextureFilter {
+        if self.declared {
+            self.mag_filter
+        } else {
+            TextureFilter::Linear
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct TextureImage {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    pub sampler: TextureSampler,
 }
 
 #[derive(Debug, Clone)]
@@ -905,7 +960,8 @@ pub struct DrawMesh {
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
     let path = path.as_ref();
     let (document, buffers, images) = gltf::import(path).map_err(|err| err.to_string())?;
-    let textures = images.iter().map(image_to_rgba).collect::<Vec<_>>();
+    let mut textures = images.iter().map(image_to_rgba).collect::<Vec<_>>();
+    apply_texture_samplers(&document, &mut textures);
     let mut primitives = Vec::new();
     let scene = document
         .default_scene()
@@ -2012,13 +2068,9 @@ pub fn sample_uv_animation_mask(
     if image.rgba.len() < 4 || image.width == 0 || image.height == 0 {
         return 1.0;
     }
-    let u = uv[0].rem_euclid(1.0);
-    let v = uv[1].rem_euclid(1.0);
-    let x = ((u * image.width as f32) as u32).min(image.width - 1);
-    let y = ((v * image.height as f32) as u32).min(image.height - 1);
-    let offset = ((y * image.width + x) * 4) as usize;
+    let sampled = sample_texture_rgba(image, uv);
     let channel = if animation.mask_blue { 2 } else { 0 };
-    image.rgba.get(offset + channel).copied().unwrap_or(255) as f32 / 255.0
+    sampled[channel]
 }
 
 fn material_shadings(document: &gltf::Document) -> Vec<MaterialShading> {
@@ -2529,12 +2581,7 @@ pub fn sample_shading_shift_texture(
     if image.rgba.len() < 4 || image.width == 0 || image.height == 0 {
         return 0.0;
     }
-    let u = uv[0].rem_euclid(1.0);
-    let v = uv[1].rem_euclid(1.0);
-    let x = ((u * image.width as f32) as u32).min(image.width - 1);
-    let y = ((v * image.height as f32) as u32).min(image.height - 1);
-    let offset = ((y * image.width + x) * 4) as usize;
-    image.rgba.get(offset).copied().unwrap_or(0) as f32 / 255.0
+    sample_texture_rgba(image, uv)[0]
 }
 
 pub fn convert_vrm0_shading(toony_0x: f32, shift_0x: f32) -> (f32, f32) {
@@ -2736,12 +2783,7 @@ fn sample_outline_width_multiply(
     if image.rgba.len() < 4 || image.width == 0 || image.height == 0 {
         return 1.0;
     }
-    let u = uv[0].rem_euclid(1.0);
-    let v = uv[1].rem_euclid(1.0);
-    let x = ((u * image.width as f32) as u32).min(image.width - 1);
-    let y = ((v * image.height as f32) as u32).min(image.height - 1);
-    let offset = ((y * image.width + x) * 4) as usize;
-    image.rgba.get(offset + 1).copied().unwrap_or(255) as f32 / 255.0
+    sample_texture_rgba(image, uv)[1]
 }
 
 fn material_outline_widths(document: &gltf::Document) -> Vec<MaterialOutlineWidth> {
@@ -6773,7 +6815,181 @@ fn image_to_rgba(image: &gltf::image::Data) -> TextureImage {
         width: image.width.max(1),
         height: image.height.max(1),
         rgba,
+        sampler: TextureSampler::default(),
     }
+}
+
+fn apply_texture_samplers(document: &gltf::Document, textures: &mut [TextureImage]) {
+    let json_textures = &document.as_json().textures;
+    for (index, texture) in document.textures().enumerate() {
+        let declared = json_textures
+            .get(index)
+            .and_then(|item| item.sampler)
+            .is_some();
+        if !declared {
+            continue;
+        }
+        let source = texture.source().index();
+        if let Some(image) = textures.get_mut(source) {
+            image.sampler = texture_sampler_from_gltf(texture.sampler());
+        }
+    }
+}
+
+fn texture_sampler_from_gltf(sampler: gltf::texture::Sampler<'_>) -> TextureSampler {
+    TextureSampler {
+        wrap_s: texture_wrap_from_gltf(sampler.wrap_s()),
+        wrap_t: texture_wrap_from_gltf(sampler.wrap_t()),
+        mag_filter: sampler
+            .mag_filter()
+            .map(texture_mag_filter_from_gltf)
+            .unwrap_or(TextureFilter::Linear),
+        min_filter: sampler
+            .min_filter()
+            .map(texture_min_filter_from_gltf)
+            .unwrap_or(TextureFilter::Linear),
+        declared: true,
+    }
+}
+
+fn texture_wrap_from_gltf(wrap: gltf::texture::WrappingMode) -> TextureWrap {
+    match wrap {
+        gltf::texture::WrappingMode::ClampToEdge => TextureWrap::ClampToEdge,
+        gltf::texture::WrappingMode::MirroredRepeat => TextureWrap::MirroredRepeat,
+        gltf::texture::WrappingMode::Repeat => TextureWrap::Repeat,
+    }
+}
+
+fn texture_mag_filter_from_gltf(filter: gltf::texture::MagFilter) -> TextureFilter {
+    match filter {
+        gltf::texture::MagFilter::Nearest => TextureFilter::Nearest,
+        gltf::texture::MagFilter::Linear => TextureFilter::Linear,
+    }
+}
+
+fn texture_min_filter_from_gltf(filter: gltf::texture::MinFilter) -> TextureFilter {
+    match filter {
+        gltf::texture::MinFilter::Nearest
+        | gltf::texture::MinFilter::NearestMipmapNearest
+        | gltf::texture::MinFilter::NearestMipmapLinear => TextureFilter::Nearest,
+        gltf::texture::MinFilter::Linear
+        | gltf::texture::MinFilter::LinearMipmapNearest
+        | gltf::texture::MinFilter::LinearMipmapLinear => TextureFilter::Linear,
+    }
+}
+
+pub fn wrap_tex_coord(value: f32, wrap: TextureWrap) -> f32 {
+    match wrap {
+        TextureWrap::Repeat => value.rem_euclid(1.0),
+        TextureWrap::ClampToEdge => value.clamp(0.0, 1.0),
+        TextureWrap::MirroredRepeat => {
+            let mirrored = value.rem_euclid(2.0);
+            if mirrored > 1.0 {
+                2.0 - mirrored
+            } else {
+                mirrored
+            }
+        }
+    }
+}
+
+fn wrap_texel_index(index: i32, size: u32, wrap: TextureWrap) -> u32 {
+    let size = size.max(1) as i32;
+    match wrap {
+        TextureWrap::ClampToEdge => index.clamp(0, size - 1) as u32,
+        TextureWrap::Repeat => index.rem_euclid(size) as u32,
+        TextureWrap::MirroredRepeat => {
+            let period = size * 2;
+            let mut wrapped = index.rem_euclid(period);
+            if wrapped >= size {
+                wrapped = period - 1 - wrapped;
+            }
+            wrapped as u32
+        }
+    }
+}
+
+fn texel_rgba(image: &TextureImage, x: u32, y: u32) -> [f32; 4] {
+    if image.rgba.len() < 4 || image.width == 0 || image.height == 0 {
+        return [1.0, 1.0, 1.0, 1.0];
+    }
+    let x = x.min(image.width - 1);
+    let y = y.min(image.height - 1);
+    let offset = ((y * image.width + x) * 4) as usize;
+    [
+        image.rgba.get(offset).copied().unwrap_or(255) as f32 / 255.0,
+        image.rgba.get(offset + 1).copied().unwrap_or(255) as f32 / 255.0,
+        image.rgba.get(offset + 2).copied().unwrap_or(255) as f32 / 255.0,
+        image.rgba.get(offset + 3).copied().unwrap_or(255) as f32 / 255.0,
+    ]
+}
+
+pub fn sample_texture_rgba(image: &TextureImage, uv: [f32; 2]) -> [f32; 4] {
+    if image.rgba.len() < 4 || image.width == 0 || image.height == 0 {
+        return [1.0, 1.0, 1.0, 1.0];
+    }
+    let sampler = image.sampler;
+    if sampler.cpu_filter() == TextureFilter::Linear {
+        sample_texture_linear(image, uv, sampler)
+    } else {
+        sample_texture_nearest(image, uv, sampler)
+    }
+}
+
+fn sample_texture_nearest(image: &TextureImage, uv: [f32; 2], sampler: TextureSampler) -> [f32; 4] {
+    let wrap_s = if sampler.declared {
+        sampler.wrap_s
+    } else {
+        TextureWrap::Repeat
+    };
+    let wrap_t = if sampler.declared {
+        sampler.wrap_t
+    } else {
+        TextureWrap::Repeat
+    };
+    let u = wrap_tex_coord(uv[0], wrap_s);
+    let v = wrap_tex_coord(uv[1], wrap_t);
+    let x = ((u * image.width as f32) as u32).min(image.width - 1);
+    let y = ((v * image.height as f32) as u32).min(image.height - 1);
+    texel_rgba(image, x, y)
+}
+
+fn sample_texture_linear(image: &TextureImage, uv: [f32; 2], sampler: TextureSampler) -> [f32; 4] {
+    let x = uv[0] * image.width as f32 - 0.5;
+    let y = uv[1] * image.height as f32 - 0.5;
+    let x0 = x.floor() as i32;
+    let y0 = y.floor() as i32;
+    let fx = x - x.floor();
+    let fy = y - y.floor();
+    let x1 = x0 + 1;
+    let y1 = y0 + 1;
+    let c00 = texel_rgba(
+        image,
+        wrap_texel_index(x0, image.width, sampler.wrap_s),
+        wrap_texel_index(y0, image.height, sampler.wrap_t),
+    );
+    let c10 = texel_rgba(
+        image,
+        wrap_texel_index(x1, image.width, sampler.wrap_s),
+        wrap_texel_index(y0, image.height, sampler.wrap_t),
+    );
+    let c01 = texel_rgba(
+        image,
+        wrap_texel_index(x0, image.width, sampler.wrap_s),
+        wrap_texel_index(y1, image.height, sampler.wrap_t),
+    );
+    let c11 = texel_rgba(
+        image,
+        wrap_texel_index(x1, image.width, sampler.wrap_s),
+        wrap_texel_index(y1, image.height, sampler.wrap_t),
+    );
+    let mut out = [0.0; 4];
+    for index in 0..4 {
+        let top = c00[index] + (c10[index] - c00[index]) * fx;
+        let bottom = c01[index] + (c11[index] - c01[index]) * fx;
+        out[index] = top + (bottom - top) * fy;
+    }
+    out
 }
 
 #[cfg(test)]
