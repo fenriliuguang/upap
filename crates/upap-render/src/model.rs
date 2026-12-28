@@ -1,4 +1,4 @@
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -49,6 +49,7 @@ pub struct MeshPrimitive {
     pub node_index: usize,
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
+    pub tangents: Vec<[f32; 4]>,
     pub uvs: Vec<[f32; 2]>,
     pub indices: Vec<u32>,
     pub morphs: Vec<MorphTarget>,
@@ -193,6 +194,12 @@ impl MaterialGi {
 
 #[derive(Debug, Clone)]
 pub struct MaterialGiBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialNormalScaleBind {
     pub material_index: usize,
     pub target: f32,
 }
@@ -348,6 +355,7 @@ pub struct BlendGroup {
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub gi_binds: Vec<MaterialGiBind>,
+    pub normal_scale_binds: Vec<MaterialNormalScaleBind>,
     pub shading_binds: Vec<MaterialShadingBind>,
     pub rim_shape_binds: Vec<MaterialRimShapeBind>,
     pub uv_binds: Vec<MaterialUvBind>,
@@ -384,6 +392,8 @@ pub struct ModelAsset {
     pub material_outline_width_textures: Vec<Option<usize>>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
+    pub material_normal_textures: Vec<Option<usize>>,
+    pub material_normal_scales: Vec<f32>,
     pub material_shade_textures: Vec<Option<usize>>,
     pub material_rim_textures: Vec<Option<usize>>,
     pub material_matcap_textures: Vec<Option<usize>>,
@@ -397,6 +407,7 @@ pub struct ModelAsset {
 pub struct DrawVertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
+    pub tangent: [f32; 4],
     pub uv: [f32; 2],
     pub color: [f32; 4],
     pub emission: [f32; 3],
@@ -457,6 +468,8 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 rim_shape: mesh.rim_shape,
                 outline_lighting_mix: mesh.outline_lighting_mix,
                 gi: mesh.gi,
+                normal_texture: mesh.normal_texture,
+                normal_scale: mesh.normal_scale,
             })
         })
         .collect()
@@ -476,6 +489,8 @@ pub struct DrawMesh {
     pub rim_shape: MaterialRimShape,
     pub outline_lighting_mix: MaterialOutlineLightingMix,
     pub gi: MaterialGi,
+    pub normal_texture: Option<usize>,
+    pub normal_scale: f32,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -523,6 +538,8 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_width_textures: material_outline_width_textures(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
+        material_normal_textures: material_normal_textures(&document),
+        material_normal_scales: material_normal_scales(&document),
         material_shade_textures: material_shade_textures(&document),
         material_rim_textures: material_rim_textures(&document),
         material_matcap_textures: material_matcap_textures(&document),
@@ -557,6 +574,7 @@ pub fn deform_model(
     let outline_widths = posed_material_outline_widths(model, &native);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
+    let normal_scales = posed_material_normal_scales(model, &native);
     let shadings = posed_material_shadings(model, &native);
     let rim_shapes = posed_material_rim_shapes(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
@@ -657,6 +675,13 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| gis.get(index).copied())
                 .unwrap_or_default();
+            let normal_texture = primitive
+                .material_index
+                .and_then(|index| model.material_normal_textures.get(index).copied().flatten());
+            let normal_scale = primitive
+                .material_index
+                .and_then(|index| normal_scales.get(index).copied())
+                .unwrap_or(1.0);
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -664,6 +689,11 @@ pub fn deform_model(
             for (index, position) in primitive.positions.iter().enumerate() {
                 let mut pos = Vec3::from_array(*position);
                 let mut normal = Vec3::from_array(primitive.normals[index]);
+                let mut tangent = primitive
+                    .tangents
+                    .get(index)
+                    .copied()
+                    .unwrap_or([1.0, 0.0, 0.0, 1.0]);
                 if let Some(morph_weights) = weights.get(&prim_index) {
                     for (morph_index, weight) in morph_weights {
                         if let Some(morph) = primitive.morphs.get(*morph_index) {
@@ -676,17 +706,20 @@ pub fn deform_model(
                         }
                     }
                 }
-                let (world_pos, world_normal) =
-                    pose_vertex(model, primitive, index, pos, normal, &posed);
+                let (world_pos, world_normal, world_tangent) =
+                    pose_vertex(model, primitive, index, pos, normal, tangent, &posed);
                 pos = world_pos;
                 normal = world_normal;
+                tangent = world_tangent;
                 if let (Some(origin), Some(eye_rotation)) = (eye_origin, eye_rotation) {
                     pos = origin + eye_rotation.transform_vector3(pos - origin);
                     normal = eye_rotation.transform_vector3(normal).normalize_or_zero();
+                    tangent = transform_tangent(eye_rotation, tangent);
                 }
                 pos = (pos - center) * scale;
                 pos = rotation.transform_point3(pos);
                 normal = rotation.transform_vector3(normal).normalize_or_zero();
+                tangent = transform_tangent(rotation, tangent);
                 let uv = [
                     primitive.uvs[index][0] * uv_scale[0] + uv_offset[0],
                     primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
@@ -700,6 +733,7 @@ pub fn deform_model(
                 vertices.push(DrawVertex {
                     position: pos.to_array(),
                     normal: normal.to_array(),
+                    tangent,
                     uv,
                     color,
                     emission,
@@ -728,6 +762,8 @@ pub fn deform_model(
                 rim_shape,
                 outline_lighting_mix,
                 gi,
+                normal_texture,
+                normal_scale,
             }
         })
         .collect()
@@ -793,6 +829,11 @@ fn load_primitive(
     } else {
         (0..positions.len() as u32).collect()
     };
+    let tangents = if let Some(iter) = reader.read_tangents() {
+        iter.collect::<Vec<_>>()
+    } else {
+        compute_tangents(&positions, &normals, &uvs, &indices)
+    };
     let mut morphs = Vec::new();
     for (index, target) in reader.read_morph_targets().enumerate() {
         let deltas = if let Some(positions) = target.0 {
@@ -826,6 +867,7 @@ fn load_primitive(
         node_index,
         positions,
         normals,
+        tangents,
         uvs,
         indices,
         morphs,
@@ -927,6 +969,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let outline_width_binds = vrm0_outline_width_binds(document, group);
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let gi_binds = vrm0_gi_binds(document, group);
+        let normal_scale_binds = vrm0_normal_scale_binds(document, group);
         let shading_binds = vrm0_shading_binds(document, group);
         let rim_shape_binds = vrm0_rim_shape_binds(document, group);
         let uv_binds = vrm0_uv_binds(document, group);
@@ -943,6 +986,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_width_binds,
                 outline_lighting_mix_binds,
                 gi_binds,
+                normal_scale_binds,
                 shading_binds,
                 rim_shape_binds,
                 uv_binds,
@@ -1001,6 +1045,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_width_binds: Vec::new(),
                 outline_lighting_mix_binds: Vec::new(),
                 gi_binds: Vec::new(),
+                normal_scale_binds: Vec::new(),
                 shading_binds: Vec::new(),
                 rim_shape_binds: Vec::new(),
                 uv_binds: vrm1_uv_binds(expression),
@@ -1669,6 +1714,33 @@ pub fn convert_vrm0_gi_equalization(indirect_light_intensity: f32) -> f32 {
     (1.0 - indirect_light_intensity).clamp(0.0, 1.0)
 }
 
+pub fn perturb_normal(
+    normal: [f32; 3],
+    tangent: [f32; 4],
+    sampled: [f32; 3],
+    scale: f32,
+) -> [f32; 3] {
+    let n = Vec3::from_array(normal).normalize_or_zero();
+    let mut mapped = Vec3::new(
+        sampled[0] * 2.0 - 1.0,
+        sampled[1] * 2.0 - 1.0,
+        sampled[2] * 2.0 - 1.0,
+    );
+    mapped.x *= scale;
+    mapped.y *= scale;
+    mapped = mapped.normalize_or_zero();
+    let mut t = Vec3::new(tangent[0], tangent[1], tangent[2]);
+    t = (t - n * n.dot(t)).normalize_or_zero();
+    if t.length_squared() < 1e-8 {
+        t = n.any_orthonormal_vector();
+    }
+    let handedness = if tangent[3] < 0.0 { -1.0 } else { 1.0 };
+    let b = n.cross(t) * handedness;
+    (t * mapped.x + b * mapped.y + n * mapped.z)
+        .normalize_or_zero()
+        .to_array()
+}
+
 pub fn raw_gi(normal: [f32; 3]) -> [f32; 3] {
     let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
     let ny = if length > 1e-8 {
@@ -2173,6 +2245,81 @@ fn vrm0_gi(item: &Value) -> Option<MaterialGi> {
     })
 }
 
+fn material_normal_textures(document: &gltf::Document) -> Vec<Option<usize>> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(info) = material.normal_texture() {
+                return Some(info.texture().source().index());
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(index) = vrm0_normal_texture(document, item) {
+                        return Some(index);
+                    }
+                }
+            }
+            None
+        })
+        .collect()
+}
+
+fn vrm0_normal_texture(document: &gltf::Document, item: &Value) -> Option<usize> {
+    let texture_index = item
+        .pointer("/textureProperties/_BumpMap")
+        .or_else(|| item.pointer("/textureProperties/BumpMap"))
+        .and_then(Value::as_u64)? as usize;
+    texture_source_index(document, texture_index)
+}
+
+fn material_normal_scales(document: &gltf::Document) -> Vec<f32> {
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(info) = material.normal_texture() {
+                return info.scale();
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if vrm0_normal_texture(document, item).is_some() {
+                        return vrm0_normal_scale(item).unwrap_or(1.0);
+                    }
+                }
+            }
+            1.0
+        })
+        .collect()
+}
+
+fn vrm0_normal_scale(item: &Value) -> Option<f32> {
+    item.pointer("/floatProperties/_BumpScale")
+        .or_else(|| item.pointer("/floatProperties/BumpScale"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)
+}
+
 fn fitted_outline_width(width: MaterialOutlineWidth, fit_scale: f32) -> f32 {
     match width.mode {
         OutlineWidthMode::Unspecified => OUTLINE_WIDTH,
@@ -2419,6 +2566,30 @@ fn posed_material_gis(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec
         }
     }
     gis
+}
+
+fn posed_material_normal_scales(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<f32> {
+    let mut scales = model.material_normal_scales.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.normal_scale_binds {
+            let Some(slot) = scales.get_mut(bind.material_index) else {
+                continue;
+            };
+            *slot += (bind.target - *slot) * weight;
+        }
+    }
+    scales
 }
 
 fn posed_material_shadings(
@@ -2978,6 +3149,38 @@ fn is_gi_property(name: &str) -> bool {
 
 fn is_vrm0_gi_intensity_property(name: &str) -> bool {
     matches!(name, "_IndirectLightIntensity" | "IndirectLightIntensity")
+}
+
+fn vrm0_normal_scale_binds(
+    document: &gltf::Document,
+    group: &Value,
+) -> Vec<MaterialNormalScaleBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !matches!(property, "_BumpScale" | "BumpScale") {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialNormalScaleBind {
+            material_index,
+            target: raw,
+        });
+    }
+    binds
 }
 
 fn vrm0_shading_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialShadingBind> {
@@ -3713,12 +3916,13 @@ fn fit_transform(model: &ModelAsset) -> (Vec3, f32) {
     let mut max = Vec3::splat(f32::MIN);
     for primitive in &model.primitives {
         for (index, position) in primitive.positions.iter().enumerate() {
-            let (point, _) = pose_vertex(
+            let (point, _, _) = pose_vertex(
                 model,
                 primitive,
                 index,
                 Vec3::from_array(*position),
                 Vec3::Z,
+                [1.0, 0.0, 0.0, 1.0],
                 &rest,
             );
             min = min.min(point);
@@ -3850,15 +4054,16 @@ fn pose_vertex(
     index: usize,
     position: Vec3,
     normal: Vec3,
+    tangent: [f32; 4],
     globals: &[Mat4],
-) -> (Vec3, Vec3) {
+) -> (Vec3, Vec3, [f32; 4]) {
     if let Some(skin_weights) = &primitive.skin {
         if let Some(skin) = model.skins.get(skin_weights.skin_index) {
             if let (Some(joints), Some(weights)) = (
                 skin_weights.joints.get(index),
                 skin_weights.weights.get(index),
             ) {
-                return skin_vertex(skin, joints, weights, position, normal, globals);
+                return skin_vertex(skin, joints, weights, position, normal, tangent, globals);
             }
         }
     }
@@ -3869,6 +4074,7 @@ fn pose_vertex(
     (
         world.transform_point3(position),
         world.transform_vector3(normal).normalize_or_zero(),
+        transform_tangent(world, tangent),
     )
 }
 
@@ -3878,10 +4084,12 @@ fn skin_vertex(
     weights: &[f32; 4],
     position: Vec3,
     normal: Vec3,
+    tangent: [f32; 4],
     globals: &[Mat4],
-) -> (Vec3, Vec3) {
+) -> (Vec3, Vec3, [f32; 4]) {
     let mut skinned_pos = Vec3::ZERO;
     let mut skinned_normal = Vec3::ZERO;
+    let mut skinned_tangent = Vec3::ZERO;
     let mut total = 0.0;
     for slot in 0..4 {
         let weight = weights[slot];
@@ -3900,12 +4108,88 @@ fn skin_vertex(
         let matrix = globals.get(node).copied().unwrap_or(Mat4::IDENTITY) * inverse;
         skinned_pos += matrix.transform_point3(position) * weight;
         skinned_normal += matrix.transform_vector3(normal) * weight;
+        skinned_tangent +=
+            matrix.transform_vector3(Vec3::new(tangent[0], tangent[1], tangent[2])) * weight;
         total += weight;
     }
     if total <= 0.0 {
-        return (position, normal.normalize_or_zero());
+        return (position, normal.normalize_or_zero(), tangent);
     }
-    (skinned_pos, skinned_normal.normalize_or_zero())
+    (
+        skinned_pos,
+        skinned_normal.normalize_or_zero(),
+        [
+            skinned_tangent.normalize_or_zero().x,
+            skinned_tangent.normalize_or_zero().y,
+            skinned_tangent.normalize_or_zero().z,
+            tangent[3],
+        ],
+    )
+}
+
+fn transform_tangent(matrix: Mat4, tangent: [f32; 4]) -> [f32; 4] {
+    let xyz = matrix
+        .transform_vector3(Vec3::new(tangent[0], tangent[1], tangent[2]))
+        .normalize_or_zero();
+    [xyz.x, xyz.y, xyz.z, tangent[3]]
+}
+
+fn compute_tangents(
+    positions: &[[f32; 3]],
+    normals: &[[f32; 3]],
+    uvs: &[[f32; 2]],
+    indices: &[u32],
+) -> Vec<[f32; 4]> {
+    let mut tan1 = vec![Vec3::ZERO; positions.len()];
+    let mut tan2 = vec![Vec3::ZERO; positions.len()];
+    for triangle in indices.chunks_exact(3) {
+        let i0 = triangle[0] as usize;
+        let i1 = triangle[1] as usize;
+        let i2 = triangle[2] as usize;
+        if i0 >= positions.len() || i1 >= positions.len() || i2 >= positions.len() {
+            continue;
+        }
+        let p0 = Vec3::from_array(positions[i0]);
+        let p1 = Vec3::from_array(positions[i1]);
+        let p2 = Vec3::from_array(positions[i2]);
+        let w0 = Vec2::from_array(*uvs.get(i0).unwrap_or(&[0.0, 0.0]));
+        let w1 = Vec2::from_array(*uvs.get(i1).unwrap_or(&[0.0, 0.0]));
+        let w2 = Vec2::from_array(*uvs.get(i2).unwrap_or(&[0.0, 0.0]));
+        let edge1 = p1 - p0;
+        let edge2 = p2 - p0;
+        let duv1 = w1 - w0;
+        let duv2 = w2 - w0;
+        let denom = duv1.x * duv2.y - duv2.x * duv1.y;
+        if denom.abs() < 1e-8 {
+            continue;
+        }
+        let r = 1.0 / denom;
+        let sdir = (edge1 * duv2.y - edge2 * duv1.y) * r;
+        let tdir = (edge2 * duv1.x - edge1 * duv2.x) * r;
+        tan1[i0] += sdir;
+        tan1[i1] += sdir;
+        tan1[i2] += sdir;
+        tan2[i0] += tdir;
+        tan2[i1] += tdir;
+        tan2[i2] += tdir;
+    }
+    (0..positions.len())
+        .map(|index| {
+            let normal = Vec3::from_array(*normals.get(index).unwrap_or(&[0.0, 0.0, 1.0]))
+                .normalize_or_zero();
+            let mut tangent = tan1[index];
+            tangent = (tangent - normal * normal.dot(tangent)).normalize_or_zero();
+            if tangent.length_squared() < 1e-8 {
+                tangent = normal.any_orthonormal_vector();
+            }
+            let handedness = if normal.cross(tangent).dot(tan2[index]) < 0.0 {
+                -1.0
+            } else {
+                1.0
+            };
+            [tangent.x, tangent.y, tangent.z, handedness]
+        })
+        .collect()
 }
 
 fn head_rig(document: &gltf::Document) -> HeadRig {

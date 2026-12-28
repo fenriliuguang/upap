@@ -14,6 +14,7 @@ struct Uniforms {
 @group(0) @binding(6) var emission_tex: texture_2d<f32>;
 @group(0) @binding(7) var uv_mask_tex: texture_2d<f32>;
 @group(0) @binding(8) var shading_shift_tex: texture_2d<f32>;
+@group(0) @binding(10) var normal_tex: texture_2d<f32>;
 
 struct MeshUniforms {
     shading_shift_scale: f32,
@@ -31,9 +32,9 @@ struct MeshUniforms {
     outline_color: vec3<f32>,
     gi_equalization: f32,
     gi_enabled: f32,
+    normal_scale: f32,
+    normal_enabled: f32,
     _pad0: f32,
-    _pad1: f32,
-    _pad2: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -55,6 +56,7 @@ struct VertexInput {
     @location(13) shading_shift: f32,
     @location(14) shading_toony: f32,
     @location(15) shading_enabled: f32,
+    @location(16) tangent: vec4<f32>,
 };
 
 struct VertexOutput {
@@ -75,6 +77,7 @@ struct VertexOutput {
     @location(13) shading_shift: f32,
     @location(14) shading_toony: f32,
     @location(15) shading_enabled: f32,
+    @location(16) tangent: vec4<f32>,
 };
 
 @vertex
@@ -82,6 +85,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     var output: VertexOutput;
     output.clip_position = uniforms.view_proj * vec4<f32>(input.position, 1.0);
     output.normal = input.normal;
+    output.tangent = input.tangent;
     output.uv = input.uv;
     output.color = input.color;
     output.emission = input.emission;
@@ -96,6 +100,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.shading_shift = input.shading_shift;
     output.shading_toony = input.shading_toony;
     output.shading_enabled = input.shading_enabled;
+    output.tangent = input.tangent;
     output.world_pos = input.position;
     return output;
 }
@@ -103,7 +108,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
 @fragment
 fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let uv = animated_uv(input);
-    let normal = normalize(input.normal);
+    let normal = shading_normal(input, uv);
     let light = normalize(uniforms.light_dir.xyz);
     let shade_mul = textureSample(shade_tex, albedo_samp, uv).rgb;
     let shade = input.shade * shade_mul;
@@ -219,6 +224,22 @@ fn raw_gi(normal: vec3<f32>) -> vec3<f32> {
     return mix(ground, sky, up);
 }
 
+fn shading_normal(input: VertexOutput, uv: vec2<f32>) -> vec3<f32> {
+    let geometric = normalize(input.normal);
+    if mesh_uniforms.normal_enabled < 0.5 {
+        return geometric;
+    }
+    var sampled = textureSample(normal_tex, albedo_samp, uv).xyz * 2.0 - vec3<f32>(1.0);
+    sampled = vec3<f32>(sampled.x * mesh_uniforms.normal_scale, sampled.y * mesh_uniforms.normal_scale, sampled.z);
+    sampled = normalize(sampled);
+    let n = geometric;
+    var t = input.tangent.xyz;
+    t = normalize(t - n * dot(n, t));
+    let handedness = select(1.0, -1.0, input.tangent.w < 0.0);
+    let b = cross(n, t) * handedness;
+    return normalize(t * sampled.x + b * sampled.y + n * sampled.z);
+}
+
 fn gi_lighting(normal: vec3<f32>, equalization: f32) -> vec3<f32> {
     let passthrough = raw_gi(normal);
     let uniformed = (raw_gi(vec3<f32>(0.0, 1.0, 0.0)) + raw_gi(vec3<f32>(0.0, -1.0, 0.0))) * 0.5;
@@ -254,6 +275,7 @@ fn vs_outline(input: VertexInput) -> VertexOutput {
     output.shading_shift = input.shading_shift;
     output.shading_toony = input.shading_toony;
     output.shading_enabled = input.shading_enabled;
+    output.tangent = input.tangent;
     output.world_pos = input.position;
     return output;
 }
@@ -261,7 +283,7 @@ fn vs_outline(input: VertexInput) -> VertexOutput {
 @fragment
 fn fs_outline(input: VertexOutput) -> @location(0) vec4<f32> {
     let uv = animated_uv(input);
-    let normal = normalize(input.normal);
+    let normal = shading_normal(input, uv);
     let light = normalize(uniforms.light_dir.xyz);
     let shade_mul = textureSample(shade_tex, albedo_samp, uv).rgb;
     let shade = input.shade * shade_mul;

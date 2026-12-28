@@ -1,7 +1,7 @@
 use crate::model::{
     animate_uv, gi_lighting, mtoon_shading, outline_lighting_mix, outline_meshes, parametric_rim,
-    rim_lighting_mix, vrm0_mtoon_shading, vrm0_shading_grade_factor, DrawMesh, ModelAsset,
-    TextureImage,
+    perturb_normal, rim_lighting_mix, vrm0_mtoon_shading, vrm0_shading_grade_factor, DrawMesh,
+    ModelAsset, TextureImage,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -36,6 +36,7 @@ pub fn render_meshes(
             .uv_animation
             .mask_texture
             .and_then(|index| textures.get(index));
+        let normal_texture = mesh.normal_texture.and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -60,6 +61,8 @@ pub fn render_meshes(
                     rim_shape: mesh.rim_shape,
                     outline_lighting_mix: mesh.outline_lighting_mix,
                     gi: mesh.gi,
+                    normal_texture,
+                    normal_scale: mesh.normal_scale,
                     time,
                 },
                 a,
@@ -86,6 +89,7 @@ pub fn render_meshes(
             .uv_animation
             .mask_texture
             .and_then(|index| textures.get(index));
+        let normal_texture = mesh.normal_texture.and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -109,6 +113,8 @@ pub fn render_meshes(
                     shading: mesh.shading,
                     rim_shape: mesh.rim_shape,
                     gi: mesh.gi,
+                    normal_texture,
+                    normal_scale: mesh.normal_scale,
                     time,
                 },
                 a,
@@ -148,6 +154,8 @@ struct RasterCtx<'a> {
     shading: crate::model::MaterialShading,
     rim_shape: crate::model::MaterialRimShape,
     gi: crate::model::MaterialGi,
+    normal_texture: Option<&'a TextureImage>,
+    normal_scale: f32,
     time: f32,
 }
 
@@ -174,6 +182,8 @@ fn raster_triangle(
     let shading_params = ctx.shading;
     let rim_shape = ctx.rim_shape;
     let gi = ctx.gi;
+    let normal_texture = ctx.normal_texture;
+    let normal_scale = ctx.normal_scale;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -224,10 +234,12 @@ fn raster_triangle(
                 1.0
             };
             let uv = animate_uv(uv, uv_animation, time, mask);
-            let normal = (Vec3::from_array(a.normal) * b0
+            let geometric = (Vec3::from_array(a.normal) * b0
                 + Vec3::from_array(b.normal) * b1
                 + Vec3::from_array(c.normal) * b2)
                 .normalize_or_zero();
+            let tangent = interpolate_tangent(a, b, c, b0, b1, b2);
+            let normal = apply_normal_map(geometric, tangent, normal_texture, uv, normal_scale);
             let color = Vec4::from_array(a.color) * b0
                 + Vec4::from_array(b.color) * b1
                 + Vec4::from_array(c.color) * b2;
@@ -345,6 +357,8 @@ struct OutlineRasterCtx<'a> {
     rim_shape: crate::model::MaterialRimShape,
     outline_lighting_mix: crate::model::MaterialOutlineLightingMix,
     gi: crate::model::MaterialGi,
+    normal_texture: Option<&'a TextureImage>,
+    normal_scale: f32,
     time: f32,
 }
 
@@ -372,6 +386,8 @@ fn raster_outline_triangle(
     let rim_shape = ctx.rim_shape;
     let mix = ctx.outline_lighting_mix;
     let gi = ctx.gi;
+    let normal_texture = ctx.normal_texture;
+    let normal_scale = ctx.normal_scale;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -425,10 +441,12 @@ fn raster_outline_triangle(
                 1.0
             };
             let uv = animate_uv(uv, uv_animation, time, mask);
-            let normal = (Vec3::from_array(a.normal) * b0
+            let geometric = (Vec3::from_array(a.normal) * b0
                 + Vec3::from_array(b.normal) * b1
                 + Vec3::from_array(c.normal) * b2)
                 .normalize_or_zero();
+            let tangent = interpolate_tangent(a, b, c, b0, b1, b2);
+            let normal = apply_normal_map(geometric, tangent, normal_texture, uv, normal_scale);
             let color = Vec4::from_array(a.color) * b0
                 + Vec4::from_array(b.color) * b1
                 + Vec4::from_array(c.color) * b2;
@@ -524,6 +542,41 @@ fn raster_outline_triangle(
             );
         }
     }
+}
+
+fn interpolate_tangent(
+    a: &crate::model::DrawVertex,
+    b: &crate::model::DrawVertex,
+    c: &crate::model::DrawVertex,
+    b0: f32,
+    b1: f32,
+    b2: f32,
+) -> [f32; 4] {
+    let xyz = (Vec3::new(a.tangent[0], a.tangent[1], a.tangent[2]) * b0
+        + Vec3::new(b.tangent[0], b.tangent[1], b.tangent[2]) * b1
+        + Vec3::new(c.tangent[0], c.tangent[1], c.tangent[2]) * b2)
+        .normalize_or_zero();
+    let handedness = a.tangent[3] * b0 + b.tangent[3] * b1 + c.tangent[3] * b2;
+    [xyz.x, xyz.y, xyz.z, handedness]
+}
+
+fn apply_normal_map(
+    normal: Vec3,
+    tangent: [f32; 4],
+    texture: Option<&TextureImage>,
+    uv: [f32; 2],
+    scale: f32,
+) -> Vec3 {
+    let Some(texture) = texture else {
+        return normal;
+    };
+    let sampled = sample(Some(texture), uv);
+    Vec3::from_array(perturb_normal(
+        normal.to_array(),
+        tangent,
+        [sampled.x, sampled.y, sampled.z],
+        scale,
+    ))
 }
 
 fn apply_gi(lit: Vec3, albedo: Vec4, normal: Vec3, gi: crate::model::MaterialGi) -> Vec3 {

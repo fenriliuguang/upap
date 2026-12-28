@@ -12,8 +12,8 @@
 //! textures, matcap textures, emission multiply textures, UV
 //! animation, MToon shading shift/toony, VRM 0.x shading grade
 //! textures, VRM 1.0 shading shift textures, VRM rim fresnel/lift,
-//! VRM rim lighting mix, VRM outline lighting mix, and VRM GI
-//! equalization,
+//! VRM rim lighting mix, VRM outline lighting mix, VRM GI
+//! equalization, and VRM normal maps,
 //! applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
@@ -33,7 +33,9 @@ pub use fixture::{
     demo_textured_vrm1_gi_glb, demo_textured_vrm1_gi_zero_glb, demo_textured_vrm1_glb,
     demo_textured_vrm1_look_glb, demo_textured_vrm1_matcap_glb,
     demo_textured_vrm1_matcap_texture_glb, demo_textured_vrm1_matcap_texture_zero_glb,
-    demo_textured_vrm1_material_glb, demo_textured_vrm1_normal_glb, demo_textured_vrm1_outline_glb,
+    demo_textured_vrm1_material_glb, demo_textured_vrm1_normal_glb,
+    demo_textured_vrm1_normal_map_glb, demo_textured_vrm1_normal_map_omitted_glb,
+    demo_textured_vrm1_normal_map_zero_glb, demo_textured_vrm1_outline_glb,
     demo_textured_vrm1_outline_lighting_mix_full_glb, demo_textured_vrm1_outline_lighting_mix_glb,
     demo_textured_vrm1_outline_lighting_mix_zero_glb, demo_textured_vrm1_outline_width_glb,
     demo_textured_vrm1_outline_width_multiply_glb,
@@ -56,7 +58,8 @@ pub use fixture::{
     demo_textured_vrm_gi_full_glb, demo_textured_vrm_gi_glb, demo_textured_vrm_glb,
     demo_textured_vrm_look_glb, demo_textured_vrm_matcap_glb, demo_textured_vrm_matcap_texture_glb,
     demo_textured_vrm_matcap_texture_zero_glb, demo_textured_vrm_material_glb,
-    demo_textured_vrm_normal_glb, demo_textured_vrm_outline_glb,
+    demo_textured_vrm_normal_glb, demo_textured_vrm_normal_map_full_glb,
+    demo_textured_vrm_normal_map_glb, demo_textured_vrm_outline_glb,
     demo_textured_vrm_outline_lighting_mix_full_glb, demo_textured_vrm_outline_lighting_mix_glb,
     demo_textured_vrm_outline_width_glb, demo_textured_vrm_outline_width_multiply_glb,
     demo_textured_vrm_outline_width_multiply_zero_glb, demo_textured_vrm_rim_glb,
@@ -76,8 +79,9 @@ pub use fixture::{
     write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
-    write_demo_textured_vrm1_normal, write_demo_textured_vrm1_outline,
-    write_demo_textured_vrm1_outline_lighting_mix,
+    write_demo_textured_vrm1_normal, write_demo_textured_vrm1_normal_map,
+    write_demo_textured_vrm1_normal_map_omitted, write_demo_textured_vrm1_normal_map_zero,
+    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_lighting_mix,
     write_demo_textured_vrm1_outline_lighting_mix_full,
     write_demo_textured_vrm1_outline_lighting_mix_zero, write_demo_textured_vrm1_outline_width,
     write_demo_textured_vrm1_outline_width_multiply,
@@ -101,7 +105,8 @@ pub use fixture::{
     write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full, write_demo_textured_vrm_look,
     write_demo_textured_vrm_matcap, write_demo_textured_vrm_matcap_texture,
     write_demo_textured_vrm_matcap_texture_zero, write_demo_textured_vrm_material,
-    write_demo_textured_vrm_normal, write_demo_textured_vrm_outline,
+    write_demo_textured_vrm_normal, write_demo_textured_vrm_normal_map,
+    write_demo_textured_vrm_normal_map_full, write_demo_textured_vrm_outline,
     write_demo_textured_vrm_outline_lighting_mix,
     write_demo_textured_vrm_outline_lighting_mix_full, write_demo_textured_vrm_outline_width,
     write_demo_textured_vrm_outline_width_multiply,
@@ -121,11 +126,12 @@ pub use fixture::{
 };
 pub use model::{
     animate_uv, convert_vrm0_gi_equalization, convert_vrm0_shading, gi_lighting, load_model,
-    mtoon_shading, outline_lighting_mix, outline_meshes, outline_visible, parametric_rim, raw_gi,
-    rim_lighting_mix, sample_shading_shift_texture, sample_uv_animation_mask, vrm0_mtoon_shading,
-    vrm0_shading_grade_factor, DrawMesh, DrawVertex, ExpressionOverride, MaterialGi,
-    MaterialOutlineLightingMix, MaterialOutlineWidth, MaterialRimShape, MaterialShading,
-    MaterialUvAnimation, ModelAsset, OutlineWidthMode, TextureImage, OUTLINE_WIDTH,
+    mtoon_shading, outline_lighting_mix, outline_meshes, outline_visible, parametric_rim,
+    perturb_normal, raw_gi, rim_lighting_mix, sample_shading_shift_texture,
+    sample_uv_animation_mask, vrm0_mtoon_shading, vrm0_shading_grade_factor, DrawMesh, DrawVertex,
+    ExpressionOverride, MaterialGi, MaterialOutlineLightingMix, MaterialOutlineWidth,
+    MaterialRimShape, MaterialShading, MaterialUvAnimation, ModelAsset, OutlineWidthMode,
+    TextureImage, OUTLINE_WIDTH,
 };
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};

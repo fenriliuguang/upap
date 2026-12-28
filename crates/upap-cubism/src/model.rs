@@ -147,6 +147,7 @@ impl CubismModel {
                 vertices.push(DrawVertex {
                     position: [position.x * scale, position.y * scale, z],
                     normal: [0.0, 0.0, 1.0],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
                     uv: [uv.x, 1.0 - uv.y],
                     color: [1.0, 1.0, 1.0, drawable.opacity.clamp(0.0, 1.0)],
                     emission: [0.0, 0.0, 0.0],
@@ -174,6 +175,8 @@ impl CubismModel {
                 rim_shape: MaterialRimShape::default(),
                 outline_lighting_mix: MaterialOutlineLightingMix::default(),
                 gi: MaterialGi::default(),
+                normal_texture: None,
+                normal_scale: 1.0,
             });
         }
         if meshes.is_empty() {

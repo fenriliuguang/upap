@@ -27,6 +27,7 @@ struct GpuVertex {
     shading_shift: f32,
     shading_toony: f32,
     shading_enabled: f32,
+    tangent: [f32; 4],
 }
 
 #[repr(C)]
@@ -56,9 +57,9 @@ struct MeshUniforms {
     outline_color: [f32; 3],
     gi_equalization: f32,
     gi_enabled: f32,
+    normal_scale: f32,
+    normal_enabled: f32,
     _pad0: f32,
-    _pad1: f32,
-    _pad2: f32,
 }
 
 pub struct WgpuRenderer {
@@ -74,6 +75,7 @@ pub struct WgpuRenderer {
     white: GpuTexture,
     white_linear: GpuTexture,
     black_linear: GpuTexture,
+    flat_normal: GpuTexture,
 }
 
 struct GpuTexture {
@@ -111,7 +113,13 @@ impl GpuShared {
         });
         let adapter = request_adapter(&instance).await?;
         let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default(), None)
+            .request_device(
+                &wgpu::DeviceDescriptor {
+                    required_limits: adapter.limits(),
+                    ..Default::default()
+                },
+                None,
+            )
             .await
             .map_err(|err| err.to_string())?;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -217,6 +225,16 @@ impl GpuShared {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 10,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -250,7 +268,8 @@ impl GpuShared {
                         12 => Float32,
                         13 => Float32,
                         14 => Float32,
-                        15 => Float32
+                        15 => Float32,
+                        16 => Float32x4
                     ],
                 }],
             },
@@ -305,7 +324,8 @@ impl GpuShared {
                         12 => Float32,
                         13 => Float32,
                         14 => Float32,
-                        15 => Float32
+                        15 => Float32,
+                        16 => Float32x4
                     ],
                 }],
             },
@@ -377,6 +397,12 @@ impl WgpuRenderer {
         let white = upload_texture(&device, &queue, &white_image, true);
         let white_linear = upload_texture(&device, &queue, &white_image, false);
         let black_linear = upload_texture(&device, &queue, &black_image, false);
+        let flat_normal_image = TextureImage {
+            width: 1,
+            height: 1,
+            rgba: vec![128, 128, 255, 255],
+        };
+        let flat_normal = upload_texture(&device, &queue, &flat_normal_image, false);
         let gpu_textures = textures
             .iter()
             .map(|texture| upload_texture(&device, &queue, texture, true))
@@ -398,6 +424,7 @@ impl WgpuRenderer {
             white,
             white_linear,
             black_linear,
+            flat_normal,
         })
     }
 
@@ -588,6 +615,11 @@ impl WgpuRenderer {
         };
         let gi_equalization = mesh.gi.factor();
         let gi_enabled = if mesh.gi.enabled { 1.0 } else { 0.0 };
+        let normal_enabled = if mesh.normal_texture.is_some() {
+            1.0
+        } else {
+            0.0
+        };
         let vertices = mesh
             .vertices
             .iter()
@@ -616,6 +648,7 @@ impl WgpuRenderer {
                 shading_shift,
                 shading_toony,
                 shading_enabled,
+                tangent: vertex.tangent,
             })
             .collect::<Vec<_>>();
         let vertex_buffer = self
@@ -657,6 +690,10 @@ impl WgpuRenderer {
             .mask_texture
             .and_then(|index| self.textures.get(index))
             .unwrap_or(&self.white);
+        let normal_texture = mesh
+            .normal_texture
+            .and_then(|index| self.linear_textures.get(index))
+            .unwrap_or(&self.flat_normal);
         let shading_shift_texture = if mesh.shading.vrm0 {
             mesh.shading
                 .grade_texture
@@ -696,9 +733,9 @@ impl WgpuRenderer {
                             .unwrap_or([0.0, 0.0, 0.0]),
                         gi_equalization,
                         gi_enabled,
+                        normal_scale: mesh.normal_scale,
+                        normal_enabled,
                         _pad0: 0.0,
-                        _pad1: 0.0,
-                        _pad2: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
@@ -745,6 +782,10 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: mesh_uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: wgpu::BindingResource::TextureView(&normal_texture.view),
                 },
             ],
         });
