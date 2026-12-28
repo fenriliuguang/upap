@@ -971,6 +971,93 @@ pub fn write_demo_textured_vrm1_render_queue_leftover(
         .map_err(|err| err.to_string())
 }
 
+pub fn demo_textured_vrm_first_person_glb() -> Vec<u8> {
+    first_person_glb(false, None, false)
+}
+
+pub fn demo_textured_vrm_first_person_third_only_glb() -> Vec<u8> {
+    first_person_glb(false, Some("ThirdPersonOnly"), false)
+}
+
+pub fn demo_textured_vrm_first_person_first_only_glb() -> Vec<u8> {
+    first_person_glb(false, Some("FirstPersonOnly"), false)
+}
+
+pub fn demo_textured_vrm_first_person_auto_glb() -> Vec<u8> {
+    first_person_auto_glb(false)
+}
+
+pub fn demo_textured_vrm1_first_person_glb() -> Vec<u8> {
+    first_person_glb(true, None, false)
+}
+
+pub fn demo_textured_vrm1_first_person_third_only_glb() -> Vec<u8> {
+    first_person_glb(true, Some("thirdPersonOnly"), false)
+}
+
+pub fn demo_textured_vrm1_first_person_first_only_glb() -> Vec<u8> {
+    first_person_glb(true, Some("firstPersonOnly"), false)
+}
+
+pub fn demo_textured_vrm1_first_person_leftover_glb() -> Vec<u8> {
+    first_person_glb(true, Some("thirdPersonOnly"), true)
+}
+
+pub fn demo_textured_vrm1_first_person_auto_glb() -> Vec<u8> {
+    first_person_auto_glb(true)
+}
+
+pub fn write_demo_textured_vrm_first_person(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_first_person_third_only(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_third_only_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_first_person_first_only(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_first_only_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_first_person_auto(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_auto_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_first_person(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_first_person_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_first_person_third_only(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_first_person_third_only_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_first_person_first_only(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_first_person_first_only_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_first_person_leftover(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_first_person_leftover_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_first_person_auto(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_first_person_auto_glb()).map_err(|err| err.to_string())
+}
+
 pub fn demo_textured_vrm_outline_lighting_mix_glb() -> Vec<u8> {
     outline_lighting_mix_glb(false, None)
 }
@@ -7247,6 +7334,336 @@ fn normal_map_png() -> Vec<u8> {
     // Tilt toward +X so lambert lighting differs from the camera-facing geometric normal.
     let image = RgbaImage::from_pixel(8, 8, Rgba([229, 128, 204, 255]));
     encode_png(&image)
+}
+
+fn first_person_glb(vrm1: bool, face_flag: Option<&str>, leftover: bool) -> Vec<u8> {
+    first_person_meshes_glb(vrm1, face_flag, leftover)
+}
+
+fn first_person_auto_glb(vrm1: bool) -> Vec<u8> {
+    first_person_meshes_glb(vrm1, Some(if vrm1 { "auto" } else { "Auto" }), false)
+}
+
+fn first_person_meshes_glb(vrm1: bool, face_flag: Option<&str>, leftover: bool) -> Vec<u8> {
+    let skinned = face_flag
+        .map(|flag| flag.eq_ignore_ascii_case("auto"))
+        .unwrap_or(false);
+    let front_png = first_person_face_png();
+    let back_png = first_person_back_png();
+    let mut bin = Vec::new();
+    let front_pos: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.18],
+        [0.7, 0.9, 0.18],
+        [-0.7, -0.9, 0.18],
+        [0.7, -0.9, 0.18],
+    ];
+    let back_pos: [[f32; 3]; 4] = [
+        [-0.85, 0.95, 0.0],
+        [0.85, 0.95, 0.0],
+        [-0.85, -0.95, 0.0],
+        [0.85, -0.95, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let morph_a: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [-0.08, -0.28, 0.0],
+        [0.08, -0.28, 0.0],
+    ];
+    let morph_blink: [[f32; 3]; 4] = [
+        [0.0, -0.18, 0.0],
+        [0.0, -0.18, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+    ];
+    let face_joints: [[u16; 4]; 4] = [[0, 0, 0, 0]; 4];
+    let back_joints: [[u16; 4]; 4] = [[1, 0, 0, 0]; 4];
+    let weights: [[f32; 4]; 4] = [[1.0, 0.0, 0.0, 0.0]; 4];
+    let inverse_bind: [f32; 32] = [
+        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+
+    let front_pos_offset = push_f32s(&mut bin, front_pos.iter().flatten().copied());
+    let back_pos_offset = push_f32s(&mut bin, back_pos.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    let morph_a_offset = push_f32s(&mut bin, morph_a.iter().flatten().copied());
+    let morph_blink_offset = push_f32s(&mut bin, morph_blink.iter().flatten().copied());
+    let face_joints_offset = push_u16s(&mut bin, face_joints.iter().flatten().copied());
+    let back_joints_offset = push_u16s(&mut bin, back_joints.iter().flatten().copied());
+    let weights_offset = push_f32s(&mut bin, weights.iter().flatten().copied());
+    let ibm_offset = push_f32s(&mut bin, inverse_bind);
+    pad4(&mut bin);
+    let front_png_offset = bin.len();
+    bin.extend_from_slice(&front_png);
+    pad4(&mut bin);
+    let back_png_offset = bin.len();
+    bin.extend_from_slice(&back_png);
+    pad4(&mut bin);
+
+    let mut json = if skinned {
+        json!({
+            "asset": { "version": "2.0", "generator": "upap-render-fixture-first-person" },
+            "scene": 0,
+            "scenes": [{ "nodes": [0] }],
+            "nodes": [
+                { "name": "Root", "children": [1, 2, 3, 4] },
+                { "name": "Head" },
+                { "name": "Body" },
+                { "mesh": 0, "name": "Face", "skin": 0 },
+                { "mesh": 1, "name": "Back", "skin": 0 }
+            ],
+            "meshes": [
+                {
+                    "name": "Face",
+                    "weights": [0.0, 0.0],
+                    "extras": { "targetNames": ["A", "Blink_L"] },
+                    "primitives": [{
+                        "attributes": {
+                            "POSITION": 0,
+                            "NORMAL": 2,
+                            "TEXCOORD_0": 3,
+                            "JOINTS_0": 7,
+                            "WEIGHTS_0": 9
+                        },
+                        "indices": 4,
+                        "material": 0,
+                        "targets": [{ "POSITION": 5 }, { "POSITION": 6 }]
+                    }]
+                },
+                {
+                    "name": "Back",
+                    "primitives": [{
+                        "attributes": {
+                            "POSITION": 1,
+                            "NORMAL": 2,
+                            "TEXCOORD_0": 3,
+                            "JOINTS_0": 8,
+                            "WEIGHTS_0": 9
+                        },
+                        "indices": 4,
+                        "material": 1
+                    }]
+                }
+            ],
+            "skins": [{ "joints": [1, 2], "inverseBindMatrices": 10 }],
+            "materials": [
+                {
+                    "name": "FaceMat",
+                    "pbrMetallicRoughness": {
+                        "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                        "baseColorTexture": { "index": 0 },
+                        "metallicFactor": 0.0,
+                        "roughnessFactor": 1.0
+                    }
+                },
+                {
+                    "name": "BackMat",
+                    "pbrMetallicRoughness": {
+                        "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                        "baseColorTexture": { "index": 1 },
+                        "metallicFactor": 0.0,
+                        "roughnessFactor": 1.0
+                    }
+                }
+            ],
+            "textures": [{ "source": 0 }, { "source": 1 }],
+            "images": [
+                { "bufferView": 11, "mimeType": "image/png" },
+                { "bufferView": 12, "mimeType": "image/png" }
+            ],
+            "accessors": [
+                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.18], "max": [0.7, 0.9, 0.18] },
+                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
+                { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
+                { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
+                { "bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR" },
+                { "bufferView": 5, "componentType": 5126, "count": 4, "type": "VEC3" },
+                { "bufferView": 6, "componentType": 5126, "count": 4, "type": "VEC3" },
+                { "bufferView": 7, "componentType": 5123, "count": 4, "type": "VEC4" },
+                { "bufferView": 8, "componentType": 5123, "count": 4, "type": "VEC4" },
+                { "bufferView": 9, "componentType": 5126, "count": 4, "type": "VEC4" },
+                { "bufferView": 10, "componentType": 5126, "count": 2, "type": "MAT4" }
+            ],
+            "bufferViews": [
+                { "buffer": 0, "byteOffset": front_pos_offset, "byteLength": 48, "target": 34962 },
+                { "buffer": 0, "byteOffset": back_pos_offset, "byteLength": 48, "target": 34962 },
+                { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+                { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+                { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+                { "buffer": 0, "byteOffset": morph_a_offset, "byteLength": 48 },
+                { "buffer": 0, "byteOffset": morph_blink_offset, "byteLength": 48 },
+                { "buffer": 0, "byteOffset": face_joints_offset, "byteLength": 32, "target": 34962 },
+                { "buffer": 0, "byteOffset": back_joints_offset, "byteLength": 32, "target": 34962 },
+                { "buffer": 0, "byteOffset": weights_offset, "byteLength": 64, "target": 34962 },
+                { "buffer": 0, "byteOffset": ibm_offset, "byteLength": 128 },
+                { "buffer": 0, "byteOffset": front_png_offset, "byteLength": front_png.len() },
+                { "buffer": 0, "byteOffset": back_png_offset, "byteLength": back_png.len() }
+            ],
+            "buffers": [{ "byteLength": bin.len() }]
+        })
+    } else {
+        json!({
+            "asset": { "version": "2.0", "generator": "upap-render-fixture-first-person" },
+            "scene": 0,
+            "scenes": [{ "nodes": [0] }],
+            "nodes": [
+                { "name": "Root", "children": [1, 2] },
+                { "mesh": 0, "name": "Face" },
+                { "mesh": 1, "name": "Back" }
+            ],
+            "meshes": [
+                {
+                    "name": "Face",
+                    "weights": [0.0, 0.0],
+                    "extras": { "targetNames": ["A", "Blink_L"] },
+                    "primitives": [{
+                        "attributes": { "POSITION": 0, "NORMAL": 2, "TEXCOORD_0": 3 },
+                        "indices": 4,
+                        "material": 0,
+                        "targets": [{ "POSITION": 5 }, { "POSITION": 6 }]
+                    }]
+                },
+                {
+                    "name": "Back",
+                    "primitives": [{
+                        "attributes": { "POSITION": 1, "NORMAL": 2, "TEXCOORD_0": 3 },
+                        "indices": 4,
+                        "material": 1
+                    }]
+                }
+            ],
+            "materials": [
+                {
+                    "name": "FaceMat",
+                    "pbrMetallicRoughness": {
+                        "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                        "baseColorTexture": { "index": 0 },
+                        "metallicFactor": 0.0,
+                        "roughnessFactor": 1.0
+                    }
+                },
+                {
+                    "name": "BackMat",
+                    "pbrMetallicRoughness": {
+                        "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                        "baseColorTexture": { "index": 1 },
+                        "metallicFactor": 0.0,
+                        "roughnessFactor": 1.0
+                    }
+                }
+            ],
+            "textures": [{ "source": 0 }, { "source": 1 }],
+            "images": [
+                { "bufferView": 7, "mimeType": "image/png" },
+                { "bufferView": 8, "mimeType": "image/png" }
+            ],
+            "accessors": [
+                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.18], "max": [0.7, 0.9, 0.18] },
+                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
+                { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
+                { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
+                { "bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR" },
+                { "bufferView": 5, "componentType": 5126, "count": 4, "type": "VEC3" },
+                { "bufferView": 6, "componentType": 5126, "count": 4, "type": "VEC3" }
+            ],
+            "bufferViews": [
+                { "buffer": 0, "byteOffset": front_pos_offset, "byteLength": 48, "target": 34962 },
+                { "buffer": 0, "byteOffset": back_pos_offset, "byteLength": 48, "target": 34962 },
+                { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+                { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+                { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+                { "buffer": 0, "byteOffset": morph_a_offset, "byteLength": 48 },
+                { "buffer": 0, "byteOffset": morph_blink_offset, "byteLength": 48 },
+                { "buffer": 0, "byteOffset": front_png_offset, "byteLength": front_png.len() },
+                { "buffer": 0, "byteOffset": back_png_offset, "byteLength": back_png.len() }
+            ],
+            "buffers": [{ "byteLength": bin.len() }]
+        })
+    };
+
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm"]);
+        let mut first_person = json!({});
+        if leftover {
+            first_person["meshAnnotations"] = json!([{
+                "node": if skinned { 3 } else { 1 },
+                "firstPersonFlag": "ThirdPersonOnly"
+            }]);
+        } else if let Some(flag) = face_flag {
+            first_person["meshAnnotations"] = json!([{
+                "node": if skinned { 3 } else { 1 },
+                "type": flag
+            }]);
+        }
+        let mut vrm = json!({
+            "specVersion": "1.0",
+            "meta": { "name": "Demo Textured VRM1 First Person" },
+            "expressions": {
+                "preset": {
+                    "aa": { "morphTargetBinds": [{ "node": if skinned { 3 } else { 1 }, "index": 0, "weight": 1.0 }] },
+                    "blinkLeft": { "morphTargetBinds": [{ "node": if skinned { 3 } else { 1 }, "index": 1, "weight": 1.0 }] }
+                }
+            }
+        });
+        if skinned {
+            vrm["humanoid"] = json!({ "humanBones": { "head": { "node": 1 } } });
+        }
+        if leftover || face_flag.is_some() {
+            vrm["firstPerson"] = first_person;
+        }
+        json["extensions"] = json!({ "VRMC_vrm": vrm });
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        let mut first_person = json!({
+            "firstPersonBone": if skinned { 1 } else { -1 }
+        });
+        if let Some(flag) = face_flag {
+            first_person["meshAnnotations"] = json!([{
+                "mesh": 0,
+                "firstPersonFlag": flag
+            }]);
+        }
+        let mut vrm = json!({
+            "meta": { "title": "Demo Textured VRM First Person" },
+            "blendShapeMaster": {
+                "blendShapeGroups": [
+                    { "name": "A", "presetName": "a", "binds": [{ "mesh": 0, "index": 0, "weight": 100 }] },
+                    { "name": "Blink_L", "presetName": "blink_l", "binds": [{ "mesh": 0, "index": 1, "weight": 100 }] }
+                ]
+            }
+        });
+        if skinned {
+            vrm["humanoid"] = json!({ "humanBones": [{ "bone": "head", "node": 1 }] });
+        }
+        if face_flag.is_some() || skinned {
+            vrm["firstPerson"] = first_person;
+        }
+        json["extensions"] = json!({ "VRM": vrm });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
+fn first_person_face_png() -> Vec<u8> {
+    let image = RgbaImage::from_pixel(8, 8, Rgba([232, 196, 168, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode first person face fixture png");
+    png
+}
+
+fn first_person_back_png() -> Vec<u8> {
+    let image = RgbaImage::from_pixel(8, 8, Rgba([36, 168, 92, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode first person back fixture png");
+    png
 }
 
 fn pad4(bin: &mut Vec<u8>) {
