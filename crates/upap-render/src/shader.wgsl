@@ -29,6 +29,8 @@ struct Uniforms {
 @group(0) @binding(21) var receive_shadow_samp: sampler;
 @group(0) @binding(22) var occlusion_tex: texture_2d<f32>;
 @group(0) @binding(23) var occlusion_samp: sampler;
+@group(0) @binding(24) var metallic_roughness_tex: texture_2d<f32>;
+@group(0) @binding(25) var metallic_roughness_samp: sampler;
 
 struct MeshUniforms {
     shading_shift_scale: f32,
@@ -65,9 +67,9 @@ struct MeshUniforms {
     unlit_enabled: f32,
     occlusion_strength: f32,
     occlusion_enabled: f32,
-    _pad6: f32,
-    _pad7: f32,
-    _pad8: f32,
+    metallic_factor: f32,
+    roughness_factor: f32,
+    metallic_roughness_enabled: f32,
     _pad9: f32,
 };
 
@@ -203,8 +205,9 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
         }
         lit = lit + gi * albedo.rgb * occlusion_factor(uv);
     }
-    let emission_mul = textureSample(emission_tex, emission_samp, uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
+    lit = lit + metallic_roughness_highlight(albedo.rgb, normal, light, view, received, uv);
+    let emission_mul = textureSample(emission_tex, emission_samp, uv).rgb;
     let rim_fresnel = select(2.0, max(mesh_uniforms.rim_fresnel, 0.00001), mesh_uniforms.rim_shape_enabled > 0.5);
     let rim_lift = select(0.0, mesh_uniforms.rim_lift, mesh_uniforms.rim_shape_enabled > 0.5);
     let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0) + rim_lift, 0.0, 1.0), rim_fresnel);
@@ -355,6 +358,36 @@ fn occlusion_factor(uv: vec2<f32>) -> f32 {
     let sampled = clamp(textureSample(occlusion_tex, occlusion_samp, uv).r, 0.0, 1.0);
     let strength = clamp(mesh_uniforms.occlusion_strength, 0.0, 1.0);
     return 1.0 + strength * (sampled - 1.0);
+}
+
+fn metallic_roughness_highlight(
+    albedo: vec3<f32>,
+    normal: vec3<f32>,
+    light: vec3<f32>,
+    view: vec3<f32>,
+    received: f32,
+    uv: vec2<f32>,
+) -> vec3<f32> {
+    if mesh_uniforms.metallic_roughness_enabled < 0.5 {
+        return vec3<f32>(0.0);
+    }
+    let sampled = textureSample(metallic_roughness_tex, metallic_roughness_samp, uv);
+    let metallic = clamp(mesh_uniforms.metallic_factor * sampled.b, 0.0, 1.0);
+    let roughness = clamp(mesh_uniforms.roughness_factor * sampled.g, 0.0, 1.0);
+    let ndotl = max(dot(normal, light), 0.0);
+    if ndotl <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let half_dir = normalize(light + view);
+    let ndoth = max(dot(normal, half_dir), 0.0);
+    let smoothness = 1.0 - roughness;
+    if smoothness <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let shininess = 8.0 + smoothness * 24.0;
+    let spec = pow(ndoth, shininess) * ndotl * clamp(received, 0.0, 1.0) * smoothness;
+    let f0 = mix(vec3<f32>(0.04), albedo, metallic);
+    return f0 * spec;
 }
 
 fn gi_lighting(normal: vec3<f32>, equalization: f32) -> vec3<f32> {

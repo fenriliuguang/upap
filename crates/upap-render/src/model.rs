@@ -314,6 +314,76 @@ pub fn occlusion_factor(sampled: f32, strength: f32) -> f32 {
     1.0 + strength * (sampled - 1.0)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialMetallicRoughness {
+    pub texture: Option<usize>,
+    pub metallic_factor: f32,
+    pub roughness_factor: f32,
+}
+
+impl Default for MaterialMetallicRoughness {
+    fn default() -> Self {
+        Self {
+            texture: None,
+            metallic_factor: 1.0,
+            roughness_factor: 1.0,
+        }
+    }
+}
+
+impl MaterialMetallicRoughness {
+    pub fn enabled(self) -> bool {
+        self.texture.is_some()
+    }
+}
+
+/// glTF metallic-roughness: `metallic = metallicFactor * B`, `roughness = roughnessFactor * G`.
+pub fn metallic_roughness_values(
+    sampled_g: f32,
+    sampled_b: f32,
+    metallic_factor: f32,
+    roughness_factor: f32,
+) -> (f32, f32) {
+    (
+        (metallic_factor * sampled_b).clamp(0.0, 1.0),
+        (roughness_factor * sampled_g).clamp(0.0, 1.0),
+    )
+}
+
+/// Adds a Blinn-Phong highlight from the resolved metallic and roughness.
+/// Roughness 1 produces no highlight, so a fully rough map matches omitted playback.
+pub fn metallic_roughness_specular(
+    albedo: [f32; 3],
+    normal: [f32; 3],
+    light: [f32; 3],
+    view: [f32; 3],
+    metallic: f32,
+    roughness: f32,
+    received: f32,
+) -> [f32; 3] {
+    let n = Vec3::from_array(normal).normalize_or_zero();
+    let l = Vec3::from_array(light).normalize_or_zero();
+    let v = Vec3::from_array(view).normalize_or_zero();
+    let ndotl = n.dot(l).max(0.0);
+    if ndotl <= 0.0 {
+        return [0.0, 0.0, 0.0];
+    }
+    let h = (l + v).normalize_or_zero();
+    let ndoth = n.dot(h).max(0.0);
+    let smoothness = 1.0 - roughness.clamp(0.0, 1.0);
+    if smoothness <= 0.0 {
+        return [0.0, 0.0, 0.0];
+    }
+    let shininess = 8.0 + smoothness * 24.0;
+    let spec = ndoth.powf(shininess) * ndotl * received.clamp(0.0, 1.0) * smoothness;
+    let metal = metallic.clamp(0.0, 1.0);
+    [
+        (0.04 + (albedo[0] - 0.04) * metal) * spec,
+        (0.04 + (albedo[1] - 0.04) * metal) * spec,
+        (0.04 + (albedo[2] - 0.04) * metal) * spec,
+    ]
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialCullBind {
     pub material_index: usize,
@@ -875,6 +945,7 @@ pub struct ModelAsset {
     pub material_culls: Vec<MaterialCull>,
     pub material_unlits: Vec<MaterialUnlit>,
     pub material_occlusions: Vec<MaterialOcclusion>,
+    pub material_metallic_roughnesses: Vec<MaterialMetallicRoughness>,
     pub material_cutoffs: Vec<MaterialCutoff>,
     pub material_blends: Vec<MaterialBlend>,
     pub material_render_queues: Vec<MaterialRenderQueue>,
@@ -969,6 +1040,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 cull: mesh.cull,
                 unlit: mesh.unlit,
                 occlusion: mesh.occlusion,
+                metallic_roughness: mesh.metallic_roughness,
                 cutoff: mesh.cutoff,
                 blend: mesh.blend,
                 render_queue: mesh.render_queue,
@@ -998,6 +1070,7 @@ pub struct DrawMesh {
     pub cull: MaterialCull,
     pub unlit: MaterialUnlit,
     pub occlusion: MaterialOcclusion,
+    pub metallic_roughness: MaterialMetallicRoughness,
     pub cutoff: MaterialCutoff,
     pub blend: MaterialBlend,
     pub render_queue: MaterialRenderQueue,
@@ -1056,6 +1129,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_culls: material_culls(&document),
         material_unlits: material_unlits(&document),
         material_occlusions: material_occlusions(&document),
+        material_metallic_roughnesses: material_metallic_roughnesses(&document),
         material_cutoffs: material_cutoffs(&document),
         material_blends: material_blends(&document),
         material_render_queues: material_render_queues(&document),
@@ -1272,6 +1346,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| model.material_occlusions.get(index).copied())
                 .unwrap_or_default();
+            let metallic_roughness = primitive
+                .material_index
+                .and_then(|index| model.material_metallic_roughnesses.get(index).copied())
+                .unwrap_or_default();
             let cutoff = primitive
                 .material_index
                 .and_then(|index| cutoffs.get(index).copied())
@@ -1386,6 +1464,7 @@ pub fn deform_model(
                 cull,
                 unlit,
                 occlusion,
+                metallic_roughness,
                 cutoff,
                 blend,
                 render_queue,
@@ -3252,6 +3331,26 @@ fn material_occlusions(document: &gltf::Document) -> Vec<MaterialOcclusion> {
                 }
             } else {
                 MaterialOcclusion::default()
+            }
+        })
+        .collect()
+}
+
+fn material_metallic_roughnesses(document: &gltf::Document) -> Vec<MaterialMetallicRoughness> {
+    // glTF metallicRoughnessTexture is a material field. VRM 0.x leftover
+    // _MetallicGlossMap keys and VRM 1.0 leftover MToon metallic keys are ignored.
+    document
+        .materials()
+        .map(|material| {
+            let pbr = material.pbr_metallic_roughness();
+            if let Some(info) = pbr.metallic_roughness_texture() {
+                MaterialMetallicRoughness {
+                    texture: Some(info.texture().source().index()),
+                    metallic_factor: pbr.metallic_factor(),
+                    roughness_factor: pbr.roughness_factor(),
+                }
+            } else {
+                MaterialMetallicRoughness::default()
             }
         })
         .collect()

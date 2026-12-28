@@ -3,13 +3,14 @@ use upap_render::{
     blend_is_transparent, clamp_render_queue_offset, convert_vrm0_gi_equalization,
     convert_vrm0_shading, cutoff_discards, default_render_queue, effective_outline_lighting_mix,
     first_person_flag, first_person_mesh_drawn, gi_lighting, light_color_attenuation, load_model,
-    map_look_range, mtoon_shading, multiply_rgba, occlusion_factor, outline_cull_from_body,
-    outline_cull_from_univrm, outline_lighting_mix, outline_scaled_max_distance_scale,
-    parametric_rim, parse_blend_mode, parse_cull_mode, parse_first_person_flag, parse_look_at_type,
-    parse_outline_color_mode, perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix,
-    shader_is_unlit, triangle_culled, triangle_front_facing, vrm0_mtoon_shading,
-    vrm0_receive_shadow_rate, vrm0_shading_grade_factor, wrap_tex_coord, write_demo_textured_vrm,
-    write_demo_textured_vrm1, write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
+    map_look_range, metallic_roughness_specular, metallic_roughness_values, mtoon_shading,
+    multiply_rgba, occlusion_factor, outline_cull_from_body, outline_cull_from_univrm,
+    outline_lighting_mix, outline_scaled_max_distance_scale, parametric_rim, parse_blend_mode,
+    parse_cull_mode, parse_first_person_flag, parse_look_at_type, parse_outline_color_mode,
+    perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix, shader_is_unlit,
+    triangle_culled, triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
+    vrm0_shading_grade_factor, wrap_tex_coord, write_demo_textured_vrm, write_demo_textured_vrm1,
+    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
     write_demo_textured_vrm1_blend_alpha, write_demo_textured_vrm1_blend_leftover,
     write_demo_textured_vrm1_blend_zwrite, write_demo_textured_vrm1_color0,
     write_demo_textured_vrm1_color0_leftover, write_demo_textured_vrm1_color0_omitted,
@@ -34,12 +35,16 @@ use upap_render::{
     write_demo_textured_vrm1_look_range_omitted, write_demo_textured_vrm1_look_range_zero,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
-    write_demo_textured_vrm1_normal, write_demo_textured_vrm1_normal_map,
-    write_demo_textured_vrm1_normal_map_omitted, write_demo_textured_vrm1_normal_map_zero,
-    write_demo_textured_vrm1_occlusion, write_demo_textured_vrm1_occlusion_leftover,
-    write_demo_textured_vrm1_occlusion_omitted, write_demo_textured_vrm1_occlusion_white,
-    write_demo_textured_vrm1_occlusion_zero, write_demo_textured_vrm1_outline,
-    write_demo_textured_vrm1_outline_color_mode, write_demo_textured_vrm1_outline_color_mode_mixed,
+    write_demo_textured_vrm1_metallic_roughness,
+    write_demo_textured_vrm1_metallic_roughness_leftover,
+    write_demo_textured_vrm1_metallic_roughness_omitted,
+    write_demo_textured_vrm1_metallic_roughness_rough, write_demo_textured_vrm1_normal,
+    write_demo_textured_vrm1_normal_map, write_demo_textured_vrm1_normal_map_omitted,
+    write_demo_textured_vrm1_normal_map_zero, write_demo_textured_vrm1_occlusion,
+    write_demo_textured_vrm1_occlusion_leftover, write_demo_textured_vrm1_occlusion_omitted,
+    write_demo_textured_vrm1_occlusion_white, write_demo_textured_vrm1_occlusion_zero,
+    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_color_mode,
+    write_demo_textured_vrm1_outline_color_mode_mixed,
     write_demo_textured_vrm1_outline_lighting_mix,
     write_demo_textured_vrm1_outline_lighting_mix_full,
     write_demo_textured_vrm1_outline_lighting_mix_zero,
@@ -96,7 +101,10 @@ use upap_render::{
     write_demo_textured_vrm_look_range, write_demo_textured_vrm_look_range_leftover,
     write_demo_textured_vrm_look_range_omitted, write_demo_textured_vrm_matcap,
     write_demo_textured_vrm_matcap_texture, write_demo_textured_vrm_matcap_texture_zero,
-    write_demo_textured_vrm_material, write_demo_textured_vrm_normal,
+    write_demo_textured_vrm_material, write_demo_textured_vrm_metallic_roughness,
+    write_demo_textured_vrm_metallic_roughness_leftover,
+    write_demo_textured_vrm_metallic_roughness_omitted,
+    write_demo_textured_vrm_metallic_roughness_rough, write_demo_textured_vrm_normal,
     write_demo_textured_vrm_normal_map, write_demo_textured_vrm_normal_map_full,
     write_demo_textured_vrm_occlusion, write_demo_textured_vrm_occlusion_leftover,
     write_demo_textured_vrm_occlusion_omitted, write_demo_textured_vrm_occlusion_white,
@@ -4858,5 +4866,120 @@ fn vrm1_occlusion_texture_darkens_gi_on_the_textured_frame() {
     assert_ne!(dark_frame.checksum(), omitted_frame.checksum());
     assert_eq!(white_frame.checksum(), omitted_frame.checksum());
     assert_eq!(zero_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
+}
+
+fn fixture_metallic_roughness_path(
+    name: &str,
+    write: fn(&std::path::Path) -> Result<(), String>,
+) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-mr-{name}.vrm"));
+    write(&path).unwrap();
+    path
+}
+
+#[test]
+fn metallic_roughness_values_follow_gltf_channels() {
+    let (metallic, roughness) = metallic_roughness_values(1.0, 0.0, 1.0, 1.0);
+    assert!((metallic - 0.0).abs() < 1e-6);
+    assert!((roughness - 1.0).abs() < 1e-6);
+    let (metallic, roughness) = metallic_roughness_values(0.0, 1.0, 1.0, 0.5);
+    assert!((metallic - 1.0).abs() < 1e-6);
+    assert!((roughness - 0.0).abs() < 1e-6);
+    let highlight = metallic_roughness_specular(
+        [1.0, 1.0, 1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+        1.0,
+        0.0,
+        1.0,
+    );
+    assert!(highlight[0] > 0.5);
+    let rough = metallic_roughness_specular(
+        [1.0, 1.0, 1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+        1.0,
+        1.0,
+        1.0,
+    );
+    assert_eq!(rough, [0.0, 0.0, 0.0]);
+}
+
+#[test]
+fn vrm_metallic_roughness_texture_adds_a_highlight_on_the_textured_frame() {
+    let omitted = fixture_metallic_roughness_path("omitted", |path| {
+        write_demo_textured_vrm_metallic_roughness_omitted(path)
+    });
+    let shiny = fixture_metallic_roughness_path("shiny", |path| {
+        write_demo_textured_vrm_metallic_roughness(path)
+    });
+    let rough = fixture_metallic_roughness_path("rough", |path| {
+        write_demo_textured_vrm_metallic_roughness_rough(path)
+    });
+    let leftover = fixture_metallic_roughness_path("leftover", |path| {
+        write_demo_textured_vrm_metallic_roughness_leftover(path)
+    });
+    let omitted_model = load_model(&omitted).unwrap();
+    let shiny_model = load_model(&shiny).unwrap();
+    let rough_model = load_model(&rough).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(!omitted_model.material_metallic_roughnesses[0].enabled());
+    assert!(shiny_model.material_metallic_roughnesses[0].enabled());
+    assert!((shiny_model.material_metallic_roughnesses[0].metallic_factor - 1.0).abs() < 1e-6);
+    assert!((shiny_model.material_metallic_roughnesses[0].roughness_factor - 0.0).abs() < 1e-6);
+    assert!(rough_model.material_metallic_roughnesses[0].enabled());
+    assert!(!leftover_model.material_metallic_roughnesses[0].enabled());
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut shiny_renderer = PuppetRenderer::from_model_path(&shiny).unwrap();
+    let mut rough_renderer = PuppetRenderer::from_model_path(&rough).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let shiny_frame = shiny_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let rough_frame = rough_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(shiny_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(rough_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm1_metallic_roughness_texture_adds_a_highlight_on_the_textured_frame() {
+    let omitted = fixture_metallic_roughness_path("vrm1-omitted", |path| {
+        write_demo_textured_vrm1_metallic_roughness_omitted(path)
+    });
+    let shiny = fixture_metallic_roughness_path("vrm1-shiny", |path| {
+        write_demo_textured_vrm1_metallic_roughness(path)
+    });
+    let rough = fixture_metallic_roughness_path("vrm1-rough", |path| {
+        write_demo_textured_vrm1_metallic_roughness_rough(path)
+    });
+    let leftover = fixture_metallic_roughness_path("vrm1-leftover", |path| {
+        write_demo_textured_vrm1_metallic_roughness_leftover(path)
+    });
+    let omitted_model = load_model(&omitted).unwrap();
+    let shiny_model = load_model(&shiny).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(!omitted_model.material_metallic_roughnesses[0].enabled());
+    assert!(shiny_model.material_metallic_roughnesses[0].enabled());
+    assert!(!leftover_model.material_metallic_roughnesses[0].enabled());
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut shiny_renderer = PuppetRenderer::from_model_path(&shiny).unwrap();
+    let mut rough_renderer = PuppetRenderer::from_model_path(&rough).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let shiny_frame = shiny_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let rough_frame = rough_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(shiny_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(rough_frame.checksum(), omitted_frame.checksum());
     assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
 }
