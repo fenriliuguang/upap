@@ -366,12 +366,17 @@ fn raster_triangle(
                 a.uv13[0] * b0 + b.uv13[0] * b1 + c.uv13[0] * b2,
                 a.uv13[1] * b0 + b.uv13[1] * b1 + c.uv13[1] * b2,
             ];
+            let uv14 = [
+                a.uv14[0] * b0 + b.uv14[0] * b1 + c.uv14[0] * b2,
+                a.uv14[1] * b0 + b.uv14[1] * b1 + c.uv14[1] * b2,
+            ];
             let mask = if uv_mask_texture.is_some() {
                 sample_mask_channel(
                     uv_mask_texture,
                     texture_sample_uv(
                         [
-                            uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                            uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12,
+                            uv13, uv14,
                         ],
                         xforms.uv_mask,
                     ),
@@ -394,6 +399,7 @@ fn raster_triangle(
             let uv11 = animate_uv(uv11, uv_animation, time, mask);
             let uv12 = animate_uv(uv12, uv_animation, time, mask);
             let uv13 = animate_uv(uv13, uv_animation, time, mask);
+            let uv14 = animate_uv(uv14, uv_animation, time, mask);
             let color = Vec4::from_array(a.color) * b0
                 + Vec4::from_array(b.color) * b1
                 + Vec4::from_array(c.color) * b2;
@@ -402,6 +408,7 @@ fn raster_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.albedo,
                 ),
@@ -427,6 +434,7 @@ fn raster_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.normal,
                 ),
@@ -437,6 +445,7 @@ fn raster_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.emission,
                 ),
@@ -450,6 +459,7 @@ fn raster_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.shade,
                 ),
@@ -463,6 +473,7 @@ fn raster_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.rim,
                 ),
@@ -501,6 +512,7 @@ fn raster_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.receive_shadow,
                 ),
@@ -514,7 +526,7 @@ fn raster_triangle(
                                 texture_sample_uv(
                                     [
                                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10,
-                                        uv11, uv12, uv13,
+                                        uv11, uv12, uv13, uv14,
                                     ],
                                     xforms.shading,
                                 ),
@@ -537,7 +549,7 @@ fn raster_triangle(
                             texture_sample_uv(
                                 [
                                     uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11,
-                                    uv12, uv13,
+                                    uv12, uv13, uv14,
                                 ],
                                 xforms.shading,
                             ),
@@ -573,6 +585,7 @@ fn raster_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.occlusion,
                 ),
@@ -585,7 +598,8 @@ fn raster_triangle(
                     metallic_roughness_texture,
                     texture_sample_uv(
                         [
-                            uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                            uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12,
+                            uv13, uv14,
                         ],
                         xforms.metallic_roughness,
                     ),
@@ -791,12 +805,17 @@ fn raster_outline_triangle(
                 a.uv13[0] * b0 + b.uv13[0] * b1 + c.uv13[0] * b2,
                 a.uv13[1] * b0 + b.uv13[1] * b1 + c.uv13[1] * b2,
             ];
+            let uv14 = [
+                a.uv14[0] * b0 + b.uv14[0] * b1 + c.uv14[0] * b2,
+                a.uv14[1] * b0 + b.uv14[1] * b1 + c.uv14[1] * b2,
+            ];
             let mask = if uv_mask_texture.is_some() {
                 sample_mask_channel(
                     uv_mask_texture,
                     texture_sample_uv(
                         [
-                            uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                            uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12,
+                            uv13, uv14,
                         ],
                         xforms.uv_mask,
                     ),
@@ -819,6 +838,7 @@ fn raster_outline_triangle(
             let uv11 = animate_uv(uv11, uv_animation, time, mask);
             let uv12 = animate_uv(uv12, uv_animation, time, mask);
             let uv13 = animate_uv(uv13, uv_animation, time, mask);
+            let uv14 = animate_uv(uv14, uv_animation, time, mask);
             let color = Vec4::from_array(a.color) * b0
                 + Vec4::from_array(b.color) * b1
                 + Vec4::from_array(c.color) * b2;
@@ -827,6 +847,7 @@ fn raster_outline_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.albedo,
                 ),
@@ -855,6 +876,7 @@ fn raster_outline_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.normal,
                 ),
@@ -865,6 +887,7 @@ fn raster_outline_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.emission,
                 ),
@@ -878,6 +901,7 @@ fn raster_outline_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.shade,
                 ),
@@ -891,6 +915,7 @@ fn raster_outline_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.rim,
                 ),
@@ -913,6 +938,7 @@ fn raster_outline_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.receive_shadow,
                 ),
@@ -926,7 +952,7 @@ fn raster_outline_triangle(
                                 texture_sample_uv(
                                     [
                                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10,
-                                        uv11, uv12, uv13,
+                                        uv11, uv12, uv13, uv14,
                                     ],
                                     xforms.shading,
                                 ),
@@ -949,7 +975,7 @@ fn raster_outline_triangle(
                             texture_sample_uv(
                                 [
                                     uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11,
-                                    uv12, uv13,
+                                    uv12, uv13, uv14,
                                 ],
                                 xforms.shading,
                             ),
@@ -985,6 +1011,7 @@ fn raster_outline_triangle(
                 texture_sample_uv(
                     [
                         uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12, uv13,
+                        uv14,
                     ],
                     xforms.occlusion,
                 ),
@@ -1273,13 +1300,17 @@ fn build_shadow_map(
                         a.uv13[0] * b0 + b.uv13[0] * b1 + c.uv13[0] * b2,
                         a.uv13[1] * b0 + b.uv13[1] * b1 + c.uv13[1] * b2,
                     ];
+                    let uv14 = [
+                        a.uv14[0] * b0 + b.uv14[0] * b1 + c.uv14[0] * b2,
+                        a.uv14[1] * b0 + b.uv14[1] * b1 + c.uv14[1] * b2,
+                    ];
                     let mask = if uv_mask_texture.is_some() {
                         sample_mask_channel(
                             uv_mask_texture,
                             texture_sample_uv(
                                 [
                                     uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11,
-                                    uv12, uv13,
+                                    uv12, uv13, uv14,
                                 ],
                                 mesh.texture_transforms.uv_mask,
                             ),
@@ -1302,6 +1333,7 @@ fn build_shadow_map(
                     let uv11 = animate_uv(uv11, mesh.uv_animation, time, mask);
                     let uv12 = animate_uv(uv12, mesh.uv_animation, time, mask);
                     let uv13 = animate_uv(uv13, mesh.uv_animation, time, mask);
+                    let uv14 = animate_uv(uv14, mesh.uv_animation, time, mask);
                     let color = Vec4::from_array(a.color) * b0
                         + Vec4::from_array(b.color) * b1
                         + Vec4::from_array(c.color) * b2;
@@ -1310,7 +1342,7 @@ fn build_shadow_map(
                         texture_sample_uv(
                             [
                                 uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11, uv12,
-                                uv13,
+                                uv13, uv14,
                             ],
                             mesh.texture_transforms.albedo,
                         ),

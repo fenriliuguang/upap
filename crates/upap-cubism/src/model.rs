@@ -164,6 +164,7 @@ impl CubismModel {
                     uv11: [uv.x, 1.0 - uv.y],
                     uv12: [uv.x, 1.0 - uv.y],
                     uv13: [uv.x, 1.0 - uv.y],
+                    uv14: [uv.x, 1.0 - uv.y],
                     color: [1.0, 1.0, 1.0, drawable.opacity.clamp(0.0, 1.0)],
                     emission: [0.0, 0.0, 0.0],
                     shade: [1.0, 1.0, 1.0],
