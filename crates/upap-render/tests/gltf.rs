@@ -1,19 +1,22 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    convert_vrm0_gi_equalization, convert_vrm0_shading, gi_lighting, light_color_attenuation,
-    load_model, mtoon_shading, outline_lighting_mix, outline_scaled_max_distance_scale,
-    parametric_rim, perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix,
-    vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
-    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
-    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
-    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
+    convert_vrm0_gi_equalization, convert_vrm0_shading, effective_outline_lighting_mix,
+    gi_lighting, light_color_attenuation, load_model, mtoon_shading, outline_lighting_mix,
+    outline_scaled_max_distance_scale, parametric_rim, parse_outline_color_mode, perturb_normal,
+    raw_gi, receive_shadow_factor, rim_lighting_mix, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
+    vrm0_shading_grade_factor, write_demo_textured_vrm, write_demo_textured_vrm1,
+    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
+    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
+    write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_normal, write_demo_textured_vrm1_normal_map,
     write_demo_textured_vrm1_normal_map_omitted, write_demo_textured_vrm1_normal_map_zero,
-    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_lighting_mix,
+    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_color_mode,
+    write_demo_textured_vrm1_outline_color_mode_mixed,
+    write_demo_textured_vrm1_outline_lighting_mix,
     write_demo_textured_vrm1_outline_lighting_mix_full,
     write_demo_textured_vrm1_outline_lighting_mix_zero,
     write_demo_textured_vrm1_outline_scaled_max_distance,
@@ -45,7 +48,10 @@ use upap_render::{
     write_demo_textured_vrm_matcap_texture_zero, write_demo_textured_vrm_material,
     write_demo_textured_vrm_normal, write_demo_textured_vrm_normal_map,
     write_demo_textured_vrm_normal_map_full, write_demo_textured_vrm_outline,
-    write_demo_textured_vrm_outline_lighting_mix,
+    write_demo_textured_vrm_outline_color_mode,
+    write_demo_textured_vrm_outline_color_mode_fixed_mix,
+    write_demo_textured_vrm_outline_color_mode_mix,
+    write_demo_textured_vrm_outline_color_mode_mixed, write_demo_textured_vrm_outline_lighting_mix,
     write_demo_textured_vrm_outline_lighting_mix_full,
     write_demo_textured_vrm_outline_scaled_max_distance,
     write_demo_textured_vrm_outline_scaled_max_distance_far,
@@ -68,7 +74,8 @@ use upap_render::{
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
-    OutlineWidthMode, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    MaterialOutlineColorMode, MaterialOutlineLightingMix, OutlineColorMode, OutlineWidthMode,
+    PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -423,6 +430,53 @@ fn fixture_vrm1_outline_width_multiply_zero_path(name: &str) -> std::path::PathB
         "upap-demo-textured-vrm1-outline-width-multiply-zero-{name}.vrm"
     ));
     write_demo_textured_vrm1_outline_width_multiply_zero(&path).unwrap();
+    path
+}
+
+fn fixture_outline_color_mode_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-outline-color-mode-{name}.vrm"));
+    write_demo_textured_vrm_outline_color_mode(&path).unwrap();
+    path
+}
+
+fn fixture_outline_color_mode_mixed_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-outline-color-mode-mixed-{name}.vrm"
+    ));
+    write_demo_textured_vrm_outline_color_mode_mixed(&path).unwrap();
+    path
+}
+
+fn fixture_outline_color_mode_fixed_mix_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-outline-color-mode-fixed-mix-{name}.vrm"
+    ));
+    write_demo_textured_vrm_outline_color_mode_fixed_mix(&path).unwrap();
+    path
+}
+
+fn fixture_outline_color_mode_mix_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-outline-color-mode-mix-{name}.vrm"
+    ));
+    write_demo_textured_vrm_outline_color_mode_mix(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_outline_color_mode_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-outline-color-mode-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_outline_color_mode(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_outline_color_mode_mixed_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-outline-color-mode-mixed-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_outline_color_mode_mixed(&path).unwrap();
     path
 }
 
@@ -1435,6 +1489,103 @@ fn vrm_world_outline_ignores_scaled_max_distance() {
     let world_near_frame =
         world_near_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_eq!(world_frame.checksum(), world_near_frame.checksum());
+}
+
+#[test]
+fn outline_color_mode_matches_mtoon_formula() {
+    assert_eq!(parse_outline_color_mode(0.0), OutlineColorMode::Fixed);
+    assert_eq!(parse_outline_color_mode(1.0), OutlineColorMode::Mixed);
+    let omitted = MaterialOutlineColorMode::default();
+    let mixed = MaterialOutlineColorMode {
+        mode: OutlineColorMode::Mixed,
+        value: 1.0,
+        enabled: true,
+        vrm1: false,
+    };
+    let fixed = MaterialOutlineColorMode {
+        mode: OutlineColorMode::Fixed,
+        value: 0.0,
+        enabled: true,
+        vrm1: false,
+    };
+    let declared_mix = MaterialOutlineLightingMix {
+        mix: 1.0,
+        enabled: true,
+        vrm1: false,
+    };
+    let omitted_mix = MaterialOutlineLightingMix::default();
+    assert!(!effective_outline_lighting_mix(omitted, omitted_mix).enabled);
+    assert!(effective_outline_lighting_mix(omitted, declared_mix).enabled);
+    assert!(!effective_outline_lighting_mix(fixed, declared_mix).enabled);
+    let mixed_default = effective_outline_lighting_mix(mixed, omitted_mix);
+    assert!(mixed_default.enabled);
+    assert!((mixed_default.mix - 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn vrm_outline_color_mode_changes_the_frame() {
+    let omitted = fixture_outline_color_mode_path("draw");
+    let mixed = fixture_outline_color_mode_mixed_path("draw");
+    let fixed_mix = fixture_outline_color_mode_fixed_mix_path("draw");
+    let mix_only = fixture_outline_color_mode_mix_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let mixed_model = load_model(&mixed).unwrap();
+    let fixed_model = load_model(&fixed_mix).unwrap();
+    let mix_model = load_model(&mix_only).unwrap();
+    assert!(!omitted_model.material_outline_color_modes[0].enabled);
+    assert!(mixed_model.material_outline_color_modes[0].enabled);
+    assert_eq!(
+        mixed_model.material_outline_color_modes[0].mode,
+        OutlineColorMode::Mixed
+    );
+    assert!(fixed_model.material_outline_color_modes[0].enabled);
+    assert_eq!(
+        fixed_model.material_outline_color_modes[0].mode,
+        OutlineColorMode::Fixed
+    );
+    assert!(mix_model.material_outline_lighting_mixes[0].enabled);
+    assert!(!mix_model.material_outline_color_modes[0].enabled);
+    assert!(omitted_model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group
+                .outline_color_mode_binds
+                .iter()
+                .any(|bind| bind.material_index == 0)
+    }));
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut mixed_renderer = PuppetRenderer::from_model_path(&mixed).unwrap();
+    let mut fixed_renderer = PuppetRenderer::from_model_path(&fixed_mix).unwrap();
+    let mut mix_renderer = PuppetRenderer::from_model_path(&mix_only).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mixed_frame = mixed_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let fixed_frame = fixed_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mix_frame = mix_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = omitted_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(omitted_frame.checksum(), mixed_frame.checksum());
+    assert_eq!(omitted_frame.checksum(), fixed_frame.checksum());
+    assert_eq!(mixed_frame.checksum(), mix_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm1_outline_color_mode_is_ignored() {
+    let base = fixture_vrm1_outline_color_mode_path("draw");
+    let leftover = fixture_vrm1_outline_color_mode_mixed_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(!base_model.material_outline_color_modes[0].enabled);
+    assert!(base_model.material_outline_color_modes[0].vrm1);
+    assert!(!leftover_model.material_outline_color_modes[0].enabled);
+    assert!(leftover_model.material_outline_color_modes[0].vrm1);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(base_frame.checksum(), leftover_frame.checksum());
 }
 
 #[test]

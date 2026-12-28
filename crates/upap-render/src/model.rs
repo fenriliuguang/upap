@@ -155,6 +155,39 @@ pub struct MaterialOutlineScaledMaxDistanceBind {
     pub target: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OutlineColorMode {
+    #[default]
+    Unspecified,
+    Fixed,
+    Mixed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialOutlineColorMode {
+    pub mode: OutlineColorMode,
+    pub value: f32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialOutlineColorMode {
+    fn default() -> Self {
+        Self {
+            mode: OutlineColorMode::Unspecified,
+            value: 0.0,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialOutlineColorModeBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialOutlineLightingMix {
     pub mix: f32,
@@ -445,6 +478,7 @@ pub struct BlendGroup {
     pub outline_binds: Vec<MaterialOutlineBind>,
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
     pub outline_scaled_max_distance_binds: Vec<MaterialOutlineScaledMaxDistanceBind>,
+    pub outline_color_mode_binds: Vec<MaterialOutlineColorModeBind>,
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub gi_binds: Vec<MaterialGiBind>,
     pub receive_shadow_binds: Vec<MaterialReceiveShadowBind>,
@@ -485,6 +519,7 @@ pub struct ModelAsset {
     pub material_outline_widths: Vec<MaterialOutlineWidth>,
     pub material_outline_width_textures: Vec<Option<usize>>,
     pub material_outline_scaled_max_distances: Vec<MaterialOutlineScaledMaxDistance>,
+    pub material_outline_color_modes: Vec<MaterialOutlineColorMode>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
     pub material_receive_shadows: Vec<MaterialReceiveShadow>,
@@ -638,6 +673,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_widths: material_outline_widths(&document),
         material_outline_width_textures: material_outline_width_textures(&document),
         material_outline_scaled_max_distances: material_outline_scaled_max_distances(&document),
+        material_outline_color_modes: material_outline_color_modes(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
         material_receive_shadows: material_receive_shadows(&document),
@@ -677,6 +713,7 @@ pub fn deform_model(
     let outlines = posed_material_outlines(model, &native);
     let outline_widths = posed_material_outline_widths(model, &native);
     let outline_scaled_max_distances = posed_material_outline_scaled_max_distances(model, &native);
+    let outline_color_modes = posed_material_outline_color_modes(model, &native);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
     let receive_shadows = posed_material_receive_shadows(model, &native);
@@ -782,10 +819,17 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| rim_shapes.get(index).copied())
                 .unwrap_or_default();
-            let outline_lighting_mix = primitive
+            let outline_color_mode = primitive
                 .material_index
-                .and_then(|index| outline_lighting_mixes.get(index).copied())
+                .and_then(|index| outline_color_modes.get(index).copied())
                 .unwrap_or_default();
+            let outline_lighting_mix = effective_outline_lighting_mix(
+                outline_color_mode,
+                primitive
+                    .material_index
+                    .and_then(|index| outline_lighting_mixes.get(index).copied())
+                    .unwrap_or_default(),
+            );
             let gi = primitive
                 .material_index
                 .and_then(|index| gis.get(index).copied())
@@ -1099,6 +1143,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let outline_width_binds = vrm0_outline_width_binds(document, group);
         let outline_scaled_max_distance_binds =
             vrm0_outline_scaled_max_distance_binds(document, group);
+        let outline_color_mode_binds = vrm0_outline_color_mode_binds(document, group);
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let gi_binds = vrm0_gi_binds(document, group);
         let receive_shadow_binds = vrm0_receive_shadow_binds(document, group);
@@ -1119,6 +1164,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_binds,
                 outline_width_binds,
                 outline_scaled_max_distance_binds,
+                outline_color_mode_binds,
                 outline_lighting_mix_binds,
                 gi_binds,
                 receive_shadow_binds,
@@ -1181,6 +1227,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_binds: vrm1_outline_binds(expression),
                 outline_width_binds: Vec::new(),
                 outline_scaled_max_distance_binds: Vec::new(),
+                outline_color_mode_binds: Vec::new(),
                 outline_lighting_mix_binds: Vec::new(),
                 gi_binds: Vec::new(),
                 receive_shadow_binds: Vec::new(),
@@ -1850,6 +1897,42 @@ pub fn outline_lighting_mix(surface_shading: [f32; 3], mix: f32) -> [f32; 3] {
     lighting_mix(surface_shading, mix)
 }
 
+pub fn parse_outline_color_mode(value: f32) -> OutlineColorMode {
+    if value >= 0.5 {
+        OutlineColorMode::Mixed
+    } else {
+        OutlineColorMode::Fixed
+    }
+}
+
+pub fn effective_outline_lighting_mix(
+    color_mode: MaterialOutlineColorMode,
+    mix: MaterialOutlineLightingMix,
+) -> MaterialOutlineLightingMix {
+    if color_mode.vrm1 || !color_mode.enabled {
+        return mix;
+    }
+    match color_mode.mode {
+        OutlineColorMode::Unspecified => mix,
+        OutlineColorMode::Fixed => MaterialOutlineLightingMix {
+            mix: 0.0,
+            enabled: false,
+            vrm1: mix.vrm1,
+        },
+        OutlineColorMode::Mixed => {
+            if mix.enabled {
+                mix
+            } else {
+                MaterialOutlineLightingMix {
+                    mix: 1.0,
+                    enabled: true,
+                    vrm1: false,
+                }
+            }
+        }
+    }
+}
+
 pub fn convert_vrm0_gi_equalization(indirect_light_intensity: f32) -> f32 {
     (1.0 - indirect_light_intensity).clamp(0.0, 1.0)
 }
@@ -2420,6 +2503,80 @@ fn vrm0_outline_scaled_max_distance(item: &Value) -> Option<MaterialOutlineScale
         enabled: true,
         vrm1: false,
     })
+}
+
+fn material_outline_color_modes(document: &gltf::Document) -> Vec<MaterialOutlineColorMode> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                .is_some()
+            {
+                // VRMC_materials_mtoon 1.0 dropped outlineColorMode.
+                return MaterialOutlineColorMode {
+                    vrm1: true,
+                    ..MaterialOutlineColorMode::default()
+                };
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(mode) = vrm0_outline_color_mode(item) {
+                        return mode;
+                    }
+                }
+            }
+            MaterialOutlineColorMode {
+                vrm1,
+                ..MaterialOutlineColorMode::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm0_outline_color_mode(item: &Value) -> Option<MaterialOutlineColorMode> {
+    let value = item
+        .pointer("/floatProperties/_OutlineColorMode")
+        .or_else(|| item.pointer("/floatProperties/OutlineColorMode"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)
+        .or_else(|| vrm0_outline_color_mode_keyword(item))?;
+    Some(MaterialOutlineColorMode {
+        mode: parse_outline_color_mode(value),
+        value,
+        enabled: true,
+        vrm1: false,
+    })
+}
+
+fn vrm0_outline_color_mode_keyword(item: &Value) -> Option<f32> {
+    let mixed = item
+        .pointer("/keywordMap/MTOON_OUTLINE_COLOR_MIXED")
+        .and_then(Value::as_bool);
+    let fixed = item
+        .pointer("/keywordMap/MTOON_OUTLINE_COLOR_FIXED")
+        .and_then(Value::as_bool);
+    match (mixed, fixed) {
+        (Some(true), _) => Some(1.0),
+        (_, Some(true)) => Some(0.0),
+        _ => None,
+    }
 }
 
 fn material_outline_lighting_mixes(document: &gltf::Document) -> Vec<MaterialOutlineLightingMix> {
@@ -2996,6 +3153,40 @@ fn posed_material_outline_scaled_max_distances(
         }
     }
     distances
+}
+
+fn posed_material_outline_color_modes(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialOutlineColorMode> {
+    let mut modes = model.material_outline_color_modes.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.outline_color_mode_binds {
+            let Some(slot) = modes.get_mut(bind.material_index) else {
+                continue;
+            };
+            if slot.vrm1 {
+                continue;
+            }
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            slot.value += (bind.target - slot.value) * weight;
+            slot.mode = parse_outline_color_mode(slot.value);
+        }
+    }
+    modes
 }
 
 fn posed_material_outline_lighting_mixes(
@@ -3652,6 +3843,45 @@ fn is_outline_scaled_max_distance_property(name: &str) -> bool {
             | "OutlineScaledMaxDistance"
             | "outlineScaledMaxDistance"
             | "outlineScaledMaxDistanceFactor"
+    )
+}
+
+fn vrm0_outline_color_mode_binds(
+    document: &gltf::Document,
+    group: &Value,
+) -> Vec<MaterialOutlineColorModeBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_outline_color_mode_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialOutlineColorModeBind {
+            material_index,
+            target: raw,
+        });
+    }
+    binds
+}
+
+fn is_outline_color_mode_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_OutlineColorMode" | "OutlineColorMode" | "outlineColorMode" | "_OutlineColorModeFactor"
     )
 }
 

@@ -15,7 +15,7 @@
 //! VRM rim lighting mix, VRM outline lighting mix, VRM GI
 //! equalization, VRM normal maps, VRM receive-shadow rate, VRM 0.x
 //! receive-shadow multiply textures, VRM 0.x light-color attenuation,
-//! and VRM 0.x outline scaled max distance,
+//! VRM 0.x outline scaled max distance, and VRM 0.x outline color mode,
 //! applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
@@ -39,6 +39,7 @@ pub use fixture::{
     demo_textured_vrm1_matcap_texture_zero_glb, demo_textured_vrm1_material_glb,
     demo_textured_vrm1_normal_glb, demo_textured_vrm1_normal_map_glb,
     demo_textured_vrm1_normal_map_omitted_glb, demo_textured_vrm1_normal_map_zero_glb,
+    demo_textured_vrm1_outline_color_mode_glb, demo_textured_vrm1_outline_color_mode_mixed_glb,
     demo_textured_vrm1_outline_glb, demo_textured_vrm1_outline_lighting_mix_full_glb,
     demo_textured_vrm1_outline_lighting_mix_glb, demo_textured_vrm1_outline_lighting_mix_zero_glb,
     demo_textured_vrm1_outline_scaled_max_distance_glb,
@@ -69,7 +70,9 @@ pub use fixture::{
     demo_textured_vrm_matcap_glb, demo_textured_vrm_matcap_texture_glb,
     demo_textured_vrm_matcap_texture_zero_glb, demo_textured_vrm_material_glb,
     demo_textured_vrm_normal_glb, demo_textured_vrm_normal_map_full_glb,
-    demo_textured_vrm_normal_map_glb, demo_textured_vrm_outline_glb,
+    demo_textured_vrm_normal_map_glb, demo_textured_vrm_outline_color_mode_fixed_mix_glb,
+    demo_textured_vrm_outline_color_mode_glb, demo_textured_vrm_outline_color_mode_mix_glb,
+    demo_textured_vrm_outline_color_mode_mixed_glb, demo_textured_vrm_outline_glb,
     demo_textured_vrm_outline_lighting_mix_full_glb, demo_textured_vrm_outline_lighting_mix_glb,
     demo_textured_vrm_outline_scaled_max_distance_far_glb,
     demo_textured_vrm_outline_scaled_max_distance_glb,
@@ -100,7 +103,9 @@ pub use fixture::{
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_normal, write_demo_textured_vrm1_normal_map,
     write_demo_textured_vrm1_normal_map_omitted, write_demo_textured_vrm1_normal_map_zero,
-    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_lighting_mix,
+    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_color_mode,
+    write_demo_textured_vrm1_outline_color_mode_mixed,
+    write_demo_textured_vrm1_outline_lighting_mix,
     write_demo_textured_vrm1_outline_lighting_mix_full,
     write_demo_textured_vrm1_outline_lighting_mix_zero,
     write_demo_textured_vrm1_outline_scaled_max_distance,
@@ -132,7 +137,10 @@ pub use fixture::{
     write_demo_textured_vrm_matcap_texture_zero, write_demo_textured_vrm_material,
     write_demo_textured_vrm_normal, write_demo_textured_vrm_normal_map,
     write_demo_textured_vrm_normal_map_full, write_demo_textured_vrm_outline,
-    write_demo_textured_vrm_outline_lighting_mix,
+    write_demo_textured_vrm_outline_color_mode,
+    write_demo_textured_vrm_outline_color_mode_fixed_mix,
+    write_demo_textured_vrm_outline_color_mode_mix,
+    write_demo_textured_vrm_outline_color_mode_mixed, write_demo_textured_vrm_outline_lighting_mix,
     write_demo_textured_vrm_outline_lighting_mix_full,
     write_demo_textured_vrm_outline_scaled_max_distance,
     write_demo_textured_vrm_outline_scaled_max_distance_far,
@@ -158,16 +166,17 @@ pub use fixture::{
 };
 pub use model::{
     animate_uv, apply_direct_light_color, camera_view_depth, convert_vrm0_gi_equalization,
-    convert_vrm0_shading, gi_lighting, light_color_attenuation, light_direction, light_view_proj,
-    load_model, mtoon_shading, outline_lighting_mix, outline_meshes,
-    outline_scaled_max_distance_scale, outline_visible, parametric_rim, perturb_normal, raw_gi,
-    receive_shadow_factor, rim_lighting_mix, sample_shading_shift_texture,
-    sample_uv_animation_mask, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
-    vrm0_shading_grade_factor, DrawMesh, DrawVertex, ExpressionOverride, MaterialGi,
-    MaterialLightColorAttenuation, MaterialOutlineLightingMix, MaterialOutlineScaledMaxDistance,
-    MaterialOutlineWidth, MaterialReceiveShadow, MaterialRimShape, MaterialShading,
-    MaterialUvAnimation, ModelAsset, OutlineWidthMode, TextureImage, CAMERA_POS, LIGHT_COLOR,
-    LIGHT_DIR, OUTLINE_WIDTH, SHADOW_BIAS, SHADOW_MAP_SIZE,
+    convert_vrm0_shading, effective_outline_lighting_mix, gi_lighting, light_color_attenuation,
+    light_direction, light_view_proj, load_model, mtoon_shading, outline_lighting_mix,
+    outline_meshes, outline_scaled_max_distance_scale, outline_visible, parametric_rim,
+    parse_outline_color_mode, perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix,
+    sample_shading_shift_texture, sample_uv_animation_mask, vrm0_mtoon_shading,
+    vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, DrawVertex, ExpressionOverride,
+    MaterialGi, MaterialLightColorAttenuation, MaterialOutlineColorMode,
+    MaterialOutlineLightingMix, MaterialOutlineScaledMaxDistance, MaterialOutlineWidth,
+    MaterialReceiveShadow, MaterialRimShape, MaterialShading, MaterialUvAnimation, ModelAsset,
+    OutlineColorMode, OutlineWidthMode, TextureImage, CAMERA_POS, LIGHT_COLOR, LIGHT_DIR,
+    OUTLINE_WIDTH, SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};
