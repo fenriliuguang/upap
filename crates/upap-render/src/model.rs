@@ -108,6 +108,7 @@ pub struct MeshPrimitive {
     pub normals: Vec<[f32; 3]>,
     pub tangents: Vec<[f32; 4]>,
     pub uvs: Vec<[f32; 2]>,
+    pub uvs1: Vec<[f32; 2]>,
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub morphs: Vec<MorphTarget>,
@@ -345,6 +346,7 @@ pub struct MaterialTextureTransform {
     pub rotation: f32,
     pub scale: [f32; 2],
     pub enabled: bool,
+    pub tex_coord: u8,
 }
 
 impl Default for MaterialTextureTransform {
@@ -354,6 +356,7 @@ impl Default for MaterialTextureTransform {
             rotation: 0.0,
             scale: [1.0, 1.0],
             enabled: false,
+            tex_coord: 0,
         }
     }
 }
@@ -372,6 +375,33 @@ pub struct MaterialTextureTransforms {
     pub occlusion: MaterialTextureTransform,
     pub metallic_roughness: MaterialTextureTransform,
     pub outline_width: MaterialTextureTransform,
+}
+
+/// glTF `texCoord` 0 uses `TEXCOORD_0`. `texCoord` 1 uses `TEXCOORD_1`.
+/// Later sets stay unread and fall back to `TEXCOORD_0`.
+pub fn select_tex_coord(uv0: [f32; 2], uv1: [f32; 2], tex_coord: u8) -> [f32; 2] {
+    if tex_coord == 1 {
+        uv1
+    } else {
+        uv0
+    }
+}
+
+/// Picks the declared UV set, then applies `KHR_texture_transform`.
+pub fn texture_sample_uv(
+    uv0: [f32; 2],
+    uv1: [f32; 2],
+    transform: MaterialTextureTransform,
+) -> [f32; 2] {
+    apply_texture_transform(select_tex_coord(uv0, uv1, transform.tex_coord), transform)
+}
+
+fn normalize_tex_coord(tex_coord: u32) -> u8 {
+    if tex_coord == 1 {
+        1
+    } else {
+        0
+    }
 }
 
 /// glTF `KHR_texture_transform`: scale, then rotate counter-clockwise around the
@@ -1025,6 +1055,7 @@ pub struct DrawVertex {
     pub normal: [f32; 3],
     pub tangent: [f32; 4],
     pub uv: [f32; 2],
+    pub uv1: [f32; 2],
     pub color: [f32; 4],
     pub emission: [f32; 3],
     pub shade: [f32; 3],
@@ -1463,9 +1494,20 @@ pub fn deform_model(
                     primitive.uvs[index][0] * uv_scale[0] + uv_offset[0],
                     primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
                 ];
-                let mask_uv = apply_texture_transform(uv, texture_transforms.uv_mask);
+                let uv1_src = primitive
+                    .uvs1
+                    .get(index)
+                    .copied()
+                    .unwrap_or(primitive.uvs[index]);
+                let uv1 = [
+                    uv1_src[0] * uv_scale[0] + uv_offset[0],
+                    uv1_src[1] * uv_scale[1] + uv_offset[1],
+                ];
+                let mask_uv = texture_sample_uv(uv, uv1, texture_transforms.uv_mask);
+                let outline_base =
+                    select_tex_coord(uv, uv1, texture_transforms.outline_width.tex_coord);
                 let animated_uv = animate_uv(
-                    uv,
+                    outline_base,
                     uv_animation,
                     time,
                     sample_uv_animation_mask(&model.textures, uv_animation, mask_uv),
@@ -1482,6 +1524,7 @@ pub fn deform_model(
                     normal: normal.to_array(),
                     tangent,
                     uv,
+                    uv1,
                     color: multiply_rgba(color, vertex_color),
                     emission,
                     shade,
@@ -1592,6 +1635,18 @@ fn load_primitive(
     } else {
         vec![[0.0, 0.0]; positions.len()]
     };
+    // glTF TEXCOORD_1 is the second UV set. Meshes that omit it reuse TEXCOORD_0
+    // so a missing set keeps the previous sampling. TEXCOORD_2 and later stay unread.
+    let uvs1 = if let Some(iter) = reader.read_tex_coords(1) {
+        let loaded = iter.into_f32().collect::<Vec<_>>();
+        if loaded.len() == positions.len() {
+            loaded
+        } else {
+            uvs.clone()
+        }
+    } else {
+        uvs.clone()
+    };
     let colors = load_vertex_colors(&reader, positions.len());
     let indices = if let Some(iter) = reader.read_indices() {
         iter.into_u32().collect::<Vec<_>>()
@@ -1638,6 +1693,7 @@ fn load_primitive(
         normals,
         tangents,
         uvs,
+        uvs1,
         colors,
         indices,
         morphs,
@@ -3433,10 +3489,11 @@ fn material_metallic_roughnesses(
 }
 
 fn material_texture_transforms(document: &gltf::Document) -> Vec<MaterialTextureTransforms> {
-    // glTF KHR_texture_transform is a textureInfo extension. Each map keeps
-    // its own transform and applies it when that map is sampled. TEXCOORD_1
-    // stays unread. VRM 0.x leftover _MainTex_ST rest keys and VRM 1.0 leftover
-    // MToon UV keys are ignored.
+    // glTF textureInfo.texCoord selects TEXCOORD_0 or TEXCOORD_1. Each map keeps
+    // its own set and KHR_texture_transform, applied when that map is sampled.
+    // KHR_texture_transform.texCoord overrides textureInfo.texCoord. TEXCOORD_2
+    // and later stay unread. VRM 0.x leftover _MainTex_ST rest keys and VRM 1.0
+    // leftover MToon UV keys are ignored.
     document
         .materials()
         .map(|material| material_texture_transform(&material))
@@ -3452,7 +3509,7 @@ fn material_texture_transform(material: &gltf::Material<'_>) -> MaterialTextureT
         albedo: pbr
             .base_color_texture()
             .as_ref()
-            .and_then(texture_transform_from_info)
+            .map(texture_transform_from_info)
             .unwrap_or_default(),
         shade: texture_transform_from_json_info(
             mtoon.and_then(|value| value.get("shadeMultiplyTexture")),
@@ -3466,7 +3523,7 @@ fn material_texture_transform(material: &gltf::Material<'_>) -> MaterialTextureT
         emission: material
             .emissive_texture()
             .as_ref()
-            .and_then(texture_transform_from_info)
+            .map(texture_transform_from_info)
             .unwrap_or_default(),
         uv_mask: texture_transform_from_json_info(
             mtoon.and_then(|value| value.get("uvAnimationMaskTexture")),
@@ -3477,18 +3534,18 @@ fn material_texture_transform(material: &gltf::Material<'_>) -> MaterialTextureT
         normal: material
             .normal_texture()
             .as_ref()
-            .and_then(|info| texture_transform_from_extensions(info.extensions()))
+            .map(|info| texture_transform_from_extensions(info.tex_coord(), info.extensions()))
             .unwrap_or_default(),
         receive_shadow: MaterialTextureTransform::default(),
         occlusion: material
             .occlusion_texture()
             .as_ref()
-            .and_then(|info| texture_transform_from_extensions(info.extensions()))
+            .map(|info| texture_transform_from_extensions(info.tex_coord(), info.extensions()))
             .unwrap_or_default(),
         metallic_roughness: pbr
             .metallic_roughness_texture()
             .as_ref()
-            .and_then(texture_transform_from_info)
+            .map(texture_transform_from_info)
             .unwrap_or_default(),
         outline_width: texture_transform_from_json_info(
             mtoon.and_then(|value| value.get("outlineWidthMultiplyTexture")),
@@ -3496,36 +3553,28 @@ fn material_texture_transform(material: &gltf::Material<'_>) -> MaterialTextureT
     }
 }
 
+fn json_tex_coord(value: Option<&Value>) -> u8 {
+    normalize_tex_coord(value.and_then(Value::as_u64).unwrap_or(0) as u32)
+}
+
 fn texture_transform_from_json_info(info: Option<&Value>) -> MaterialTextureTransform {
-    info.and_then(|value| value.get("extensions"))
+    let Some(info) = info else {
+        return MaterialTextureTransform::default();
+    };
+    let mut tex_coord = json_tex_coord(info.get("texCoord"));
+    let Some(transform) = info
+        .get("extensions")
         .and_then(|extensions| extensions.get("KHR_texture_transform"))
-        .map(|transform| MaterialTextureTransform {
-            offset: vec2_from_value(transform.get("offset")).unwrap_or([0.0, 0.0]),
-            rotation: transform
-                .get("rotation")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0) as f32,
-            scale: vec2_from_value(transform.get("scale")).unwrap_or([1.0, 1.0]),
-            enabled: true,
-        })
-        .unwrap_or_default()
-}
-
-fn texture_transform_from_info(info: &gltf::texture::Info<'_>) -> Option<MaterialTextureTransform> {
-    let transform = info.texture_transform()?;
-    Some(MaterialTextureTransform {
-        offset: transform.offset(),
-        rotation: transform.rotation(),
-        scale: transform.scale(),
-        enabled: true,
-    })
-}
-
-fn texture_transform_from_extensions(
-    extensions: Option<&serde_json::Map<String, Value>>,
-) -> Option<MaterialTextureTransform> {
-    let transform = extensions?.get("KHR_texture_transform")?;
-    Some(MaterialTextureTransform {
+    else {
+        return MaterialTextureTransform {
+            tex_coord,
+            ..MaterialTextureTransform::default()
+        };
+    };
+    if transform.get("texCoord").is_some() {
+        tex_coord = json_tex_coord(transform.get("texCoord"));
+    }
+    MaterialTextureTransform {
         offset: vec2_from_value(transform.get("offset")).unwrap_or([0.0, 0.0]),
         rotation: transform
             .get("rotation")
@@ -3533,7 +3582,55 @@ fn texture_transform_from_extensions(
             .unwrap_or(0.0) as f32,
         scale: vec2_from_value(transform.get("scale")).unwrap_or([1.0, 1.0]),
         enabled: true,
-    })
+        tex_coord,
+    }
+}
+
+fn texture_transform_from_info(info: &gltf::texture::Info<'_>) -> MaterialTextureTransform {
+    let mut tex_coord = normalize_tex_coord(info.tex_coord());
+    let Some(transform) = info.texture_transform() else {
+        return MaterialTextureTransform {
+            tex_coord,
+            ..MaterialTextureTransform::default()
+        };
+    };
+    if let Some(override_coord) = transform.tex_coord() {
+        tex_coord = normalize_tex_coord(override_coord);
+    }
+    MaterialTextureTransform {
+        offset: transform.offset(),
+        rotation: transform.rotation(),
+        scale: transform.scale(),
+        enabled: true,
+        tex_coord,
+    }
+}
+
+fn texture_transform_from_extensions(
+    tex_coord: u32,
+    extensions: Option<&serde_json::Map<String, Value>>,
+) -> MaterialTextureTransform {
+    let mut resolved = normalize_tex_coord(tex_coord);
+    let Some(transform) = extensions.and_then(|extensions| extensions.get("KHR_texture_transform"))
+    else {
+        return MaterialTextureTransform {
+            tex_coord: resolved,
+            ..MaterialTextureTransform::default()
+        };
+    };
+    if transform.get("texCoord").is_some() {
+        resolved = json_tex_coord(transform.get("texCoord"));
+    }
+    MaterialTextureTransform {
+        offset: vec2_from_value(transform.get("offset")).unwrap_or([0.0, 0.0]),
+        rotation: transform
+            .get("rotation")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0) as f32,
+        scale: vec2_from_value(transform.get("scale")).unwrap_or([1.0, 1.0]),
+        enabled: true,
+        tex_coord: resolved,
+    }
 }
 
 fn declared_metallic_roughness_factors(path: &Path) -> Vec<bool> {
