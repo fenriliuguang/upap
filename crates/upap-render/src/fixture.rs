@@ -224,6 +224,82 @@ pub fn write_demo_textured_vrm1_look(path: impl AsRef<Path>) -> Result<(), Strin
     std::fs::write(path, demo_textured_vrm1_look_glb()).map_err(|err| err.to_string())
 }
 
+pub fn demo_textured_vrm_look_range_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm0Mapped)
+}
+
+pub fn demo_textured_vrm_look_range_omitted_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm0Omitted)
+}
+
+pub fn demo_textured_vrm1_look_range_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm1Mapped)
+}
+
+pub fn demo_textured_vrm1_look_range_zero_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm1Zero)
+}
+
+pub fn demo_textured_vrm1_look_range_omitted_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm1Omitted)
+}
+
+pub fn demo_textured_vrm1_look_range_bone_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm1Bone)
+}
+
+pub fn demo_textured_vrm1_look_range_bone_omitted_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm1BoneOmitted)
+}
+
+pub fn demo_textured_vrm1_look_range_leftover_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm1Leftover)
+}
+
+pub fn demo_textured_vrm_look_range_leftover_glb() -> Vec<u8> {
+    look_range_glb(LookRangeFixture::Vrm0Leftover)
+}
+
+pub fn write_demo_textured_vrm_look_range(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_look_range_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_look_range_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_look_range_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_look_range(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_look_range_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_look_range_zero(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_look_range_zero_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_look_range_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_look_range_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_look_range_bone(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_look_range_bone_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_look_range_bone_omitted(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_look_range_bone_omitted_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_look_range_leftover(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_look_range_leftover_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_look_range_leftover(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_look_range_leftover_glb()).map_err(|err| err.to_string())
+}
+
 pub fn demo_textured_vrm_skinned_glb() -> Vec<u8> {
     skinned_glb(false)
 }
@@ -8493,6 +8569,352 @@ fn spring_hair_png() -> Vec<u8> {
     image
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
         .expect("encode spring hair fixture png");
+    png
+}
+
+#[derive(Clone, Copy)]
+enum LookRangeFixture {
+    Vrm0Mapped,
+    Vrm0Omitted,
+    Vrm0Leftover,
+    Vrm1Mapped,
+    Vrm1Zero,
+    Vrm1Omitted,
+    Vrm1Bone,
+    Vrm1BoneOmitted,
+    Vrm1Leftover,
+}
+
+fn look_range_glb(kind: LookRangeFixture) -> Vec<u8> {
+    let bone = matches!(
+        kind,
+        LookRangeFixture::Vrm1Bone | LookRangeFixture::Vrm1BoneOmitted
+    );
+    if bone {
+        look_range_bone_glb(kind)
+    } else {
+        look_range_expression_glb(kind)
+    }
+}
+
+fn look_range_expression_glb(kind: LookRangeFixture) -> Vec<u8> {
+    let vrm1 = matches!(
+        kind,
+        LookRangeFixture::Vrm1Mapped
+            | LookRangeFixture::Vrm1Zero
+            | LookRangeFixture::Vrm1Omitted
+            | LookRangeFixture::Vrm1Leftover
+    );
+    let png = face_png();
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let morph_look: [[f32; 3]; 4] = [
+        [0.18, 0.0, 0.0],
+        [0.18, 0.0, 0.0],
+        [0.18, 0.0, 0.0],
+        [0.18, 0.0, 0.0],
+    ];
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    let morph_look_offset = push_f32s(&mut bin, morph_look.iter().flatten().copied());
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+
+    let mesh_name = if vrm1 { "lookRight" } else { "LookRight" };
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-look-range" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": if vrm1 {
+            json!([
+                { "name": "Root", "children": [1] },
+                { "mesh": 0, "name": "Face" }
+            ])
+        } else {
+            json!([{ "mesh": 0, "name": "Head" }])
+        },
+        "meshes": [{
+            "name": "Face",
+            "weights": [0.0],
+            "extras": { "targetNames": [mesh_name] },
+            "primitives": [{
+                "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+                "indices": 3,
+                "material": 0,
+                "targets": [{ "POSITION": 4 }]
+            }]
+        }],
+        "materials": [{
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0
+            }
+        }],
+        "textures": [{ "source": 0 }],
+        "images": [{ "bufferView": 5, "mimeType": "image/png" }],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" },
+            { "bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC3" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": morph_look_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": png_offset, "byteLength": png.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm"]);
+        let mut look_at = json!({ "type": "expression" });
+        match kind {
+            LookRangeFixture::Vrm1Mapped => {
+                look_at["rangeMapHorizontalOuter"] =
+                    json!({ "inputMaxValue": 90.0, "outputScale": 0.35 });
+            }
+            LookRangeFixture::Vrm1Zero => {
+                look_at["rangeMapHorizontalOuter"] =
+                    json!({ "inputMaxValue": 90.0, "outputScale": 0.0 });
+            }
+            LookRangeFixture::Vrm1Leftover => {
+                json["extensionsUsed"] = json!(["VRMC_vrm"]);
+            }
+            _ => {}
+        }
+        let mut vrm = json!({
+            "specVersion": "1.0",
+            "meta": { "name": "Demo Textured VRM1 Look Range" },
+            "expressions": {
+                "preset": {
+                    "lookRight": { "morphTargetBinds": [{ "node": 1, "index": 0, "weight": 1.0 }] }
+                }
+            },
+            "lookAt": look_at
+        });
+        if matches!(kind, LookRangeFixture::Vrm1Leftover) {
+            vrm["firstPerson"] = json!({
+                "lookAtTypeName": "Bone",
+                "lookAtHorizontalOuter": { "xRange": 90.0, "yRange": 0.0 }
+            });
+        }
+        json["extensions"] = json!({ "VRMC_vrm": vrm });
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        let mut first_person = json!({ "lookAtTypeName": "BlendShape" });
+        match kind {
+            LookRangeFixture::Vrm0Mapped => {
+                first_person["lookAtHorizontalOuter"] = json!({
+                    "curve": [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0],
+                    "xRange": 90.0,
+                    "yRange": 0.35
+                });
+            }
+            LookRangeFixture::Vrm0Leftover => {
+                first_person = json!({ "lookAtTypeName": "BlendShape" });
+            }
+            _ => {}
+        }
+        let mut vrm = json!({
+            "meta": { "title": "Demo Textured VRM Look Range" },
+            "blendShapeMaster": {
+                "blendShapeGroups": [
+                    { "name": "LookRight", "presetName": "lookright", "binds": [{ "mesh": 0, "index": 0, "weight": 100 }] }
+                ]
+            },
+            "firstPerson": first_person
+        });
+        if matches!(kind, LookRangeFixture::Vrm0Leftover) {
+            vrm["lookAt"] = json!({
+                "type": "expression",
+                "rangeMapHorizontalOuter": { "inputMaxValue": 90.0, "outputScale": 0.0 }
+            });
+        }
+        json["extensions"] = json!({ "VRM": vrm });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
+fn look_range_bone_glb(kind: LookRangeFixture) -> Vec<u8> {
+    let face_png = face_png();
+    let left_png = look_eye_png([48, 168, 232, 255]);
+    let right_png = look_eye_png([232, 96, 48, 255]);
+    let mut bin = Vec::new();
+    let face_pos: [[f32; 3]; 4] = [
+        [-0.55, 0.85, 0.0],
+        [0.55, 0.85, 0.0],
+        [-0.55, -0.85, 0.0],
+        [0.55, -0.85, 0.0],
+    ];
+    let left_pos: [[f32; 3]; 4] = [
+        [-0.18, 0.16, 0.04],
+        [-0.02, 0.16, 0.04],
+        [-0.18, -0.04, 0.04],
+        [-0.02, -0.04, 0.04],
+    ];
+    let right_pos: [[f32; 3]; 4] = [
+        [0.02, 0.16, 0.04],
+        [0.18, 0.16, 0.04],
+        [0.02, -0.04, 0.04],
+        [0.18, -0.04, 0.04],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let face_pos_offset = push_f32s(&mut bin, face_pos.iter().flatten().copied());
+    let left_pos_offset = push_f32s(&mut bin, left_pos.iter().flatten().copied());
+    let right_pos_offset = push_f32s(&mut bin, right_pos.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    pad4(&mut bin);
+    let face_png_offset = bin.len();
+    bin.extend_from_slice(&face_png);
+    pad4(&mut bin);
+    let left_png_offset = bin.len();
+    bin.extend_from_slice(&left_png);
+    pad4(&mut bin);
+    let right_png_offset = bin.len();
+    bin.extend_from_slice(&right_png);
+    pad4(&mut bin);
+
+    let mut look_at = json!({ "type": "bone" });
+    if matches!(kind, LookRangeFixture::Vrm1Bone) {
+        look_at["rangeMapHorizontalInner"] = json!({ "inputMaxValue": 90.0, "outputScale": 0.0 });
+        look_at["rangeMapHorizontalOuter"] = json!({ "inputMaxValue": 90.0, "outputScale": 28.0 });
+    }
+    let json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-look-range-bone" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [
+            { "name": "Root", "children": [1, 2, 3, 4] },
+            { "name": "Head" },
+            { "mesh": 1, "name": "LeftEye", "translation": [-0.22, 0.18, 0.02] },
+            { "mesh": 2, "name": "RightEye", "translation": [0.22, 0.18, 0.02] },
+            { "mesh": 0, "name": "Face" }
+        ],
+        "meshes": [
+            {
+                "name": "Face",
+                "primitives": [{
+                    "attributes": { "POSITION": 0, "NORMAL": 3, "TEXCOORD_0": 4 },
+                    "indices": 5,
+                    "material": 0
+                }]
+            },
+            {
+                "name": "LeftEye",
+                "primitives": [{
+                    "attributes": { "POSITION": 1, "NORMAL": 3, "TEXCOORD_0": 4 },
+                    "indices": 5,
+                    "material": 1
+                }]
+            },
+            {
+                "name": "RightEye",
+                "primitives": [{
+                    "attributes": { "POSITION": 2, "NORMAL": 3, "TEXCOORD_0": 4 },
+                    "indices": 5,
+                    "material": 2
+                }]
+            }
+        ],
+        "materials": [
+            {
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 0 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            },
+            {
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 1 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            },
+            {
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 2 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            }
+        ],
+        "textures": [{ "source": 0 }, { "source": 1 }, { "source": 2 }],
+        "images": [
+            { "bufferView": 6, "mimeType": "image/png" },
+            { "bufferView": 7, "mimeType": "image/png" },
+            { "bufferView": 8, "mimeType": "image/png" }
+        ],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.55, -0.85, 0.0], "max": [0.55, 0.85, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.18, -0.04, 0.04], "max": [-0.02, 0.16, 0.04] },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3", "min": [0.02, -0.04, 0.04], "max": [0.18, 0.16, 0.04] },
+            { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 5, "componentType": 5123, "count": 6, "type": "SCALAR" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": face_pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": left_pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": right_pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": face_png_offset, "byteLength": face_png.len() },
+            { "buffer": 0, "byteOffset": left_png_offset, "byteLength": left_png.len() },
+            { "buffer": 0, "byteOffset": right_png_offset, "byteLength": right_png.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }],
+        "extensionsUsed": ["VRMC_vrm"],
+        "extensions": {
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 Look Range Bone" },
+                "humanoid": {
+                    "humanBones": {
+                        "head": { "node": 1 },
+                        "leftEye": { "node": 2 },
+                        "rightEye": { "node": 3 }
+                    }
+                },
+                "lookAt": look_at
+            }
+        }
+    });
+    pack_glb(&json.to_string(), &bin)
+}
+
+fn look_eye_png(color: [u8; 4]) -> Vec<u8> {
+    let image = RgbaImage::from_pixel(8, 8, Rgba(color));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode look eye fixture png");
     png
 }
 

@@ -3,11 +3,11 @@ use upap_render::{
     blend_is_transparent, clamp_render_queue_offset, convert_vrm0_gi_equalization,
     convert_vrm0_shading, cutoff_discards, default_render_queue, effective_outline_lighting_mix,
     first_person_flag, first_person_mesh_drawn, gi_lighting, light_color_attenuation, load_model,
-    mtoon_shading, outline_cull_from_body, outline_cull_from_univrm, outline_lighting_mix,
-    outline_scaled_max_distance_scale, parametric_rim, parse_blend_mode, parse_cull_mode,
-    parse_first_person_flag, parse_outline_color_mode, perturb_normal, raw_gi,
-    receive_shadow_factor, rim_lighting_mix, triangle_culled, triangle_front_facing,
-    vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
+    map_look_range, mtoon_shading, outline_cull_from_body, outline_cull_from_univrm,
+    outline_lighting_mix, outline_scaled_max_distance_scale, parametric_rim, parse_blend_mode,
+    parse_cull_mode, parse_first_person_flag, parse_look_at_type, parse_outline_color_mode,
+    perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix, triangle_culled,
+    triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
     write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
     write_demo_textured_vrm1_blend, write_demo_textured_vrm1_blend_alpha,
     write_demo_textured_vrm1_blend_leftover, write_demo_textured_vrm1_blend_zwrite,
@@ -24,6 +24,9 @@ use upap_render::{
     write_demo_textured_vrm1_first_person_third_only, write_demo_textured_vrm1_gi,
     write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
+    write_demo_textured_vrm1_look_range, write_demo_textured_vrm1_look_range_bone,
+    write_demo_textured_vrm1_look_range_bone_omitted, write_demo_textured_vrm1_look_range_leftover,
+    write_demo_textured_vrm1_look_range_omitted, write_demo_textured_vrm1_look_range_zero,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_normal, write_demo_textured_vrm1_normal_map,
@@ -74,11 +77,12 @@ use upap_render::{
     write_demo_textured_vrm_gi_full, write_demo_textured_vrm_light_color_attenuation,
     write_demo_textured_vrm_light_color_attenuation_full,
     write_demo_textured_vrm_light_color_attenuation_zero, write_demo_textured_vrm_look,
-    write_demo_textured_vrm_matcap, write_demo_textured_vrm_matcap_texture,
-    write_demo_textured_vrm_matcap_texture_zero, write_demo_textured_vrm_material,
-    write_demo_textured_vrm_normal, write_demo_textured_vrm_normal_map,
-    write_demo_textured_vrm_normal_map_full, write_demo_textured_vrm_outline,
-    write_demo_textured_vrm_outline_color_mode,
+    write_demo_textured_vrm_look_range, write_demo_textured_vrm_look_range_leftover,
+    write_demo_textured_vrm_look_range_omitted, write_demo_textured_vrm_matcap,
+    write_demo_textured_vrm_matcap_texture, write_demo_textured_vrm_matcap_texture_zero,
+    write_demo_textured_vrm_material, write_demo_textured_vrm_normal,
+    write_demo_textured_vrm_normal_map, write_demo_textured_vrm_normal_map_full,
+    write_demo_textured_vrm_outline, write_demo_textured_vrm_outline_color_mode,
     write_demo_textured_vrm_outline_color_mode_fixed_mix,
     write_demo_textured_vrm_outline_color_mode_mix,
     write_demo_textured_vrm_outline_color_mode_mixed, write_demo_textured_vrm_outline_lighting_mix,
@@ -108,10 +112,10 @@ use upap_render::{
     write_demo_textured_vrm_spring_omitted, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
-    BlendMode, ConstraintKind, CullMode, FirstPersonFlag, MaterialBlend, MaterialCull,
-    MaterialCutoff, MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialRenderQueue,
-    OutlineColorMode, OutlineWidthMode, PuppetRenderer, RenderKind, RollAxis, SpringSim, ViewMode,
-    DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    BlendMode, ConstraintKind, CullMode, FirstPersonFlag, LookAtRangeMap, LookAtType,
+    MaterialBlend, MaterialCull, MaterialCutoff, MaterialOutlineColorMode,
+    MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode, OutlineWidthMode,
+    PuppetRenderer, RenderKind, RollAxis, SpringSim, ViewMode, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -135,6 +139,72 @@ fn fixture_look_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_look_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-look-{name}.vrm"));
     write_demo_textured_vrm1_look(&path).unwrap();
+    path
+}
+
+fn fixture_look_range_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-look-range-{name}.vrm"));
+    write_demo_textured_vrm_look_range(&path).unwrap();
+    path
+}
+
+fn fixture_look_range_omitted_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-look-range-omitted-{name}.vrm"));
+    write_demo_textured_vrm_look_range_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_look_range_leftover_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-look-range-leftover-{name}.vrm"));
+    write_demo_textured_vrm_look_range_leftover(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_look_range_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-look-range-{name}.vrm"));
+    write_demo_textured_vrm1_look_range(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_look_range_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-look-range-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_look_range_zero(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_look_range_omitted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-look-range-omitted-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_look_range_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_look_range_bone_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-look-range-bone-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_look_range_bone(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_look_range_bone_omitted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-look-range-bone-omitted-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_look_range_bone_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_look_range_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-look-range-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_look_range_leftover(&path).unwrap();
     path
 }
 
@@ -3986,7 +4056,7 @@ fn vrm1_node_constraints_parse_and_ignore_vrm0_leftovers() {
 #[test]
 fn vrm1_rotation_constraint_copies_head_yaw() {
     let path = fixture_constraint_rotation_path("draw");
-    let omitted = fixture_constraint_omitted_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw-yaw");
     let zero = fixture_constraint_rotation_zero_path("draw");
     let leftover = fixture_constraint_leftover_path("draw");
     let mut yaw = BTreeMap::new();
@@ -4012,7 +4082,7 @@ fn vrm1_rotation_constraint_copies_head_yaw() {
 #[test]
 fn vrm1_roll_constraint_copies_head_roll() {
     let path = fixture_constraint_roll_path("draw");
-    let omitted = fixture_constraint_omitted_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw-roll");
     let mut roll = BTreeMap::new();
     roll.insert("Head.roll".into(), 24.0);
 
@@ -4026,7 +4096,7 @@ fn vrm1_roll_constraint_copies_head_roll() {
 #[test]
 fn vrm1_aim_constraint_points_at_moved_source() {
     let path = fixture_constraint_aim_path("draw");
-    let omitted = fixture_constraint_omitted_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw-aim");
     let mut yaw = BTreeMap::new();
     yaw.insert("Head.yaw".into(), 28.0);
 
@@ -4040,6 +4110,137 @@ fn vrm1_aim_constraint_points_at_moved_source() {
     assert_ne!(rest.checksum(), omitted_rest.checksum());
     assert_ne!(posed.checksum(), omitted_posed.checksum());
     assert_ne!(rest.checksum(), posed.checksum());
+}
+
+#[test]
+fn look_range_maps_follow_vrm_formula() {
+    assert_eq!(parse_look_at_type("bone"), LookAtType::Bone);
+    assert_eq!(parse_look_at_type("BlendShape"), LookAtType::Expression);
+    let mapped = map_look_range(90.0, LookAtRangeMap::expression_default());
+    assert!((mapped - 1.0).abs() < 1e-5);
+    let half = map_look_range(45.0, LookAtRangeMap::bone_default());
+    assert!((half - 5.0).abs() < 1e-5);
+    let saturated = map_look_range(
+        90.0,
+        LookAtRangeMap {
+            input_max: 45.0,
+            output_scale: 0.4,
+            curve: [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0],
+        },
+    );
+    assert!((saturated - 0.4).abs() < 1e-5);
+}
+
+#[test]
+fn vrm_look_range_maps_change_the_frame() {
+    let mapped = fixture_look_range_path("draw");
+    let omitted = fixture_look_range_omitted_path("draw");
+    let leftover = fixture_look_range_leftover_path("draw");
+    let mapped_model = load_model(&mapped).unwrap();
+    assert_eq!(mapped_model.look_at.kind, LookAtType::Expression);
+    assert!(mapped_model.look_at.maps_declared);
+    assert!((mapped_model.look_at.horizontal_outer.output_scale - 0.35).abs() < 1e-5);
+
+    let mut gaze = BTreeMap::new();
+    gaze.insert("LookX".into(), 1.0);
+    let mut mapped_renderer = PuppetRenderer::from_model_path(&mapped).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mapped_looked = mapped_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_looked = omitted_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_looked = leftover_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(mapped_looked.checksum(), omitted_looked.checksum());
+    assert_eq!(leftover_looked.checksum(), omitted_looked.checksum());
+}
+
+#[test]
+fn vrm1_look_range_maps_and_bone_type_change_the_frame() {
+    let mapped = fixture_vrm1_look_range_path("draw");
+    let zero = fixture_vrm1_look_range_zero_path("draw");
+    let omitted = fixture_vrm1_look_range_omitted_path("draw");
+    let leftover = fixture_vrm1_look_range_leftover_path("draw");
+    let bone = fixture_vrm1_look_range_bone_path("draw");
+    let bone_omitted = fixture_vrm1_look_range_bone_omitted_path("draw");
+    let mapped_model = load_model(&mapped).unwrap();
+    assert!(mapped_model.look_at.vrm1);
+    assert_eq!(mapped_model.look_at.kind, LookAtType::Expression);
+    assert!((mapped_model.look_at.horizontal_outer.output_scale - 0.35).abs() < 1e-5);
+    let bone_model = load_model(&bone).unwrap();
+    assert_eq!(bone_model.look_at.kind, LookAtType::Bone);
+    assert_eq!(bone_model.look_at.left_eye_nodes.first().copied(), Some(2));
+    assert!((bone_model.look_at.horizontal_inner.output_scale - 0.0).abs() < 1e-5);
+    assert!((bone_model.look_at.horizontal_outer.output_scale - 28.0).abs() < 1e-5);
+
+    let mut gaze = BTreeMap::new();
+    gaze.insert("LookX".into(), 1.0);
+    let mut mapped_renderer = PuppetRenderer::from_model_path(&mapped).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut bone_renderer = PuppetRenderer::from_model_path(&bone).unwrap();
+    let mut bone_omitted_renderer = PuppetRenderer::from_model_path(&bone_omitted).unwrap();
+    let mapped_looked = mapped_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_idle = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_looked = zero_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_looked = omitted_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_looked = leftover_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let bone_rest = bone_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let bone_looked = bone_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let bone_omitted_looked =
+        bone_omitted_renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(mapped_looked.checksum(), omitted_looked.checksum());
+    assert_eq!(zero_looked.checksum(), zero_idle.checksum());
+    assert_eq!(leftover_looked.checksum(), omitted_looked.checksum());
+    assert_ne!(bone_looked.checksum(), bone_rest.checksum());
+    assert_ne!(bone_looked.checksum(), bone_omitted_looked.checksum());
+}
+
+#[test]
+fn vrm_look_range_maps_apply_on_adapter_snapshot() {
+    let mapped = fixture_look_range_path("adapter");
+    let mut renderer = PuppetRenderer::from_model_path(&mapped).unwrap();
+    let mut gaze = BTreeMap::new();
+    gaze.insert("LookX".into(), 1.0);
+    let mapped_looked = renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    let mut adapter = BTreeMap::new();
+    adapter.insert("LookX".into(), 1.0);
+    adapter.insert("LookLeft".into(), 0.0);
+    adapter.insert("LookRight".into(), 1.0);
+    adapter.insert("LookUp".into(), 0.0);
+    adapter.insert("LookDown".into(), 0.0);
+    let adapter_looked = renderer.render("vrm", &adapter, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    let mut linear = BTreeMap::new();
+    linear.insert("LookRight".into(), 1.0);
+    let linear_looked = renderer.render("vrm", &linear, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    assert_eq!(adapter_looked.checksum(), mapped_looked.checksum());
+    assert_ne!(linear_looked.checksum(), mapped_looked.checksum());
+}
+
+#[test]
+fn vrm1_look_range_maps_apply_on_adapter_snapshot() {
+    let mapped = fixture_vrm1_look_range_path("adapter");
+    let mut renderer = PuppetRenderer::from_model_path(&mapped).unwrap();
+    let mut gaze = BTreeMap::new();
+    gaze.insert("LookX".into(), 1.0);
+    let mapped_looked = renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    let mut adapter = BTreeMap::new();
+    adapter.insert("LookX".into(), 1.0);
+    adapter.insert("lookLeft".into(), 0.0);
+    adapter.insert("lookRight".into(), 1.0);
+    adapter.insert("lookUp".into(), 0.0);
+    adapter.insert("lookDown".into(), 0.0);
+    let adapter_looked = renderer.render("vrm", &adapter, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    let mut linear = BTreeMap::new();
+    linear.insert("lookRight".into(), 1.0);
+    let linear_looked = renderer.render("vrm", &linear, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    assert_eq!(adapter_looked.checksum(), mapped_looked.checksum());
+    assert_ne!(linear_looked.checksum(), mapped_looked.checksum());
 }
 
 #[test]

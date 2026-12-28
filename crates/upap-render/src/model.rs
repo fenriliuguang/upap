@@ -638,11 +638,79 @@ pub struct BlendGroup {
     pub override_mouth: ExpressionOverride,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LookAtType {
+    #[default]
+    Unspecified,
+    Bone,
+    Expression,
+}
+
+const LINEAR_LOOK_CURVE: [f32; 8] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0];
+const LOOK_INPUT_MAX_DEGREES: f32 = 90.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LookAtRangeMap {
+    pub input_max: f32,
+    pub output_scale: f32,
+    pub curve: [f32; 8],
+}
+
+impl LookAtRangeMap {
+    pub fn bone_default() -> Self {
+        Self {
+            input_max: LOOK_INPUT_MAX_DEGREES,
+            output_scale: 10.0,
+            curve: LINEAR_LOOK_CURVE,
+        }
+    }
+
+    pub fn expression_default() -> Self {
+        Self {
+            input_max: LOOK_INPUT_MAX_DEGREES,
+            output_scale: 1.0,
+            curve: LINEAR_LOOK_CURVE,
+        }
+    }
+}
+
+impl Default for LookAtRangeMap {
+    fn default() -> Self {
+        Self::bone_default()
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct LookAtRig {
     pub left_eye_nodes: Vec<usize>,
     pub right_eye_nodes: Vec<usize>,
     pub origins: BTreeMap<usize, [f32; 3]>,
+    pub kind: LookAtType,
+    pub maps_declared: bool,
+    pub vrm1: bool,
+    pub horizontal_inner: LookAtRangeMap,
+    pub horizontal_outer: LookAtRangeMap,
+    pub vertical_down: LookAtRangeMap,
+    pub vertical_up: LookAtRangeMap,
+    pub offset_from_head: [f32; 3],
+}
+
+impl Default for LookAtRig {
+    fn default() -> Self {
+        Self {
+            left_eye_nodes: Vec::new(),
+            right_eye_nodes: Vec::new(),
+            origins: BTreeMap::new(),
+            kind: LookAtType::Unspecified,
+            maps_declared: false,
+            vrm1: false,
+            horizontal_inner: LookAtRangeMap::bone_default(),
+            horizontal_outer: LookAtRangeMap::bone_default(),
+            vertical_down: LookAtRangeMap::bone_default(),
+            vertical_up: LookAtRangeMap::bone_default(),
+            offset_from_head: [0.0, 0.06, 0.0],
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -876,7 +944,7 @@ pub fn deform_model(
     view: ViewMode,
     springs: &mut SpringSim,
 ) -> Vec<DrawMesh> {
-    let native = expand_look_native(native);
+    let native = expand_look_native(native, model);
     let native = apply_expression_controls(model, &native);
     let weights = morph_weights(model, &native);
     let colors = posed_material_colors(model, &native);
@@ -916,10 +984,11 @@ pub fn deform_model(
             * Mat4::from_rotation_y(yaw.to_radians() * 0.7)
     };
     let (center, scale) = fit_transform(model);
-    let use_bone_look = !has_look_groups(model);
+    let use_bone_look = matches!(resolved_look_at_type(model), LookAtType::Bone);
     let gaze_x = lookup_native(&native, "LookX").unwrap_or(0.0);
     let gaze_y = lookup_native(&native, "LookY").unwrap_or(0.0);
     let posed_origins = node_origins(&posed);
+    let look_maps = resolved_look_range_maps(model);
     model
         .primitives
         .iter()
@@ -930,12 +999,15 @@ pub fn deform_model(
                 return None;
             }
             let mut vertices = Vec::with_capacity(primitive.positions.len());
-            let eye_origin = if use_bone_look {
-                eye_origin(&model.look_at, primitive.node_index, &posed_origins)
+            let eye_side = if use_bone_look {
+                eye_side(&model.look_at, primitive.node_index)
             } else {
                 None
             };
-            let eye_rotation = eye_origin.map(|_| look_rotation(gaze_x, gaze_y));
+            let eye_origin = eye_side
+                .and_then(|_| eye_origin(&model.look_at, primitive.node_index, &posed_origins));
+            let eye_rotation =
+                eye_side.map(|left| eye_look_rotation(left, gaze_x, gaze_y, look_maps));
             let color = primitive
                 .material_index
                 .and_then(|index| colors.get(index).copied())
@@ -5567,7 +5639,7 @@ fn vrm_aliases(name: &str) -> &'static [&'static str] {
         .unwrap_or(&[])
 }
 
-fn expand_look_native(native: &BTreeMap<String, f32>) -> BTreeMap<String, f32> {
+fn expand_look_native(native: &BTreeMap<String, f32>, model: &ModelAsset) -> BTreeMap<String, f32> {
     let mut expanded = native.clone();
     let gaze_x = lookup_native(native, "LookX")
         .unwrap_or_else(|| {
@@ -5583,14 +5655,75 @@ fn expand_look_native(native: &BTreeMap<String, f32>) -> BTreeMap<String, f32> {
         .clamp(-1.0, 1.0);
     expanded.entry("LookX".into()).or_insert(gaze_x);
     expanded.entry("LookY".into()).or_insert(gaze_y);
-    insert_look_weight(&mut expanded, "LookLeft", (-gaze_x).max(0.0));
-    insert_look_weight(&mut expanded, "LookRight", gaze_x.max(0.0));
-    insert_look_weight(&mut expanded, "LookUp", (-gaze_y).max(0.0));
-    insert_look_weight(&mut expanded, "LookDown", gaze_y.max(0.0));
+    if matches!(resolved_look_at_type(model), LookAtType::Bone) {
+        return expanded;
+    }
+    let maps = resolved_look_range_maps(model);
+    let overwrite_x = lookup_native(native, "LookX").is_some();
+    let overwrite_y = lookup_native(native, "LookY").is_some();
+    write_look_weight(
+        &mut expanded,
+        "LookLeft",
+        if gaze_x < 0.0 {
+            map_look_range(gaze_x * LOOK_INPUT_MAX_DEGREES, maps.1)
+        } else {
+            0.0
+        },
+        overwrite_x,
+    );
+    write_look_weight(
+        &mut expanded,
+        "LookRight",
+        if gaze_x > 0.0 {
+            map_look_range(gaze_x * LOOK_INPUT_MAX_DEGREES, maps.1)
+        } else {
+            0.0
+        },
+        overwrite_x,
+    );
+    write_look_weight(
+        &mut expanded,
+        "LookUp",
+        if gaze_y < 0.0 {
+            map_look_range(gaze_y * LOOK_INPUT_MAX_DEGREES, maps.3)
+        } else {
+            0.0
+        },
+        overwrite_y,
+    );
+    write_look_weight(
+        &mut expanded,
+        "LookDown",
+        if gaze_y > 0.0 {
+            map_look_range(gaze_y * LOOK_INPUT_MAX_DEGREES, maps.2)
+        } else {
+            0.0
+        },
+        overwrite_y,
+    );
     expanded
 }
 
-fn insert_look_weight(native: &mut BTreeMap<String, f32>, name: &str, weight: f32) {
+fn write_look_weight(native: &mut BTreeMap<String, f32>, name: &str, weight: f32, overwrite: bool) {
+    if overwrite {
+        let aliases = vrm_aliases(name);
+        let keys: Vec<String> = native
+            .keys()
+            .filter(|key| {
+                key.eq_ignore_ascii_case(name)
+                    || aliases.iter().any(|alias| key.eq_ignore_ascii_case(alias))
+            })
+            .cloned()
+            .collect();
+        if keys.is_empty() {
+            native.insert(name.to_string(), weight);
+        } else {
+            for key in keys {
+                native.insert(key, weight);
+            }
+        }
+        return;
+    }
     if lookup_native(native, name).is_none() {
         native.insert(name.to_string(), weight);
     }
@@ -5633,11 +5766,6 @@ fn eye_origin(
         .map(Vec3::from_array)
 }
 
-fn look_rotation(gaze_x: f32, gaze_y: f32) -> Mat4 {
-    Mat4::from_rotation_y((gaze_x * 10.0).to_radians())
-        * Mat4::from_rotation_x((gaze_y * 10.0).to_radians())
-}
-
 fn look_at_rig(document: &gltf::Document) -> LookAtRig {
     let mut rig = LookAtRig::default();
     let Some(extensions) = document.extensions() else {
@@ -5645,11 +5773,260 @@ fn look_at_rig(document: &gltf::Document) -> LookAtRig {
     };
     if let Some(vrm) = extensions.get("VRM") {
         collect_vrm0_eyes(document, vrm, &mut rig);
+        collect_vrm0_look_at(vrm, &mut rig);
     }
     if let Some(vrm) = extensions.get("VRMC_vrm") {
         collect_vrm1_eyes(document, vrm, &mut rig);
+        collect_vrm1_look_at(vrm, &mut rig);
     }
     rig
+}
+
+pub fn parse_look_at_type(value: &str) -> LookAtType {
+    match value {
+        "bone" | "Bone" => LookAtType::Bone,
+        "expression" | "Expression" | "BlendShape" | "blendShape" => LookAtType::Expression,
+        _ => LookAtType::Unspecified,
+    }
+}
+
+pub fn map_look_range(value_deg: f32, map: LookAtRangeMap) -> f32 {
+    let abs = value_deg.abs();
+    if abs <= f32::EPSILON {
+        return 0.0;
+    }
+    if map.input_max <= 0.0 {
+        return sample_look_curve(map.curve, 1.0) * map.output_scale;
+    }
+    let t = (abs.min(map.input_max) / map.input_max).clamp(0.0, 1.0);
+    sample_look_curve(map.curve, t) * map.output_scale
+}
+
+fn sample_look_curve(curve: [f32; 8], t: f32) -> f32 {
+    let t0 = curve[0];
+    let v0 = curve[1];
+    let out0 = curve[3];
+    let t1 = curve[4];
+    let v1 = curve[5];
+    let in1 = curve[6];
+    if (t1 - t0).abs() <= f32::EPSILON {
+        return v0;
+    }
+    if t <= t0 {
+        return v0;
+    }
+    if t >= t1 {
+        return v1;
+    }
+    let dt = t1 - t0;
+    let u = ((t - t0) / dt).clamp(0.0, 1.0);
+    let m0 = out0 * dt;
+    let m1 = in1 * dt;
+    let u2 = u * u;
+    let u3 = u2 * u;
+    (2.0 * u3 - 3.0 * u2 + 1.0) * v0
+        + (u3 - 2.0 * u2 + u) * m0
+        + (-2.0 * u3 + 3.0 * u2) * v1
+        + (u3 - u2) * m1
+}
+
+fn resolved_look_at_type(model: &ModelAsset) -> LookAtType {
+    match model.look_at.kind {
+        LookAtType::Unspecified => {
+            if has_look_groups(model) {
+                LookAtType::Expression
+            } else {
+                LookAtType::Bone
+            }
+        }
+        declared => declared,
+    }
+}
+
+fn resolved_look_range_maps(
+    model: &ModelAsset,
+) -> (
+    LookAtRangeMap,
+    LookAtRangeMap,
+    LookAtRangeMap,
+    LookAtRangeMap,
+) {
+    if model.look_at.maps_declared {
+        return (
+            model.look_at.horizontal_inner,
+            model.look_at.horizontal_outer,
+            model.look_at.vertical_down,
+            model.look_at.vertical_up,
+        );
+    }
+    let default = if matches!(resolved_look_at_type(model), LookAtType::Expression) {
+        LookAtRangeMap::expression_default()
+    } else {
+        LookAtRangeMap::bone_default()
+    };
+    (default, default, default, default)
+}
+
+fn eye_side(rig: &LookAtRig, node_index: usize) -> Option<bool> {
+    if rig.left_eye_nodes.contains(&node_index) {
+        Some(true)
+    } else if rig.right_eye_nodes.contains(&node_index) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn eye_look_rotation(
+    left: bool,
+    gaze_x: f32,
+    gaze_y: f32,
+    maps: (
+        LookAtRangeMap,
+        LookAtRangeMap,
+        LookAtRangeMap,
+        LookAtRangeMap,
+    ),
+) -> Mat4 {
+    let yaw_deg = gaze_x * LOOK_INPUT_MAX_DEGREES;
+    let pitch_deg = gaze_y * LOOK_INPUT_MAX_DEGREES;
+    let horizontal = if gaze_x >= 0.0 {
+        if left {
+            maps.0
+        } else {
+            maps.1
+        }
+    } else if left {
+        maps.1
+    } else {
+        maps.0
+    };
+    let yaw = gaze_x.signum() * map_look_range(yaw_deg, horizontal);
+    let vertical = if gaze_y >= 0.0 { maps.2 } else { maps.3 };
+    let pitch = gaze_y.signum() * map_look_range(pitch_deg, vertical);
+    Mat4::from_rotation_y(yaw.to_radians()) * Mat4::from_rotation_x(pitch.to_radians())
+}
+
+fn collect_vrm0_look_at(vrm: &Value, rig: &mut LookAtRig) {
+    // VRM 1.0 leftover firstPerson look-at keys are ignored by collect_vrm1_look_at.
+    let Some(first_person) = vrm.get("firstPerson") else {
+        return;
+    };
+    if let Some(kind) = first_person.get("lookAtTypeName").and_then(Value::as_str) {
+        rig.kind = parse_look_at_type(kind);
+    }
+    let defaults = match rig.kind {
+        LookAtType::Expression => LookAtRangeMap::expression_default(),
+        _ => LookAtRangeMap::bone_default(),
+    };
+    let inner = parse_vrm0_degree_map(first_person.get("lookAtHorizontalInner"), defaults);
+    let outer = parse_vrm0_degree_map(first_person.get("lookAtHorizontalOuter"), defaults);
+    let down = parse_vrm0_degree_map(first_person.get("lookAtVerticalDown"), defaults);
+    let up = parse_vrm0_degree_map(first_person.get("lookAtVerticalUp"), defaults);
+    if first_person.get("lookAtHorizontalInner").is_some()
+        || first_person.get("lookAtHorizontalOuter").is_some()
+        || first_person.get("lookAtVerticalDown").is_some()
+        || first_person.get("lookAtVerticalUp").is_some()
+    {
+        rig.maps_declared = true;
+        rig.horizontal_inner = inner;
+        rig.horizontal_outer = outer;
+        rig.vertical_down = down;
+        rig.vertical_up = up;
+    }
+    if let Some(offset) = first_person.get("firstPersonBoneOffset") {
+        rig.offset_from_head = vec3_from_value(offset).unwrap_or(rig.offset_from_head);
+    }
+}
+
+fn collect_vrm1_look_at(vrm: &Value, rig: &mut LookAtRig) {
+    rig.vrm1 = true;
+    let Some(look_at) = vrm.get("lookAt") else {
+        return;
+    };
+    if let Some(kind) = look_at.get("type").and_then(Value::as_str) {
+        rig.kind = parse_look_at_type(kind);
+    }
+    let defaults = match rig.kind {
+        LookAtType::Expression => LookAtRangeMap::expression_default(),
+        _ => LookAtRangeMap::bone_default(),
+    };
+    let inner = parse_vrm1_range_map(look_at.get("rangeMapHorizontalInner"), defaults);
+    let outer = parse_vrm1_range_map(look_at.get("rangeMapHorizontalOuter"), defaults);
+    let down = parse_vrm1_range_map(look_at.get("rangeMapVerticalDown"), defaults);
+    let up = parse_vrm1_range_map(look_at.get("rangeMapVerticalUp"), defaults);
+    if look_at.get("rangeMapHorizontalInner").is_some()
+        || look_at.get("rangeMapHorizontalOuter").is_some()
+        || look_at.get("rangeMapVerticalDown").is_some()
+        || look_at.get("rangeMapVerticalUp").is_some()
+    {
+        rig.maps_declared = true;
+        rig.horizontal_inner = inner;
+        rig.horizontal_outer = outer;
+        rig.vertical_down = down;
+        rig.vertical_up = up;
+    }
+    if let Some(offset) = look_at.get("offsetFromHeadBone") {
+        rig.offset_from_head = vec3_from_value(offset).unwrap_or(rig.offset_from_head);
+    }
+}
+
+fn parse_vrm0_degree_map(value: Option<&Value>, default: LookAtRangeMap) -> LookAtRangeMap {
+    let Some(value) = value else {
+        return default;
+    };
+    let mut map = default;
+    if let Some(input) = value.get("xRange").and_then(Value::as_f64) {
+        map.input_max = input as f32;
+    }
+    if let Some(output) = value.get("yRange").and_then(Value::as_f64) {
+        map.output_scale = output as f32;
+    }
+    if let Some(curve) = value.get("curve").and_then(Value::as_array) {
+        map.curve = curve_from_value(curve);
+    }
+    map
+}
+
+fn parse_vrm1_range_map(value: Option<&Value>, default: LookAtRangeMap) -> LookAtRangeMap {
+    let Some(value) = value else {
+        return default;
+    };
+    let mut map = default;
+    if let Some(input) = value.get("inputMaxValue").and_then(Value::as_f64) {
+        map.input_max = input as f32;
+    }
+    if let Some(output) = value.get("outputScale").and_then(Value::as_f64) {
+        map.output_scale = output as f32;
+    }
+    map
+}
+
+fn curve_from_value(items: &[Value]) -> [f32; 8] {
+    let mut curve = LINEAR_LOOK_CURVE;
+    if items.len() >= 8 {
+        for (index, item) in items.iter().take(8).enumerate() {
+            curve[index] = item.as_f64().unwrap_or(curve[index] as f64) as f32;
+        }
+    }
+    curve
+}
+
+fn vec3_from_value(value: &Value) -> Option<[f32; 3]> {
+    if let Some(items) = value.as_array() {
+        if items.len() >= 3 {
+            return Some([
+                items[0].as_f64().unwrap_or(0.0) as f32,
+                items[1].as_f64().unwrap_or(0.0) as f32,
+                items[2].as_f64().unwrap_or(0.0) as f32,
+            ]);
+        }
+    }
+    Some([
+        value.get("x").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+        value.get("y").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+        value.get("z").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+    ])
 }
 
 fn collect_vrm0_eyes(document: &gltf::Document, vrm: &Value, rig: &mut LookAtRig) {
