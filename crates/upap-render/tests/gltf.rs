@@ -2251,8 +2251,32 @@ fn render_queue_matches_mtoon_defaults() {
         }),
         3000
     );
-    assert_eq!(clamp_render_queue_offset(20), 9);
-    assert_eq!(clamp_render_queue_offset(-20), -9);
+    let transparent = MaterialBlend {
+        mode: BlendMode::Transparent,
+        value: 2.0,
+        enabled: true,
+        zwrite: false,
+        vrm1: true,
+    };
+    let zwrite = MaterialBlend {
+        mode: BlendMode::TransparentWithZWrite,
+        value: 3.0,
+        enabled: true,
+        zwrite: true,
+        vrm1: true,
+    };
+    let opaque = MaterialBlend {
+        mode: BlendMode::Opaque,
+        value: 0.0,
+        enabled: false,
+        zwrite: true,
+        vrm1: true,
+    };
+    assert_eq!(clamp_render_queue_offset(20, transparent), 0);
+    assert_eq!(clamp_render_queue_offset(-20, transparent), -9);
+    assert_eq!(clamp_render_queue_offset(20, zwrite), 9);
+    assert_eq!(clamp_render_queue_offset(-1, zwrite), 0);
+    assert_eq!(clamp_render_queue_offset(4, opaque), 0);
     assert!(!MaterialRenderQueue::default().enabled);
 }
 
@@ -2304,9 +2328,10 @@ fn vrm1_render_queue_uses_offset() {
     assert!(zero_model.material_render_queues[0].enabled);
     assert_eq!(zero_model.material_render_queues[0].offset, 0);
     assert_eq!(zero_model.material_render_queues[0].queue, 3000);
-    assert!(later_model.material_render_queues[0].enabled);
-    assert_eq!(later_model.material_render_queues[0].offset, 1);
-    assert_eq!(later_model.material_render_queues[0].queue, 3001);
+    assert!(later_model.material_render_queues[1].enabled);
+    assert_eq!(later_model.material_render_queues[1].offset, -1);
+    assert_eq!(later_model.material_render_queues[1].queue, 2999);
+    assert_eq!(later_model.material_render_queues[0].queue, 3000);
     assert!(!leftover_model.material_render_queues[0].enabled);
     assert_eq!(leftover_model.material_render_queues[0].queue, 3000);
     let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
@@ -2345,6 +2370,9 @@ fn vrm1_cutoff_uses_mask_alpha_mode() {
     assert!(mask_model.material_cutoffs[0].enabled);
     assert!(mask_model.material_cutoffs[0].vrm1);
     assert!((mask_model.material_cutoffs[0].cutoff - 0.5).abs() < 1e-5);
+    assert_eq!(mask_model.material_blends[0].mode, BlendMode::Cutout);
+    assert_eq!(mask_model.material_render_queues[0].queue, 2450);
+    assert_eq!(default_render_queue(mask_model.material_blends[0]), 2450);
     let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
     let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
     let mut mask_renderer = PuppetRenderer::from_model_path(&mask).unwrap();

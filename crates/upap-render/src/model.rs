@@ -2988,7 +2988,17 @@ fn material_blends(document: &gltf::Document) -> Vec<MaterialBlend> {
                         vrm1: true,
                     };
                 }
+                if material.alpha_mode() == gltf::material::AlphaMode::Mask {
+                    return MaterialBlend {
+                        mode: BlendMode::Cutout,
+                        value: 1.0,
+                        enabled: false,
+                        zwrite: true,
+                        vrm1: true,
+                    };
+                }
                 return MaterialBlend {
+                    mode: BlendMode::Opaque,
                     vrm1: true,
                     ..MaterialBlend::default()
                 };
@@ -3073,8 +3083,12 @@ pub fn default_render_queue(blend: MaterialBlend) -> i32 {
     }
 }
 
-pub fn clamp_render_queue_offset(value: i32) -> i32 {
-    value.clamp(-9, 9)
+pub fn clamp_render_queue_offset(value: i32, blend: MaterialBlend) -> i32 {
+    match blend.mode {
+        BlendMode::TransparentWithZWrite => value.clamp(0, 9),
+        BlendMode::Transparent => value.clamp(-9, 0),
+        BlendMode::Opaque | BlendMode::Cutout | BlendMode::Unspecified => 0,
+    }
 }
 
 pub fn ordered_pass_meshes(meshes: &[DrawMesh], pass: u8) -> Vec<&DrawMesh> {
@@ -3118,11 +3132,11 @@ fn material_render_queues(document: &gltf::Document) -> Vec<MaterialRenderQueue>
                     .and_then(|mtoon| mtoon.get("renderQueueOffsetNumber"))
                     .and_then(Value::as_i64)
                 {
-                    let offset = clamp_render_queue_offset(offset as i32);
+                    let offset = clamp_render_queue_offset(offset as i32, blend);
                     return MaterialRenderQueue {
                         queue: default_render_queue(blend) + offset,
                         offset,
-                        enabled: true,
+                        enabled: blend_is_transparent(blend),
                         vrm1: true,
                     };
                 }
@@ -3179,15 +3193,15 @@ fn posed_material_render_queues(
         .map(|(index, stored)| {
             let blend = blends.get(index).copied().unwrap_or_default();
             if stored.vrm1 {
-                let offset = if stored.enabled {
-                    clamp_render_queue_offset(stored.offset)
+                let offset = if stored.enabled && blend_is_transparent(blend) {
+                    clamp_render_queue_offset(stored.offset, blend)
                 } else {
                     0
                 };
                 MaterialRenderQueue {
                     queue: default_render_queue(blend) + offset,
                     offset,
-                    enabled: stored.enabled,
+                    enabled: stored.enabled && blend_is_transparent(blend),
                     vrm1: true,
                 }
             } else if stored.enabled {

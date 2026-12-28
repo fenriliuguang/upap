@@ -912,31 +912,31 @@ pub fn write_demo_textured_vrm1_blend_zwrite(path: impl AsRef<Path>) -> Result<(
 }
 
 pub fn demo_textured_vrm_render_queue_glb() -> Vec<u8> {
-    render_queue_glb(false, None, false)
+    render_queue_glb(false, None, false, None)
 }
 
 pub fn demo_textured_vrm_render_queue_default_glb() -> Vec<u8> {
-    render_queue_glb(false, Some(3000), false)
+    render_queue_glb(false, Some(3000), false, None)
 }
 
 pub fn demo_textured_vrm_render_queue_later_glb() -> Vec<u8> {
-    render_queue_glb(false, Some(3001), false)
+    render_queue_glb(false, Some(3001), false, None)
 }
 
 pub fn demo_textured_vrm1_render_queue_glb() -> Vec<u8> {
-    render_queue_glb(true, None, false)
+    render_queue_glb(true, None, false, None)
 }
 
 pub fn demo_textured_vrm1_render_queue_zero_glb() -> Vec<u8> {
-    render_queue_glb(true, Some(0), false)
+    render_queue_glb(true, Some(0), false, None)
 }
 
 pub fn demo_textured_vrm1_render_queue_later_glb() -> Vec<u8> {
-    render_queue_glb(true, Some(1), false)
+    render_queue_glb(true, None, false, Some(-1))
 }
 
 pub fn demo_textured_vrm1_render_queue_leftover_glb() -> Vec<u8> {
-    render_queue_glb(true, None, true)
+    render_queue_glb(true, None, true, None)
 }
 
 pub fn write_demo_textured_vrm_render_queue(path: impl AsRef<Path>) -> Result<(), String> {
@@ -3769,7 +3769,12 @@ fn blend_glb(vrm1: bool, blend_mode: Option<f32>, blend: bool, zwrite: bool) -> 
     pack_glb(&json.to_string(), &bin)
 }
 
-fn render_queue_glb(vrm1: bool, face_queue: Option<i32>, leftover: bool) -> Vec<u8> {
+fn render_queue_glb(
+    vrm1: bool,
+    face_queue: Option<i32>,
+    leftover: bool,
+    back_offset: Option<i32>,
+) -> Vec<u8> {
     let front_png = blend_front_png();
     let back_png = render_queue_back_png();
     let mut bin = Vec::new();
@@ -3910,8 +3915,14 @@ fn render_queue_glb(vrm1: bool, face_queue: Option<i32>, leftover: bool) -> Vec<
         json["materials"][0]["extensions"] = json!({
             "VRMC_materials_mtoon": face_mtoon
         });
+        let mut back_mtoon = json!({
+            "specVersion": "1.0"
+        });
+        if let Some(value) = back_offset {
+            back_mtoon["renderQueueOffsetNumber"] = json!(value);
+        }
         json["materials"][1]["extensions"] = json!({
-            "VRMC_materials_mtoon": { "specVersion": "1.0" }
+            "VRMC_materials_mtoon": back_mtoon
         });
         json["extensions"] = json!({
             "VRMC_vrm": {
