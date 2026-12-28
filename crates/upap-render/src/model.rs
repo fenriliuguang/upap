@@ -1,3 +1,4 @@
+use crate::spring::{expand_vrm0_chains, spring_rig, SpringRig, SpringSim};
 use glam::{Mat4, Vec2, Vec3};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -681,6 +682,7 @@ pub struct ModelAsset {
     pub material_shadings: Vec<MaterialShading>,
     pub material_rim_shapes: Vec<MaterialRimShape>,
     pub first_person: FirstPersonRig,
+    pub springs: SpringRig,
 }
 
 #[derive(Debug, Clone)]
@@ -801,6 +803,8 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
     look_at.origins = node_origins(&rest_globals);
     let head = head_rig(&document);
     let first_person = first_person_rig(&document, &head);
+    let mut springs = spring_rig(&document);
+    expand_vrm0_chains(&mut springs, &nodes);
     for node in scene.nodes() {
         visit_node(node, &buffers, &skins, &mut primitives)?;
     }
@@ -849,6 +853,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_shadings: material_shadings(&document),
         material_rim_shapes: material_rim_shapes(&document),
         first_person,
+        springs,
     })
     .map(|mut model| {
         enable_textured_matcaps(&mut model);
@@ -856,6 +861,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn deform_model(
     model: &ModelAsset,
     native: &BTreeMap<String, f32>,
@@ -864,6 +870,7 @@ pub fn deform_model(
     roll: f32,
     time: f32,
     view: ViewMode,
+    springs: &mut SpringSim,
 ) -> Vec<DrawMesh> {
     let native = expand_look_native(native);
     let native = apply_expression_controls(model, &native);
@@ -889,7 +896,13 @@ pub fn deform_model(
     let shadings = posed_material_shadings(model, &native);
     let rim_shapes = posed_material_rim_shapes(model, &native);
     let uv_xforms = posed_material_uvs(model, &native);
-    let posed = posed_globals(&model.nodes, &model.head, [yaw, pitch, roll]);
+    let posed = springs.posed_globals(
+        &model.nodes,
+        &model.head,
+        [yaw, pitch, roll],
+        &model.springs,
+        time,
+    );
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {
         Mat4::IDENTITY
     } else {

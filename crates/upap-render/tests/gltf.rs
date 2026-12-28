@@ -49,7 +49,9 @@ use upap_render::{
     write_demo_textured_vrm1_shading_base, write_demo_textured_vrm1_shading_shift_texture,
     write_demo_textured_vrm1_shading_shift_texture_mid,
     write_demo_textured_vrm1_shading_shift_texture_zero, write_demo_textured_vrm1_shading_shifted,
-    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
+    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_spring,
+    write_demo_textured_vrm1_spring_collider, write_demo_textured_vrm1_spring_leftover,
+    write_demo_textured_vrm1_spring_omitted, write_demo_textured_vrm1_uv,
     write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_blend,
@@ -97,8 +99,10 @@ use upap_render::{
     write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
     write_demo_textured_vrm_shading_shift_texture_mid,
     write_demo_textured_vrm_shading_shift_texture_zero, write_demo_textured_vrm_shading_shifted,
-    write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
-    write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
+    write_demo_textured_vrm_skinned, write_demo_textured_vrm_spring,
+    write_demo_textured_vrm_spring_collider, write_demo_textured_vrm_spring_omitted,
+    write_demo_textured_vrm_uv, write_demo_textured_vrm_uv_animation,
+    write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
     BlendMode, CullMode, FirstPersonFlag, MaterialBlend, MaterialCull, MaterialCutoff,
     MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode,
@@ -727,6 +731,53 @@ fn fixture_vrm1_first_person_auto_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-first-person-auto-{name}.vrm"
     ));
     write_demo_textured_vrm1_first_person_auto(&path).unwrap();
+    path
+}
+
+fn fixture_spring_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-{name}.vrm"));
+    write_demo_textured_vrm_spring(&path).unwrap();
+    path
+}
+
+fn fixture_spring_omitted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-omitted-{name}.vrm"));
+    write_demo_textured_vrm_spring_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_spring_collider_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-collider-{name}.vrm"));
+    write_demo_textured_vrm_spring_collider(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-spring-{name}.vrm"));
+    write_demo_textured_vrm1_spring(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_omitted_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-spring-omitted-{name}.vrm"));
+    write_demo_textured_vrm1_spring_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-spring-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_spring_leftover(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_collider_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-spring-collider-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_spring_collider(&path).unwrap();
     path
 }
 
@@ -3647,6 +3698,84 @@ fn vrm1_shading_shift_texture_changes_the_frame() {
     assert_ne!(mid_frame.checksum(), zero_frame.checksum());
     // Linear 128/255 plus shift -0.9 lights the fixture; sRGB decoding would not.
     assert_eq!(full_frame.checksum(), mid_frame.checksum());
+}
+
+#[test]
+fn vrm_spring_bones_change_the_frame() {
+    let path = fixture_spring_path("draw");
+    let omitted = fixture_spring_omitted_path("draw");
+    let collider = fixture_spring_collider_path("draw");
+    let model = load_model(&path).unwrap();
+    let omitted_model = load_model(&omitted).unwrap();
+    let collider_model = load_model(&collider).unwrap();
+    assert!(model.springs.declared);
+    assert!(!model.springs.vrm1);
+    assert_eq!(model.springs.chains.len(), 1);
+    assert_eq!(model.springs.chains[0].joints.len(), 2);
+    assert_eq!(model.springs.chains[0].joints[0].node, 2);
+    assert!((model.springs.chains[0].joints[0].stiffness - 0.08).abs() < 1e-5);
+    assert!(!omitted_model.springs.declared);
+    assert_eq!(collider_model.springs.colliders.len(), 1);
+
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut collider_renderer = PuppetRenderer::from_model_path(&collider).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let omitted_start =
+        omitted_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let omitted_later =
+        omitted_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let _collider_start =
+        collider_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let collider_later =
+        collider_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_eq!(start.checksum(), omitted_start.checksum());
+    assert_ne!(start.checksum(), later.checksum());
+    assert_eq!(omitted_start.checksum(), omitted_later.checksum());
+    assert_ne!(later.checksum(), collider_later.checksum());
+}
+
+#[test]
+fn vrm1_spring_bones_use_vrmc_spring_bone() {
+    let path = fixture_vrm1_spring_path("draw");
+    let omitted = fixture_vrm1_spring_omitted_path("draw");
+    let leftover = fixture_vrm1_spring_leftover_path("draw");
+    let collider = fixture_vrm1_spring_collider_path("draw");
+    let model = load_model(&path).unwrap();
+    let omitted_model = load_model(&omitted).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    let collider_model = load_model(&collider).unwrap();
+    assert!(model.springs.declared);
+    assert!(model.springs.vrm1);
+    assert_eq!(model.springs.chains.len(), 1);
+    assert_eq!(model.springs.chains[0].joints.len(), 2);
+    assert_eq!(model.springs.chains[0].joints[1].node, 3);
+    assert!(!omitted_model.springs.declared);
+    assert!(leftover_model.springs.vrm1);
+    assert!(!leftover_model.springs.declared);
+    assert_eq!(collider_model.springs.colliders.len(), 1);
+
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut collider_renderer = PuppetRenderer::from_model_path(&collider).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let omitted_later =
+        omitted_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let leftover_start =
+        leftover_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let leftover_later =
+        leftover_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let _collider_start =
+        collider_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let collider_later =
+        collider_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_ne!(start.checksum(), later.checksum());
+    assert_eq!(start.checksum(), omitted_later.checksum());
+    assert_eq!(leftover_start.checksum(), leftover_later.checksum());
+    assert_ne!(later.checksum(), collider_later.checksum());
 }
 
 #[test]
