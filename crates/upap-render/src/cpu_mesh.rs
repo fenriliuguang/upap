@@ -1,8 +1,9 @@
 use crate::model::{
-    animate_uv, gi_lighting, light_direction, light_view_proj, mtoon_shading, outline_lighting_mix,
-    outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor, rim_lighting_mix,
-    vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, ModelAsset,
-    TextureImage, SHADOW_BIAS, SHADOW_MAP_SIZE,
+    animate_uv, apply_direct_light_color, gi_lighting, light_color_attenuation, light_direction,
+    light_view_proj, mtoon_shading, outline_lighting_mix, outline_meshes, parametric_rim,
+    perturb_normal, receive_shadow_factor, rim_lighting_mix, vrm0_mtoon_shading,
+    vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, MaterialLightColorAttenuation,
+    ModelAsset, TextureImage, SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -70,6 +71,7 @@ pub fn render_meshes(
                     gi: mesh.gi,
                     receive_shadow: mesh.receive_shadow,
                     receive_shadow_texture,
+                    light_color_attenuation: mesh.light_color_attenuation,
                     shadow_map: &shadow_map,
                     light_view_proj: light_vp,
                     normal_texture,
@@ -130,6 +132,7 @@ pub fn render_meshes(
                     gi: mesh.gi,
                     receive_shadow: mesh.receive_shadow,
                     receive_shadow_texture,
+                    light_color_attenuation: mesh.light_color_attenuation,
                     shadow_map: &shadow_map,
                     light_view_proj: light_vp,
                     normal_texture,
@@ -175,6 +178,7 @@ struct RasterCtx<'a> {
     gi: crate::model::MaterialGi,
     receive_shadow: crate::model::MaterialReceiveShadow,
     receive_shadow_texture: Option<&'a TextureImage>,
+    light_color_attenuation: MaterialLightColorAttenuation,
     shadow_map: &'a [f32],
     light_view_proj: glam::Mat4,
     normal_texture: Option<&'a TextureImage>,
@@ -207,6 +211,7 @@ fn raster_triangle(
     let gi = ctx.gi;
     let receive_shadow = ctx.receive_shadow;
     let receive_shadow_texture = ctx.receive_shadow_texture;
+    let color_attenuation = ctx.light_color_attenuation;
     let shadow_map = ctx.shadow_map;
     let light_view_proj = ctx.light_view_proj;
     let normal_texture = ctx.normal_texture;
@@ -343,7 +348,8 @@ fn raster_triangle(
                     lighting,
                 )
             };
-            let lit = apply_gi(lit, albedo, normal, gi);
+            let lit = Vec3::from_array(apply_direct_light_color(lit.to_array(), color_attenuation));
+            let lit = apply_gi(lit, albedo, normal, gi, color_attenuation);
             let view = (camera - world).normalize_or_zero();
             let (rim_fresnel, rim_lift) = rim_shape.factors();
             let rim_factor = parametric_rim(normal.dot(view), rim_fresnel, rim_lift);
@@ -395,6 +401,7 @@ struct OutlineRasterCtx<'a> {
     gi: crate::model::MaterialGi,
     receive_shadow: crate::model::MaterialReceiveShadow,
     receive_shadow_texture: Option<&'a TextureImage>,
+    light_color_attenuation: MaterialLightColorAttenuation,
     shadow_map: &'a [f32],
     light_view_proj: glam::Mat4,
     normal_texture: Option<&'a TextureImage>,
@@ -428,6 +435,7 @@ fn raster_outline_triangle(
     let gi = ctx.gi;
     let receive_shadow = ctx.receive_shadow;
     let receive_shadow_texture = ctx.receive_shadow_texture;
+    let color_attenuation = ctx.light_color_attenuation;
     let shadow_map = ctx.shadow_map;
     let light_view_proj = ctx.light_view_proj;
     let normal_texture = ctx.normal_texture;
@@ -564,7 +572,8 @@ fn raster_outline_triangle(
                     lighting,
                 )
             };
-            let lit = apply_gi(lit, albedo, normal, gi);
+            let lit = Vec3::from_array(apply_direct_light_color(lit.to_array(), color_attenuation));
+            let lit = apply_gi(lit, albedo, normal, gi, color_attenuation);
             let mut surface = lit;
             if mix.vrm1 {
                 let view = (camera - world).normalize_or_zero();
@@ -632,15 +641,24 @@ fn apply_normal_map(
     ))
 }
 
-fn apply_gi(lit: Vec3, albedo: Vec4, normal: Vec3, gi: crate::model::MaterialGi) -> Vec3 {
+fn apply_gi(
+    lit: Vec3,
+    albedo: Vec4,
+    normal: Vec3,
+    gi: crate::model::MaterialGi,
+    attenuation: MaterialLightColorAttenuation,
+) -> Vec3 {
     if !gi.enabled {
         return lit;
     }
-    let gi_color = Vec3::from_array(gi_lighting(normal.to_array(), gi.factor()));
+    let mut gi_color = gi_lighting(normal.to_array(), gi.factor());
+    if attenuation.enabled {
+        gi_color = light_color_attenuation(gi_color, attenuation.factor());
+    }
     lit + Vec3::new(
-        albedo.x * gi_color.x,
-        albedo.y * gi_color.y,
-        albedo.z * gi_color.z,
+        albedo.x * gi_color[0],
+        albedo.y * gi_color[1],
+        albedo.z * gi_color[2],
     )
 }
 

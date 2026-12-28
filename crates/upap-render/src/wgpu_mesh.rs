@@ -63,8 +63,8 @@ struct MeshUniforms {
     receive_shadow_rate: f32,
     receive_shadow_enabled: f32,
     receive_shadow_vrm1: f32,
-    _pad1: f32,
-    _pad2: f32,
+    light_color_attenuation: f32,
+    light_color_attenuation_enabled: f32,
 }
 
 pub struct WgpuRenderer {
@@ -875,6 +875,12 @@ impl WgpuRenderer {
         } else {
             0.0
         };
+        let light_color_attenuation = mesh.light_color_attenuation.factor();
+        let light_color_attenuation_enabled = if mesh.light_color_attenuation.enabled {
+            1.0
+        } else {
+            0.0
+        };
         let vertices = mesh
             .vertices
             .iter()
@@ -998,8 +1004,8 @@ impl WgpuRenderer {
                         receive_shadow_rate,
                         receive_shadow_enabled,
                         receive_shadow_vrm1: if mesh.receive_shadow.vrm1 { 1.0 } else { 0.0 },
-                        _pad1: 0.0,
-                        _pad2: 0.0,
+                        light_color_attenuation,
+                        light_color_attenuation_enabled,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });

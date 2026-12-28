@@ -233,6 +233,39 @@ pub struct MaterialReceiveShadowBind {
     pub target: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialLightColorAttenuation {
+    pub attenuation: f32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialLightColorAttenuation {
+    fn default() -> Self {
+        Self {
+            attenuation: 0.0,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+impl MaterialLightColorAttenuation {
+    pub fn factor(self) -> f32 {
+        if self.enabled {
+            self.attenuation.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialLightColorAttenuationBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialNormalScaleBind {
     pub material_index: usize,
@@ -391,6 +424,7 @@ pub struct BlendGroup {
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub gi_binds: Vec<MaterialGiBind>,
     pub receive_shadow_binds: Vec<MaterialReceiveShadowBind>,
+    pub light_color_attenuation_binds: Vec<MaterialLightColorAttenuationBind>,
     pub normal_scale_binds: Vec<MaterialNormalScaleBind>,
     pub shading_binds: Vec<MaterialShadingBind>,
     pub rim_shape_binds: Vec<MaterialRimShapeBind>,
@@ -429,6 +463,7 @@ pub struct ModelAsset {
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
     pub material_receive_shadows: Vec<MaterialReceiveShadow>,
+    pub material_light_color_attenuations: Vec<MaterialLightColorAttenuation>,
     pub material_normal_textures: Vec<Option<usize>>,
     pub material_normal_scales: Vec<f32>,
     pub material_shade_textures: Vec<Option<usize>>,
@@ -506,6 +541,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 outline_lighting_mix: mesh.outline_lighting_mix,
                 gi: mesh.gi,
                 receive_shadow: mesh.receive_shadow,
+                light_color_attenuation: mesh.light_color_attenuation,
                 normal_texture: mesh.normal_texture,
                 normal_scale: mesh.normal_scale,
             })
@@ -528,6 +564,7 @@ pub struct DrawMesh {
     pub outline_lighting_mix: MaterialOutlineLightingMix,
     pub gi: MaterialGi,
     pub receive_shadow: MaterialReceiveShadow,
+    pub light_color_attenuation: MaterialLightColorAttenuation,
     pub normal_texture: Option<usize>,
     pub normal_scale: f32,
 }
@@ -578,6 +615,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
         material_receive_shadows: material_receive_shadows(&document),
+        material_light_color_attenuations: material_light_color_attenuations(&document),
         material_normal_textures: material_normal_textures(&document),
         material_normal_scales: material_normal_scales(&document),
         material_shade_textures: material_shade_textures(&document),
@@ -615,6 +653,7 @@ pub fn deform_model(
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
     let receive_shadows = posed_material_receive_shadows(model, &native);
+    let light_color_attenuations = posed_material_light_color_attenuations(model, &native);
     let normal_scales = posed_material_normal_scales(model, &native);
     let shadings = posed_material_shadings(model, &native);
     let rim_shapes = posed_material_rim_shapes(model, &native);
@@ -720,6 +759,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| receive_shadows.get(index).copied())
                 .unwrap_or_default();
+            let light_color_attenuation = primitive
+                .material_index
+                .and_then(|index| light_color_attenuations.get(index).copied())
+                .unwrap_or_default();
             let normal_texture = primitive
                 .material_index
                 .and_then(|index| model.material_normal_textures.get(index).copied().flatten());
@@ -808,6 +851,7 @@ pub fn deform_model(
                 outline_lighting_mix,
                 gi,
                 receive_shadow,
+                light_color_attenuation,
                 normal_texture,
                 normal_scale,
             }
@@ -1016,6 +1060,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let gi_binds = vrm0_gi_binds(document, group);
         let receive_shadow_binds = vrm0_receive_shadow_binds(document, group);
+        let light_color_attenuation_binds = vrm0_light_color_attenuation_binds(document, group);
         let normal_scale_binds = vrm0_normal_scale_binds(document, group);
         let shading_binds = vrm0_shading_binds(document, group);
         let rim_shape_binds = vrm0_rim_shape_binds(document, group);
@@ -1034,6 +1079,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_lighting_mix_binds,
                 gi_binds,
                 receive_shadow_binds,
+                light_color_attenuation_binds,
                 normal_scale_binds,
                 shading_binds,
                 rim_shape_binds,
@@ -1094,6 +1140,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_lighting_mix_binds: Vec::new(),
                 gi_binds: Vec::new(),
                 receive_shadow_binds: Vec::new(),
+                light_color_attenuation_binds: Vec::new(),
                 normal_scale_binds: Vec::new(),
                 shading_binds: Vec::new(),
                 rim_shape_binds: Vec::new(),
@@ -1764,6 +1811,8 @@ pub fn convert_vrm0_gi_equalization(indirect_light_intensity: f32) -> f32 {
 }
 
 pub const LIGHT_DIR: [f32; 3] = [-0.35, 0.55, 0.75];
+pub const LIGHT_COLOR: [f32; 3] = [1.0, 1.0, 1.0];
+const LIGHT_COLOR_EPSILON: f32 = 0.0009765625;
 pub const SHADOW_MAP_SIZE: u32 = 512;
 pub const SHADOW_BIAS: f32 = 0.0025;
 
@@ -1862,6 +1911,34 @@ pub fn raw_gi(normal: [f32; 3]) -> [f32; 3] {
         ground[0] + (sky[0] - ground[0]) * up,
         ground[1] + (sky[1] - ground[1]) * up,
         ground[2] + (sky[2] - ground[2]) * up,
+    ]
+}
+
+pub fn light_color_attenuation(color: [f32; 3], attenuation: f32) -> [f32; 3] {
+    let max_channel = color[0]
+        .max(color[1])
+        .max(color[2])
+        .max(LIGHT_COLOR_EPSILON);
+    let attenuation = attenuation.clamp(0.0, 1.0);
+    [
+        color[0] + (max_channel - color[0]) * attenuation,
+        color[1] + (max_channel - color[1]) * attenuation,
+        color[2] + (max_channel - color[2]) * attenuation,
+    ]
+}
+
+pub fn apply_direct_light_color(
+    lit: [f32; 3],
+    attenuation: MaterialLightColorAttenuation,
+) -> [f32; 3] {
+    if !attenuation.enabled {
+        return lit;
+    }
+    let lighting = light_color_attenuation(LIGHT_COLOR, attenuation.factor());
+    [
+        lit[0] * lighting[0],
+        lit[1] * lighting[1],
+        lit[2] * lighting[2],
     ]
 }
 
@@ -2409,6 +2486,65 @@ fn vrm1_receive_shadow() -> MaterialReceiveShadow {
     }
 }
 
+fn material_light_color_attenuations(
+    document: &gltf::Document,
+) -> Vec<MaterialLightColorAttenuation> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                .is_some()
+            {
+                // VRMC_materials_mtoon 1.0 dropped `_LightColorAttenuation`.
+                return MaterialLightColorAttenuation {
+                    vrm1: true,
+                    ..MaterialLightColorAttenuation::default()
+                };
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(attenuation) = vrm0_light_color_attenuation(item) {
+                        return attenuation;
+                    }
+                }
+            }
+            MaterialLightColorAttenuation {
+                vrm1,
+                ..MaterialLightColorAttenuation::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm0_light_color_attenuation(item: &Value) -> Option<MaterialLightColorAttenuation> {
+    let attenuation = item
+        .pointer("/floatProperties/_LightColorAttenuation")
+        .or_else(|| item.pointer("/floatProperties/LightColorAttenuation"))
+        .and_then(Value::as_f64)?;
+    Some(MaterialLightColorAttenuation {
+        attenuation: attenuation as f32,
+        enabled: true,
+        vrm1: false,
+    })
+}
+
 fn vrm0_receive_shadow(document: &gltf::Document, item: &Value) -> Option<MaterialReceiveShadow> {
     let rate = item
         .pointer("/floatProperties/_ReceiveShadowRate")
@@ -2778,6 +2914,39 @@ fn posed_material_receive_shadows(
         }
     }
     shadows
+}
+
+fn posed_material_light_color_attenuations(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialLightColorAttenuation> {
+    let mut attenuations = model.material_light_color_attenuations.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.light_color_attenuation_binds {
+            let Some(slot) = attenuations.get_mut(bind.material_index) else {
+                continue;
+            };
+            if slot.vrm1 {
+                continue;
+            }
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            slot.attenuation += (bind.target - slot.attenuation) * weight;
+        }
+    }
+    attenuations
 }
 
 fn posed_material_normal_scales(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<f32> {
@@ -3361,6 +3530,41 @@ fn is_gi_property(name: &str) -> bool {
 
 fn is_vrm0_gi_intensity_property(name: &str) -> bool {
     matches!(name, "_IndirectLightIntensity" | "IndirectLightIntensity")
+}
+
+fn vrm0_light_color_attenuation_binds(
+    document: &gltf::Document,
+    group: &Value,
+) -> Vec<MaterialLightColorAttenuationBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !matches!(
+            property,
+            "_LightColorAttenuation" | "LightColorAttenuation" | "lightColorAttenuation"
+        ) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialLightColorAttenuationBind {
+            material_index,
+            target: raw.clamp(0.0, 1.0),
+        });
+    }
+    binds
 }
 
 fn vrm0_receive_shadow_binds(
