@@ -4056,7 +4056,7 @@ fn vrm1_node_constraints_parse_and_ignore_vrm0_leftovers() {
 #[test]
 fn vrm1_rotation_constraint_copies_head_yaw() {
     let path = fixture_constraint_rotation_path("draw");
-    let omitted = fixture_constraint_omitted_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw-yaw");
     let zero = fixture_constraint_rotation_zero_path("draw");
     let leftover = fixture_constraint_leftover_path("draw");
     let mut yaw = BTreeMap::new();
@@ -4082,7 +4082,7 @@ fn vrm1_rotation_constraint_copies_head_yaw() {
 #[test]
 fn vrm1_roll_constraint_copies_head_roll() {
     let path = fixture_constraint_roll_path("draw");
-    let omitted = fixture_constraint_omitted_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw-roll");
     let mut roll = BTreeMap::new();
     roll.insert("Head.roll".into(), 24.0);
 
@@ -4096,7 +4096,7 @@ fn vrm1_roll_constraint_copies_head_roll() {
 #[test]
 fn vrm1_aim_constraint_points_at_moved_source() {
     let path = fixture_constraint_aim_path("draw");
-    let omitted = fixture_constraint_omitted_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw-aim");
     let mut yaw = BTreeMap::new();
     yaw.insert("Head.yaw".into(), 28.0);
 
