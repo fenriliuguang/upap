@@ -77,7 +77,8 @@ use upap_render::{
     write_demo_textured_vrm1_texture_transform_identity,
     write_demo_textured_vrm1_texture_transform_leftover,
     write_demo_textured_vrm1_texture_transform_omitted,
-    write_demo_textured_vrm1_texture_transform_rotate, write_demo_textured_vrm1_unlit,
+    write_demo_textured_vrm1_texture_transform_rotate,
+    write_demo_textured_vrm1_texture_transform_secondary, write_demo_textured_vrm1_unlit,
     write_demo_textured_vrm1_unlit_leftover, write_demo_textured_vrm1_unlit_omitted,
     write_demo_textured_vrm1_uv, write_demo_textured_vrm1_uv_animation,
     write_demo_textured_vrm1_uv_animation_masked_zero,
@@ -152,7 +153,8 @@ use upap_render::{
     write_demo_textured_vrm_texture_transform_identity,
     write_demo_textured_vrm_texture_transform_leftover,
     write_demo_textured_vrm_texture_transform_omitted,
-    write_demo_textured_vrm_texture_transform_rotate, write_demo_textured_vrm_unlit,
+    write_demo_textured_vrm_texture_transform_rotate,
+    write_demo_textured_vrm_texture_transform_secondary, write_demo_textured_vrm_unlit,
     write_demo_textured_vrm_unlit_leftover, write_demo_textured_vrm_unlit_omitted,
     write_demo_textured_vrm_uv, write_demo_textured_vrm_uv_animation,
     write_demo_textured_vrm_uv_animation_masked_zero,
@@ -5127,11 +5129,11 @@ fn vrm_texture_transform_changes_the_frame() {
     let offset_model = load_model(&offset).unwrap();
     let identity_model = load_model(&identity).unwrap();
     let leftover_model = load_model(&leftover).unwrap();
-    assert!(!omitted_model.material_texture_transforms[0].enabled);
-    assert!(offset_model.material_texture_transforms[0].enabled);
-    assert!((offset_model.material_texture_transforms[0].offset[0] - 0.5).abs() < 1e-5);
-    assert!(identity_model.material_texture_transforms[0].enabled);
-    assert!(!leftover_model.material_texture_transforms[0].enabled);
+    assert!(!omitted_model.material_texture_transforms[0].albedo.enabled);
+    assert!(offset_model.material_texture_transforms[0].albedo.enabled);
+    assert!((offset_model.material_texture_transforms[0].albedo.offset[0] - 0.5).abs() < 1e-5);
+    assert!(identity_model.material_texture_transforms[0].albedo.enabled);
+    assert!(!leftover_model.material_texture_transforms[0].albedo.enabled);
 
     let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
     let mut offset_renderer = PuppetRenderer::from_model_path(&offset).unwrap();
@@ -5174,9 +5176,9 @@ fn vrm1_texture_transform_changes_the_frame() {
     let omitted_model = load_model(&omitted).unwrap();
     let offset_model = load_model(&offset).unwrap();
     let leftover_model = load_model(&leftover).unwrap();
-    assert!(!omitted_model.material_texture_transforms[0].enabled);
-    assert!(offset_model.material_texture_transforms[0].enabled);
-    assert!(!leftover_model.material_texture_transforms[0].enabled);
+    assert!(!omitted_model.material_texture_transforms[0].albedo.enabled);
+    assert!(offset_model.material_texture_transforms[0].albedo.enabled);
+    assert!(!leftover_model.material_texture_transforms[0].albedo.enabled);
 
     let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
     let mut offset_renderer = PuppetRenderer::from_model_path(&offset).unwrap();
@@ -5197,4 +5199,60 @@ fn vrm1_texture_transform_changes_the_frame() {
     assert_ne!(rotate_frame.checksum(), omitted_frame.checksum());
     assert_eq!(identity_frame.checksum(), omitted_frame.checksum());
     assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm_secondary_texture_transform_does_not_move_albedo() {
+    let omitted = fixture_texture_transform_path("secondary-omitted", |path| {
+        write_demo_textured_vrm_texture_transform_omitted(path)
+    });
+    let secondary = fixture_texture_transform_path("secondary", |path| {
+        write_demo_textured_vrm_texture_transform_secondary(path)
+    });
+    let secondary_model = load_model(&secondary).unwrap();
+    assert!(
+        !secondary_model.material_texture_transforms[0]
+            .albedo
+            .enabled
+    );
+    assert!(
+        secondary_model.material_texture_transforms[0]
+            .metallic_roughness
+            .enabled
+    );
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut secondary_renderer = PuppetRenderer::from_model_path(&secondary).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let secondary_frame =
+        secondary_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(secondary_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm1_secondary_texture_transform_does_not_move_albedo() {
+    let omitted = fixture_texture_transform_path("vrm1-secondary-omitted", |path| {
+        write_demo_textured_vrm1_texture_transform_omitted(path)
+    });
+    let secondary = fixture_texture_transform_path("vrm1-secondary", |path| {
+        write_demo_textured_vrm1_texture_transform_secondary(path)
+    });
+    let secondary_model = load_model(&secondary).unwrap();
+    assert!(
+        !secondary_model.material_texture_transforms[0]
+            .albedo
+            .enabled
+    );
+    assert!(
+        secondary_model.material_texture_transforms[0]
+            .metallic_roughness
+            .enabled
+    );
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut secondary_renderer = PuppetRenderer::from_model_path(&secondary).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let secondary_frame =
+        secondary_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(secondary_frame.checksum(), omitted_frame.checksum());
 }

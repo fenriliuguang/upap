@@ -1,7 +1,7 @@
 use crate::model::{
     blend_is_transparent, light_view_proj, ordered_pass_meshes, outline_meshes, view_proj_matrix,
-    CullMode, DrawMesh, TextureFilter, TextureImage, TextureSampler, TextureWrap, ViewCamera,
-    SHADOW_MAP_SIZE,
+    CullMode, DrawMesh, MaterialTextureTransform, TextureFilter, TextureImage, TextureSampler,
+    TextureWrap, ViewCamera, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use bytemuck::{Pod, Zeroable};
@@ -84,6 +84,54 @@ struct MeshUniforms {
     roughness_factor: f32,
     metallic_roughness_enabled: f32,
     _pad9: f32,
+    albedo_xform: GpuTextureXform,
+    shade_xform: GpuTextureXform,
+    rim_xform: GpuTextureXform,
+    matcap_xform: GpuTextureXform,
+    emission_xform: GpuTextureXform,
+    uv_mask_xform: GpuTextureXform,
+    shading_xform: GpuTextureXform,
+    normal_xform: GpuTextureXform,
+    receive_shadow_xform: GpuTextureXform,
+    occlusion_xform: GpuTextureXform,
+    metallic_roughness_xform: GpuTextureXform,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct GpuTextureXform {
+    offset: [f32; 2],
+    scale: [f32; 2],
+    rotation: f32,
+    enabled: f32,
+    _pad: [f32; 2],
+}
+
+fn gpu_texture_xform(transform: MaterialTextureTransform) -> GpuTextureXform {
+    GpuTextureXform {
+        offset: transform.offset,
+        scale: transform.scale,
+        rotation: transform.rotation,
+        enabled: if transform.enabled { 1.0 } else { 0.0 },
+        _pad: [0.0, 0.0],
+    }
+}
+
+fn mesh_texture_xforms(mesh: &DrawMesh) -> [GpuTextureXform; 11] {
+    let xforms = mesh.texture_transforms;
+    [
+        gpu_texture_xform(xforms.albedo),
+        gpu_texture_xform(xforms.shade),
+        gpu_texture_xform(xforms.rim),
+        gpu_texture_xform(xforms.matcap),
+        gpu_texture_xform(xforms.emission),
+        gpu_texture_xform(xforms.uv_mask),
+        gpu_texture_xform(xforms.shading),
+        gpu_texture_xform(xforms.normal),
+        gpu_texture_xform(xforms.receive_shadow),
+        gpu_texture_xform(xforms.occlusion),
+        gpu_texture_xform(xforms.metallic_roughness),
+    ]
 }
 
 pub struct WgpuRenderer {
@@ -1238,6 +1286,17 @@ impl WgpuRenderer {
                         roughness_factor: 1.0,
                         metallic_roughness_enabled: 0.0,
                         _pad9: 0.0,
+                        albedo_xform: mesh_texture_xforms(mesh)[0],
+                        shade_xform: mesh_texture_xforms(mesh)[1],
+                        rim_xform: mesh_texture_xforms(mesh)[2],
+                        matcap_xform: mesh_texture_xforms(mesh)[3],
+                        emission_xform: mesh_texture_xforms(mesh)[4],
+                        uv_mask_xform: mesh_texture_xforms(mesh)[5],
+                        shading_xform: mesh_texture_xforms(mesh)[6],
+                        normal_xform: mesh_texture_xforms(mesh)[7],
+                        receive_shadow_xform: mesh_texture_xforms(mesh)[8],
+                        occlusion_xform: mesh_texture_xforms(mesh)[9],
+                        metallic_roughness_xform: mesh_texture_xforms(mesh)[10],
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
@@ -1504,6 +1563,17 @@ impl WgpuRenderer {
                             0.0
                         },
                         _pad9: 0.0,
+                        albedo_xform: mesh_texture_xforms(mesh)[0],
+                        shade_xform: mesh_texture_xforms(mesh)[1],
+                        rim_xform: mesh_texture_xforms(mesh)[2],
+                        matcap_xform: mesh_texture_xforms(mesh)[3],
+                        emission_xform: mesh_texture_xforms(mesh)[4],
+                        uv_mask_xform: mesh_texture_xforms(mesh)[5],
+                        shading_xform: mesh_texture_xforms(mesh)[6],
+                        normal_xform: mesh_texture_xforms(mesh)[7],
+                        receive_shadow_xform: mesh_texture_xforms(mesh)[8],
+                        occlusion_xform: mesh_texture_xforms(mesh)[9],
+                        metallic_roughness_xform: mesh_texture_xforms(mesh)[10],
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });

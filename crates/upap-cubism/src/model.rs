@@ -8,7 +8,7 @@ use upap_render::{
     DrawMesh, DrawVertex, MaterialBlend, MaterialCull, MaterialCutoff, MaterialGi,
     MaterialLightColorAttenuation, MaterialMetallicRoughness, MaterialOcclusion,
     MaterialOutlineLightingMix, MaterialReceiveShadow, MaterialRenderQueue, MaterialRimShape,
-    MaterialShading, MaterialUnlit, MaterialUvAnimation, TextureImage,
+    MaterialShading, MaterialTextureTransforms, MaterialUnlit, MaterialUvAnimation, TextureImage,
 };
 
 #[derive(Debug, Clone)]
@@ -188,6 +188,7 @@ impl CubismModel {
                 cutoff: MaterialCutoff::default(),
                 blend: MaterialBlend::default(),
                 render_queue: MaterialRenderQueue::default(),
+                texture_transforms: MaterialTextureTransforms::default(),
             });
         }
         if meshes.is_empty() {

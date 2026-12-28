@@ -358,6 +358,22 @@ impl Default for MaterialTextureTransform {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MaterialTextureTransforms {
+    pub albedo: MaterialTextureTransform,
+    pub shade: MaterialTextureTransform,
+    pub rim: MaterialTextureTransform,
+    pub matcap: MaterialTextureTransform,
+    pub emission: MaterialTextureTransform,
+    pub uv_mask: MaterialTextureTransform,
+    pub shading: MaterialTextureTransform,
+    pub normal: MaterialTextureTransform,
+    pub receive_shadow: MaterialTextureTransform,
+    pub occlusion: MaterialTextureTransform,
+    pub metallic_roughness: MaterialTextureTransform,
+    pub outline_width: MaterialTextureTransform,
+}
+
 /// glTF `KHR_texture_transform`: scale, then rotate counter-clockwise around the
 /// origin, then translate. Identity values leave the UV unchanged.
 pub fn apply_texture_transform(uv: [f32; 2], transform: MaterialTextureTransform) -> [f32; 2] {
@@ -981,7 +997,7 @@ pub struct ModelAsset {
     pub material_unlits: Vec<MaterialUnlit>,
     pub material_occlusions: Vec<MaterialOcclusion>,
     pub material_metallic_roughnesses: Vec<MaterialMetallicRoughness>,
-    pub material_texture_transforms: Vec<MaterialTextureTransform>,
+    pub material_texture_transforms: Vec<MaterialTextureTransforms>,
     pub material_cutoffs: Vec<MaterialCutoff>,
     pub material_blends: Vec<MaterialBlend>,
     pub material_render_queues: Vec<MaterialRenderQueue>,
@@ -1080,6 +1096,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 cutoff: mesh.cutoff,
                 blend: mesh.blend,
                 render_queue: mesh.render_queue,
+                texture_transforms: mesh.texture_transforms,
             })
         })
         .collect()
@@ -1110,6 +1127,7 @@ pub struct DrawMesh {
     pub cutoff: MaterialCutoff,
     pub blend: MaterialBlend,
     pub render_queue: MaterialRenderQueue,
+    pub texture_transforms: MaterialTextureTransforms,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -1387,7 +1405,7 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| model.material_metallic_roughnesses.get(index).copied())
                 .unwrap_or_default();
-            let texture_transform = primitive
+            let texture_transforms = primitive
                 .material_index
                 .and_then(|index| model.material_texture_transforms.get(index).copied())
                 .unwrap_or_default();
@@ -1441,17 +1459,19 @@ pub fn deform_model(
                 pos = rotation.transform_point3(pos);
                 normal = rotation.transform_vector3(normal).normalize_or_zero();
                 tangent = transform_tangent(rotation, tangent);
-                let transformed = apply_texture_transform(primitive.uvs[index], texture_transform);
                 let uv = [
-                    transformed[0] * uv_scale[0] + uv_offset[0],
-                    transformed[1] * uv_scale[1] + uv_offset[1],
+                    primitive.uvs[index][0] * uv_scale[0] + uv_offset[0],
+                    primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
                 ];
+                let mask_uv = apply_texture_transform(uv, texture_transforms.uv_mask);
                 let animated_uv = animate_uv(
                     uv,
                     uv_animation,
                     time,
-                    sample_uv_animation_mask(&model.textures, uv_animation, uv),
+                    sample_uv_animation_mask(&model.textures, uv_animation, mask_uv),
                 );
+                let outline_uv =
+                    apply_texture_transform(animated_uv, texture_transforms.outline_width);
                 let vertex_color = primitive
                     .colors
                     .get(index)
@@ -1473,7 +1493,7 @@ pub fn deform_model(
                             * sample_outline_width_multiply(
                                 &model.textures,
                                 outline_width_texture,
-                                animated_uv,
+                                outline_uv,
                             ),
                         outline_width_spec.mode,
                         outline_scaled_max_distance,
@@ -1510,6 +1530,7 @@ pub fn deform_model(
                 cutoff,
                 blend,
                 render_queue,
+                texture_transforms,
             })
         })
         .collect();
@@ -3411,56 +3432,83 @@ fn material_metallic_roughnesses(
         .collect()
 }
 
-fn material_texture_transforms(document: &gltf::Document) -> Vec<MaterialTextureTransform> {
-    // glTF KHR_texture_transform is a textureInfo extension. Playback applies
-    // the first declared transform on the material maps to TEXCOORD_0, then
-    // expression UV binds and UV animation. TEXCOORD_1 stays unread. VRM 0.x
-    // leftover _MainTex_ST rest keys and VRM 1.0 leftover MToon UV keys are
-    // ignored.
+fn material_texture_transforms(document: &gltf::Document) -> Vec<MaterialTextureTransforms> {
+    // glTF KHR_texture_transform is a textureInfo extension. Each map keeps
+    // its own transform and applies it when that map is sampled. TEXCOORD_1
+    // stays unread. VRM 0.x leftover _MainTex_ST rest keys and VRM 1.0 leftover
+    // MToon UV keys are ignored.
     document
         .materials()
         .map(|material| material_texture_transform(&material))
         .collect()
 }
 
-fn material_texture_transform(material: &gltf::Material<'_>) -> MaterialTextureTransform {
+fn material_texture_transform(material: &gltf::Material<'_>) -> MaterialTextureTransforms {
     let pbr = material.pbr_metallic_roughness();
-    if let Some(transform) = pbr
-        .base_color_texture()
-        .as_ref()
-        .and_then(texture_transform_from_info)
-    {
-        return transform;
+    let mtoon = material
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_materials_mtoon"));
+    MaterialTextureTransforms {
+        albedo: pbr
+            .base_color_texture()
+            .as_ref()
+            .and_then(texture_transform_from_info)
+            .unwrap_or_default(),
+        shade: texture_transform_from_json_info(
+            mtoon.and_then(|value| value.get("shadeMultiplyTexture")),
+        ),
+        rim: texture_transform_from_json_info(
+            mtoon.and_then(|value| value.get("rimMultiplyTexture")),
+        ),
+        matcap: texture_transform_from_json_info(
+            mtoon.and_then(|value| value.get("matcapTexture")),
+        ),
+        emission: material
+            .emissive_texture()
+            .as_ref()
+            .and_then(texture_transform_from_info)
+            .unwrap_or_default(),
+        uv_mask: texture_transform_from_json_info(
+            mtoon.and_then(|value| value.get("uvAnimationMaskTexture")),
+        ),
+        shading: texture_transform_from_json_info(
+            mtoon.and_then(|value| value.get("shadingShiftTexture")),
+        ),
+        normal: material
+            .normal_texture()
+            .as_ref()
+            .and_then(|info| texture_transform_from_extensions(info.extensions()))
+            .unwrap_or_default(),
+        receive_shadow: MaterialTextureTransform::default(),
+        occlusion: material
+            .occlusion_texture()
+            .as_ref()
+            .and_then(|info| texture_transform_from_extensions(info.extensions()))
+            .unwrap_or_default(),
+        metallic_roughness: pbr
+            .metallic_roughness_texture()
+            .as_ref()
+            .and_then(texture_transform_from_info)
+            .unwrap_or_default(),
+        outline_width: texture_transform_from_json_info(
+            mtoon.and_then(|value| value.get("outlineWidthMultiplyTexture")),
+        ),
     }
-    if let Some(transform) = pbr
-        .metallic_roughness_texture()
-        .as_ref()
-        .and_then(texture_transform_from_info)
-    {
-        return transform;
-    }
-    if let Some(transform) = material
-        .emissive_texture()
-        .as_ref()
-        .and_then(texture_transform_from_info)
-    {
-        return transform;
-    }
-    if let Some(transform) = material
-        .normal_texture()
-        .as_ref()
-        .and_then(|info| texture_transform_from_extensions(info.extensions()))
-    {
-        return transform;
-    }
-    if let Some(transform) = material
-        .occlusion_texture()
-        .as_ref()
-        .and_then(|info| texture_transform_from_extensions(info.extensions()))
-    {
-        return transform;
-    }
-    MaterialTextureTransform::default()
+}
+
+fn texture_transform_from_json_info(info: Option<&Value>) -> MaterialTextureTransform {
+    info.and_then(|value| value.get("extensions"))
+        .and_then(|extensions| extensions.get("KHR_texture_transform"))
+        .map(|transform| MaterialTextureTransform {
+            offset: vec2_from_value(transform.get("offset")).unwrap_or([0.0, 0.0]),
+            rotation: transform
+                .get("rotation")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0) as f32,
+            scale: vec2_from_value(transform.get("scale")).unwrap_or([1.0, 1.0]),
+            enabled: true,
+        })
+        .unwrap_or_default()
 }
 
 fn texture_transform_from_info(info: &gltf::texture::Info<'_>) -> Option<MaterialTextureTransform> {
