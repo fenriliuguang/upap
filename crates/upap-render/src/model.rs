@@ -319,6 +319,7 @@ pub struct MaterialMetallicRoughness {
     pub texture: Option<usize>,
     pub metallic_factor: f32,
     pub roughness_factor: f32,
+    pub factors_declared: bool,
 }
 
 impl Default for MaterialMetallicRoughness {
@@ -327,13 +328,14 @@ impl Default for MaterialMetallicRoughness {
             texture: None,
             metallic_factor: 1.0,
             roughness_factor: 1.0,
+            factors_declared: false,
         }
     }
 }
 
 impl MaterialMetallicRoughness {
     pub fn enabled(self) -> bool {
-        self.texture.is_some()
+        self.texture.is_some() || self.factors_declared
     }
 }
 
@@ -1129,7 +1131,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_culls: material_culls(&document),
         material_unlits: material_unlits(&document),
         material_occlusions: material_occlusions(&document),
-        material_metallic_roughnesses: material_metallic_roughnesses(&document),
+        material_metallic_roughnesses: material_metallic_roughnesses(&document, path),
         material_cutoffs: material_cutoffs(&document),
         material_blends: material_blends(&document),
         material_render_queues: material_render_queues(&document),
@@ -3336,24 +3338,76 @@ fn material_occlusions(document: &gltf::Document) -> Vec<MaterialOcclusion> {
         .collect()
 }
 
-fn material_metallic_roughnesses(document: &gltf::Document) -> Vec<MaterialMetallicRoughness> {
-    // glTF metallicRoughnessTexture is a material field. VRM 0.x leftover
+fn material_metallic_roughnesses(
+    document: &gltf::Document,
+    path: &Path,
+) -> Vec<MaterialMetallicRoughness> {
+    // glTF metallicRoughnessTexture, metallicFactor, and roughnessFactor are
+    // material fields. Missing maps sample as 1. VRM 0.x leftover
     // _MetallicGlossMap keys and VRM 1.0 leftover MToon metallic keys are ignored.
+    let declared = declared_metallic_roughness_factors(path);
     document
         .materials()
         .map(|material| {
             let pbr = material.pbr_metallic_roughness();
-            if let Some(info) = pbr.metallic_roughness_texture() {
+            let texture = pbr
+                .metallic_roughness_texture()
+                .map(|info| info.texture().source().index());
+            let factors_declared = material
+                .index()
+                .and_then(|index| declared.get(index).copied())
+                .unwrap_or(false);
+            if texture.is_some() || factors_declared {
                 MaterialMetallicRoughness {
-                    texture: Some(info.texture().source().index()),
+                    texture,
                     metallic_factor: pbr.metallic_factor(),
                     roughness_factor: pbr.roughness_factor(),
+                    factors_declared,
                 }
             } else {
                 MaterialMetallicRoughness::default()
             }
         })
         .collect()
+}
+
+fn declared_metallic_roughness_factors(path: &Path) -> Vec<bool> {
+    let Ok(bytes) = std::fs::read(path) else {
+        return Vec::new();
+    };
+    let Some(json) = gltf_root_json(&bytes) else {
+        return Vec::new();
+    };
+    json.get("materials")
+        .and_then(Value::as_array)
+        .map(|materials| {
+            materials
+                .iter()
+                .map(|material| {
+                    material.get("pbrMetallicRoughness").is_some_and(|pbr| {
+                        pbr.get("metallicFactor").is_some() || pbr.get("roughnessFactor").is_some()
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn gltf_root_json(bytes: &[u8]) -> Option<Value> {
+    if bytes.starts_with(b"glTF") {
+        if bytes.len() < 20 {
+            return None;
+        }
+        let json_len = u32::from_le_bytes(bytes.get(12..16)?.try_into().ok()?) as usize;
+        let json_type = u32::from_le_bytes(bytes.get(16..20)?.try_into().ok()?);
+        if json_type != 0x4E4F_534A {
+            return None;
+        }
+        let json = bytes.get(20..20 + json_len)?;
+        serde_json::from_slice(json).ok()
+    } else {
+        serde_json::from_slice(bytes).ok()
+    }
 }
 
 fn material_cutoffs(document: &gltf::Document) -> Vec<MaterialCutoff> {

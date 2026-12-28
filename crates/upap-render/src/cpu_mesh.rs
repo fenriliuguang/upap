@@ -787,13 +787,18 @@ fn sample_metallic_roughness(
     albedo: Vec4,
     shading: (Vec3, Vec3, Vec3, f32),
 ) -> [f32; 3] {
-    let Some(texture) = texture.filter(|_| material.enabled()) else {
+    if !material.enabled() {
         return [0.0, 0.0, 0.0];
+    }
+    let (sampled_g, sampled_b) = if let Some(texture) = texture {
+        let sampled = sample(Some(texture), uv);
+        (sampled.y, sampled.z)
+    } else {
+        (1.0, 1.0)
     };
-    let sampled = sample(Some(texture), uv);
     let (metallic, roughness) = metallic_roughness_values(
-        sampled.y,
-        sampled.z,
+        sampled_g,
+        sampled_b,
         material.metallic_factor,
         material.roughness_factor,
     );

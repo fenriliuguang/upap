@@ -1,8 +1,8 @@
 # UPAP v1 计划状态
 
-这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/92543628-ab18-4c87-ab9c-708a71ea6a78
+这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/a8c42e91-a3e4-4889-b05c-d994a073ed59
 
-状态对应参考实现 **0.53.0**。协议版本仍为 **UPAP v1**。
+状态对应参考实现 **0.54.0**。协议版本仍为 **UPAP v1**。
 
 ## 阶段状态
 
@@ -12,7 +12,7 @@
 | P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、动作/通道语义、可重叠说话标志、带 seq/clock 的 JSON 流、可选流确认、`puppet.changed`、`localMotion`、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
 | P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、边听边说、附和打断、流序号与时钟、更换形象、localMotion、分层仲裁、viseme、会话规则与互斥组冲突 | — |
 | P3 Live2D 适配器 | 已完成 | 参数/表情映射、口型、降级、`model3.json` / `cdi3.json` 检查、`CubismSink`、JSON sidecar、可选的用户自备 Cubism Core 运行时与贴图回放 | Cubism Core 本身仍留在仓库外，因为它单独授权且不可再分发 |
-| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、第一人称相机偏移、弹簧骨、节点约束、视线范围映射、glTF sampler 包裹与过滤、unlit 材质、glTF COLOR_0 顶点色、glTF occlusionTexture、glTF metallicRoughnessTexture、二值表情、表情覆盖 | — |
+| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、第一人称相机偏移、弹簧骨、节点约束、视线范围映射、glTF sampler 包裹与过滤、unlit 材质、glTF COLOR_0 顶点色、glTF occlusionTexture、glTF metallicRoughnessTexture、glTF metallicFactor / roughnessFactor、二值表情、表情覆盖 | — |
 | P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧、动作语义、重叠说话，以及会发出 `puppet.changed` 的演示换肤。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
 | P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、带动作/通道目录的 `capability_tools` | — |
 
@@ -95,6 +95,8 @@
 0.44.0 补上 VRM 第一人称网格标注缺口：贴图回放已经能从桌宠相机画出全部网格，但忽略 VRM 的 firstPerson 网格标注。渲染器现在会读取 VRM 0.x 的 `firstPerson.meshAnnotations` / `firstPersonBone`，以及 VRM 1.0 的 `firstPerson.meshAnnotations`。默认第三人称视图会隐藏 `FirstPersonOnly` / `firstPersonOnly` 网格。`--first-person` 会隐藏 `ThirdPersonOnly` / `thirdPersonOnly` 网格。`Auto` / `auto` 会隐藏权重落在第一人称骨骼及其子孙上的三角形。未标注的网格按 `Auto` 处理。未声明 firstPerson 的模型仍使用原来的第三人称绘制。VRM 1.0 残留的 `firstPersonFlag` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.45.0 补上 VRM 弹簧骨缺口：贴图回放已经能按皮肤变形网格，并驱动 humanoid 头骨和颈骨，但头发和衣服仍停在静止姿态。渲染器现在会读取 VRM 0.x 的 `secondaryAnimation.boneGroups` / `colliderGroups`，以及 VRM 1.0 的 `VRMC_springBone` 弹簧、碰撞体和碰撞组。每个弹簧关节保留 Verlet 尾点，应用刚度、阻力和重力，再把骨骼转向该尾点。球体和胶囊碰撞体会按 `hitRadius` 把尾点推出。VRM 0.x 列出链条根节点，渲染器再遍历全部子孙。每个 VRM 0.x 关节用第一个子节点作为 Tail；没有子节点时追加 7cm 叶尾。VRM 1.0 列出每一个关节，但末关节只作为前一关节的 Tail，不单独模拟，也不单独旋转。声明 `center` 时，惯性在该节点的局部空间保存和计算，重力仍用世界空间。未声明弹簧骨的模型仍保持原来的静止姿态。VRM 1.0 残留的 `secondaryAnimation` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+
+0.54.0 补上 glTF metallicFactor / roughnessFactor 缺口：0.53.0 已经能按 `metallicRoughnessTexture` 加上高光，但只声明 `metallicFactor` 或 `roughnessFactor`、没有该贴图的材质仍使用原来的光照。渲染器现在会把缺失贴图视为采样值 `1`，再按 `metallic = metallicFactor * B` 与 `roughness = roughnessFactor * G` 计算。未声明 factor 时默认 1。粗糙度为 1 时高光为 0。既未声明贴图也未声明 factor 的材质仍使用原来的光照。unlit 材质会随其余光照一起跳过高光。VRM 0.x 残留的 `_MetallicGlossMap` 键，以及 VRM 1.0 残留的 MToon metallic 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、第一人称相机偏移、弹簧骨、节点约束、视线范围映射、glTF sampler 包裹与过滤、unlit 材质、glTF COLOR_0 顶点色、glTF occlusionTexture、glTF metallicRoughnessTexture、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.53.0 补上 glTF metallicRoughnessTexture 缺口：贴图回放已经会采样底色，也可以对 unlit 材质跳过光照，但忽略 glTF `metallicRoughnessTexture`。渲染器现在会读取 `metallicRoughnessTexture`、`metallicFactor` 与 `roughnessFactor`，采样绿色粗糙度通道和蓝色金属度通道，并按 `metallicFactor * B` 与 `roughnessFactor * G` 加上 Blinn-Phong 高光。未声明 factor 时默认 1。粗糙度为 1 时高光为 0。未声明该贴图的材质仍使用原来的光照。unlit 材质会随其余光照一起跳过高光。VRM 0.x 残留的 `_MetallicGlossMap` 键，以及 VRM 1.0 残留的 MToon metallic 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、第一人称相机偏移、弹簧骨、节点约束、视线范围映射、glTF sampler 包裹与过滤、unlit 材质、glTF COLOR_0 顶点色、glTF occlusionTexture、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
