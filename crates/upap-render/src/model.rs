@@ -198,6 +198,39 @@ pub struct MaterialGiBind {
     pub target: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialReceiveShadow {
+    pub rate: f32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialReceiveShadow {
+    fn default() -> Self {
+        Self {
+            rate: 0.0,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+impl MaterialReceiveShadow {
+    pub fn factor(self) -> f32 {
+        if self.enabled {
+            self.rate.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialReceiveShadowBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialNormalScaleBind {
     pub material_index: usize,
@@ -355,6 +388,7 @@ pub struct BlendGroup {
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub gi_binds: Vec<MaterialGiBind>,
+    pub receive_shadow_binds: Vec<MaterialReceiveShadowBind>,
     pub normal_scale_binds: Vec<MaterialNormalScaleBind>,
     pub shading_binds: Vec<MaterialShadingBind>,
     pub rim_shape_binds: Vec<MaterialRimShapeBind>,
@@ -392,6 +426,7 @@ pub struct ModelAsset {
     pub material_outline_width_textures: Vec<Option<usize>>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
+    pub material_receive_shadows: Vec<MaterialReceiveShadow>,
     pub material_normal_textures: Vec<Option<usize>>,
     pub material_normal_scales: Vec<f32>,
     pub material_shade_textures: Vec<Option<usize>>,
@@ -468,6 +503,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 rim_shape: mesh.rim_shape,
                 outline_lighting_mix: mesh.outline_lighting_mix,
                 gi: mesh.gi,
+                receive_shadow: mesh.receive_shadow,
                 normal_texture: mesh.normal_texture,
                 normal_scale: mesh.normal_scale,
             })
@@ -489,6 +525,7 @@ pub struct DrawMesh {
     pub rim_shape: MaterialRimShape,
     pub outline_lighting_mix: MaterialOutlineLightingMix,
     pub gi: MaterialGi,
+    pub receive_shadow: MaterialReceiveShadow,
     pub normal_texture: Option<usize>,
     pub normal_scale: f32,
 }
@@ -538,6 +575,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_width_textures: material_outline_width_textures(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
+        material_receive_shadows: material_receive_shadows(&document),
         material_normal_textures: material_normal_textures(&document),
         material_normal_scales: material_normal_scales(&document),
         material_shade_textures: material_shade_textures(&document),
@@ -574,6 +612,7 @@ pub fn deform_model(
     let outline_widths = posed_material_outline_widths(model, &native);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
+    let receive_shadows = posed_material_receive_shadows(model, &native);
     let normal_scales = posed_material_normal_scales(model, &native);
     let shadings = posed_material_shadings(model, &native);
     let rim_shapes = posed_material_rim_shapes(model, &native);
@@ -675,6 +714,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| gis.get(index).copied())
                 .unwrap_or_default();
+            let receive_shadow = primitive
+                .material_index
+                .and_then(|index| receive_shadows.get(index).copied())
+                .unwrap_or_default();
             let normal_texture = primitive
                 .material_index
                 .and_then(|index| model.material_normal_textures.get(index).copied().flatten());
@@ -762,6 +805,7 @@ pub fn deform_model(
                 rim_shape,
                 outline_lighting_mix,
                 gi,
+                receive_shadow,
                 normal_texture,
                 normal_scale,
             }
@@ -969,6 +1013,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let outline_width_binds = vrm0_outline_width_binds(document, group);
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let gi_binds = vrm0_gi_binds(document, group);
+        let receive_shadow_binds = vrm0_receive_shadow_binds(document, group);
         let normal_scale_binds = vrm0_normal_scale_binds(document, group);
         let shading_binds = vrm0_shading_binds(document, group);
         let rim_shape_binds = vrm0_rim_shape_binds(document, group);
@@ -986,6 +1031,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_width_binds,
                 outline_lighting_mix_binds,
                 gi_binds,
+                receive_shadow_binds,
                 normal_scale_binds,
                 shading_binds,
                 rim_shape_binds,
@@ -1045,6 +1091,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_width_binds: Vec::new(),
                 outline_lighting_mix_binds: Vec::new(),
                 gi_binds: Vec::new(),
+                receive_shadow_binds: Vec::new(),
                 normal_scale_binds: Vec::new(),
                 shading_binds: Vec::new(),
                 rim_shape_binds: Vec::new(),
@@ -1714,6 +1761,53 @@ pub fn convert_vrm0_gi_equalization(indirect_light_intensity: f32) -> f32 {
     (1.0 - indirect_light_intensity).clamp(0.0, 1.0)
 }
 
+pub const LIGHT_DIR: [f32; 3] = [-0.35, 0.55, 0.75];
+pub const SHADOW_MAP_SIZE: u32 = 512;
+pub const SHADOW_BIAS: f32 = 0.0025;
+
+pub fn light_direction() -> Vec3 {
+    Vec3::from_array(LIGHT_DIR).normalize()
+}
+
+pub fn light_view_proj(meshes: &[DrawMesh]) -> Mat4 {
+    let mut min = Vec3::splat(f32::INFINITY);
+    let mut max = Vec3::splat(f32::NEG_INFINITY);
+    let mut any = false;
+    for mesh in meshes {
+        for vertex in &mesh.vertices {
+            let position = Vec3::from_array(vertex.position);
+            min = min.min(position);
+            max = max.max(position);
+            any = true;
+        }
+    }
+    if !any {
+        min = Vec3::splat(-1.0);
+        max = Vec3::splat(1.0);
+    }
+    let center = (min + max) * 0.5;
+    let radius = ((max - min).length() * 0.5).max(0.5);
+    let light = light_direction();
+    let eye = center + light * (radius * 2.5);
+    let up = if light.y.abs() > 0.95 {
+        Vec3::Z
+    } else {
+        Vec3::Y
+    };
+    let view = Mat4::look_at_rh(eye, center, up);
+    let extent = radius * 1.35;
+    let proj = Mat4::orthographic_rh(-extent, extent, -extent, extent, 0.05, radius * 6.0);
+    proj * view
+}
+
+pub fn receive_shadow_factor(rate: f32, enabled: bool, attenuation: f32) -> f32 {
+    if !enabled {
+        return 1.0;
+    }
+    let rate = rate.clamp(0.0, 1.0);
+    1.0 - rate * (1.0 - attenuation.clamp(0.0, 1.0))
+}
+
 pub fn perturb_normal(
     normal: [f32; 3],
     tangent: [f32; 4],
@@ -2245,6 +2339,67 @@ fn vrm0_gi(item: &Value) -> Option<MaterialGi> {
     })
 }
 
+fn material_receive_shadows(document: &gltf::Document) -> Vec<MaterialReceiveShadow> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if let Some(mtoon) = material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+            {
+                return vrm1_receive_shadow(mtoon);
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(receive) = vrm0_receive_shadow(item) {
+                        return receive;
+                    }
+                }
+            }
+            MaterialReceiveShadow {
+                vrm1,
+                ..MaterialReceiveShadow::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm1_receive_shadow(mtoon: &Value) -> MaterialReceiveShadow {
+    let rate = mtoon.get("receiveShadowRate").and_then(Value::as_f64);
+    MaterialReceiveShadow {
+        rate: rate.unwrap_or(1.0) as f32,
+        enabled: true,
+        vrm1: true,
+    }
+}
+
+fn vrm0_receive_shadow(item: &Value) -> Option<MaterialReceiveShadow> {
+    let rate = item
+        .pointer("/floatProperties/_ReceiveShadowRate")
+        .or_else(|| item.pointer("/floatProperties/ReceiveShadowRate"))
+        .and_then(Value::as_f64)?;
+    Some(MaterialReceiveShadow {
+        rate: rate as f32,
+        enabled: true,
+        vrm1: false,
+    })
+}
+
 fn material_normal_textures(document: &gltf::Document) -> Vec<Option<usize>> {
     let vrm0_props = document
         .extensions()
@@ -2566,6 +2721,36 @@ fn posed_material_gis(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec
         }
     }
     gis
+}
+
+fn posed_material_receive_shadows(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialReceiveShadow> {
+    let mut shadows = model.material_receive_shadows.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.receive_shadow_binds {
+            let Some(slot) = shadows.get_mut(bind.material_index) else {
+                continue;
+            };
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            slot.rate += (bind.target - slot.rate) * weight;
+        }
+    }
+    shadows
 }
 
 fn posed_material_normal_scales(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<f32> {
@@ -3149,6 +3334,41 @@ fn is_gi_property(name: &str) -> bool {
 
 fn is_vrm0_gi_intensity_property(name: &str) -> bool {
     matches!(name, "_IndirectLightIntensity" | "IndirectLightIntensity")
+}
+
+fn vrm0_receive_shadow_binds(
+    document: &gltf::Document,
+    group: &Value,
+) -> Vec<MaterialReceiveShadowBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !matches!(
+            property,
+            "_ReceiveShadowRate" | "ReceiveShadowRate" | "receiveShadowRate"
+        ) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialReceiveShadowBind {
+            material_index,
+            target: raw.clamp(0.0, 1.0),
+        });
+    }
+    binds
 }
 
 fn vrm0_normal_scale_binds(
