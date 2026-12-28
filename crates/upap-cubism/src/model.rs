@@ -274,6 +274,7 @@ fn load_textures(base: &Path, document: &Value) -> Result<Vec<TextureImage>, Str
             width: rgba.width(),
             height: rgba.height(),
             rgba: rgba.into_raw(),
+            sampler: Default::default(),
         });
     }
     Ok(textures)

@@ -19,6 +19,14 @@ struct Uniforms {
 @group(0) @binding(11) var shadow_tex: texture_2d<f32>;
 @group(0) @binding(12) var shadow_samp: sampler;
 @group(0) @binding(13) var receive_shadow_tex: texture_2d<f32>;
+@group(0) @binding(14) var shade_samp: sampler;
+@group(0) @binding(15) var rim_samp: sampler;
+@group(0) @binding(16) var matcap_samp: sampler;
+@group(0) @binding(17) var emission_samp: sampler;
+@group(0) @binding(18) var uv_mask_samp: sampler;
+@group(0) @binding(19) var shading_shift_samp: sampler;
+@group(0) @binding(20) var normal_samp: sampler;
+@group(0) @binding(21) var receive_shadow_samp: sampler;
 
 struct MeshUniforms {
     shading_shift_scale: f32,
@@ -150,7 +158,7 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
     let uv = animated_uv(input);
     let normal = shading_normal(input, uv);
     let light = normalize(uniforms.light_dir.xyz);
-    let shade_mul = textureSample(shade_tex, albedo_samp, uv).rgb;
+    let shade_mul = textureSample(shade_tex, shade_samp, uv).rgb;
     let shade = input.shade * shade_mul;
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     if cutoff_discards(albedo.a) {
@@ -163,11 +171,11 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
         var shading = 0.0;
         if mesh_uniforms.shading_vrm0 > 0.5 {
             let grade = 1.0 - mesh_uniforms.shading_grade_rate
-                * (1.0 - textureSample(shading_shift_tex, albedo_samp, uv).r);
+                * (1.0 - textureSample(shading_shift_tex, shading_shift_samp, uv).r);
             shading = vrm0_mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony, grade, received);
         } else {
             let shift = input.shading_shift
-                + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
+                + textureSample(shading_shift_tex, shading_shift_samp, uv).r * mesh_uniforms.shading_shift_scale;
             shading = mtoon_shading(dot(normal, light), shift, input.shading_toony) * received;
         }
         lighting = vec3<f32>(shading);
@@ -189,17 +197,17 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
         }
         lit = lit + gi * albedo.rgb;
     }
-    let emission_mul = textureSample(emission_tex, albedo_samp, uv).rgb;
+    let emission_mul = textureSample(emission_tex, emission_samp, uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
     let rim_fresnel = select(2.0, max(mesh_uniforms.rim_fresnel, 0.00001), mesh_uniforms.rim_shape_enabled > 0.5);
     let rim_lift = select(0.0, mesh_uniforms.rim_lift, mesh_uniforms.rim_shape_enabled > 0.5);
     let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0) + rim_lift, 0.0, 1.0), rim_fresnel);
-    let rim_mul = textureSample(rim_tex, albedo_samp, uv).rgb;
+    let rim_mul = textureSample(rim_tex, rim_samp, uv).rgb;
     let mix_factor = select(0.0, clamp(mesh_uniforms.rim_lighting_mix, 0.0, 1.0), mesh_uniforms.rim_lighting_mix_enabled > 0.5);
     let rim_lighting = mix(vec3<f32>(1.0), lighting, mix_factor);
     var matcap_sample = vec3<f32>(sphere_matcap(normal));
     if input.matcap_textured > 0.5 {
-        matcap_sample = textureSample(matcap_tex, albedo_samp, sphere_matcap_uv(normal)).rgb;
+        matcap_sample = textureSample(matcap_tex, matcap_samp, sphere_matcap_uv(normal)).rgb;
     }
     let parametric_rim = input.rim * rim_factor;
     let matcap_term = input.matcap * matcap_sample;
@@ -254,7 +262,7 @@ fn rotate_uv(uv: vec2<f32>, angle: f32) -> vec2<f32> {
 }
 
 fn animated_uv(input: VertexOutput) -> vec2<f32> {
-    let mask_sample = textureSample(uv_mask_tex, albedo_samp, input.uv);
+    let mask_sample = textureSample(uv_mask_tex, uv_mask_samp, input.uv);
     let mask = select(mask_sample.r, mask_sample.b, input.uv_mask_blue > 0.5);
     let phase = uniforms.time.x * mask;
     let angle = input.uv_rotation * phase;
@@ -286,7 +294,7 @@ fn shading_normal(input: VertexOutput, uv: vec2<f32>) -> vec3<f32> {
     if mesh_uniforms.normal_enabled < 0.5 {
         return geometric;
     }
-    var sampled = textureSample(normal_tex, albedo_samp, uv).xyz * 2.0 - vec3<f32>(1.0);
+    var sampled = textureSample(normal_tex, normal_samp, uv).xyz * 2.0 - vec3<f32>(1.0);
     sampled = vec3<f32>(sampled.x * mesh_uniforms.normal_scale, sampled.y * mesh_uniforms.normal_scale, sampled.z);
     sampled = normalize(sampled);
     let n = geometric;
@@ -323,7 +331,7 @@ fn receive_shadow_factor(world_pos: vec3<f32>, uv: vec2<f32>) -> f32 {
     if mesh_uniforms.receive_shadow_vrm1 > 0.5 {
         return attenuation;
     }
-    let texture_r = textureSample(receive_shadow_tex, albedo_samp, uv).r;
+    let texture_r = textureSample(receive_shadow_tex, receive_shadow_samp, uv).r;
     let rate = clamp(mesh_uniforms.receive_shadow_rate, 0.0, 1.0) * clamp(texture_r, 0.0, 1.0);
     let mixed = 1.0 - rate * (1.0 - attenuation);
     return attenuation * mixed;
@@ -382,7 +390,7 @@ fn fs_outline(input: VertexOutput, @builtin(front_facing) front_facing: bool) ->
     let uv = animated_uv(input);
     let normal = shading_normal(input, uv);
     let light = normalize(uniforms.light_dir.xyz);
-    let shade_mul = textureSample(shade_tex, albedo_samp, uv).rgb;
+    let shade_mul = textureSample(shade_tex, shade_samp, uv).rgb;
     let shade = input.shade * shade_mul;
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     if cutoff_discards(albedo.a) {
@@ -395,11 +403,11 @@ fn fs_outline(input: VertexOutput, @builtin(front_facing) front_facing: bool) ->
         var shading = 0.0;
         if mesh_uniforms.shading_vrm0 > 0.5 {
             let grade = 1.0 - mesh_uniforms.shading_grade_rate
-                * (1.0 - textureSample(shading_shift_tex, albedo_samp, uv).r);
+                * (1.0 - textureSample(shading_shift_tex, shading_shift_samp, uv).r);
             shading = vrm0_mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony, grade, received);
         } else {
             let shift = input.shading_shift
-                + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
+                + textureSample(shading_shift_tex, shading_shift_samp, uv).r * mesh_uniforms.shading_shift_scale;
             shading = mtoon_shading(dot(normal, light), shift, input.shading_toony) * received;
         }
         lighting = vec3<f32>(shading);
@@ -423,17 +431,17 @@ fn fs_outline(input: VertexOutput, @builtin(front_facing) front_facing: bool) ->
     }
     var surface = lit;
     if mesh_uniforms.outline_vrm1 > 0.5 {
-        let emission_mul = textureSample(emission_tex, albedo_samp, uv).rgb;
+        let emission_mul = textureSample(emission_tex, emission_samp, uv).rgb;
         let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
         let rim_fresnel = select(2.0, max(mesh_uniforms.rim_fresnel, 0.00001), mesh_uniforms.rim_shape_enabled > 0.5);
         let rim_lift = select(0.0, mesh_uniforms.rim_lift, mesh_uniforms.rim_shape_enabled > 0.5);
         let rim_factor = pow(clamp(1.0 - max(dot(normal, view), 0.0) + rim_lift, 0.0, 1.0), rim_fresnel);
-        let rim_mul = textureSample(rim_tex, albedo_samp, uv).rgb;
+        let rim_mul = textureSample(rim_tex, rim_samp, uv).rgb;
         let mix_factor = select(0.0, clamp(mesh_uniforms.rim_lighting_mix, 0.0, 1.0), mesh_uniforms.rim_lighting_mix_enabled > 0.5);
         let rim_lighting = mix(vec3<f32>(1.0), lighting, mix_factor);
         var matcap_sample = vec3<f32>(sphere_matcap(normal));
         if input.matcap_textured > 0.5 {
-            matcap_sample = textureSample(matcap_tex, albedo_samp, sphere_matcap_uv(normal)).rgb;
+            matcap_sample = textureSample(matcap_tex, matcap_samp, sphere_matcap_uv(normal)).rgb;
         }
         let parametric_rim = input.rim * rim_factor;
         let matcap_term = input.matcap * matcap_sample;

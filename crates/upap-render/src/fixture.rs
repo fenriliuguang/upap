@@ -9085,6 +9085,189 @@ fn look_eye_png(color: [u8; 4]) -> Vec<u8> {
     png
 }
 
+pub fn demo_textured_vrm_sampler_omitted_glb() -> Vec<u8> {
+    demo_textured_sampler_glb(false, None, true)
+}
+
+pub fn demo_textured_vrm_sampler_repeat_glb() -> Vec<u8> {
+    demo_textured_sampler_glb(false, Some((10497, 9728)), true)
+}
+
+pub fn demo_textured_vrm_sampler_clamp_glb() -> Vec<u8> {
+    demo_textured_sampler_glb(false, Some((33071, 9728)), true)
+}
+
+pub fn demo_textured_vrm_sampler_mirror_glb() -> Vec<u8> {
+    demo_textured_sampler_glb(false, Some((33648, 9728)), true)
+}
+
+pub fn demo_textured_vrm_sampler_nearest_glb() -> Vec<u8> {
+    demo_textured_sampler_glb(false, Some((10497, 9728)), false)
+}
+
+pub fn demo_textured_vrm_sampler_linear_glb() -> Vec<u8> {
+    demo_textured_sampler_glb(false, Some((10497, 9729)), false)
+}
+
+pub fn demo_textured_vrm1_sampler_omitted_glb() -> Vec<u8> {
+    demo_textured_sampler_glb(true, None, true)
+}
+
+pub fn demo_textured_vrm1_sampler_clamp_glb() -> Vec<u8> {
+    demo_textured_sampler_glb(true, Some((33071, 9728)), true)
+}
+
+pub fn write_demo_textured_vrm_sampler_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_sampler_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_sampler_repeat(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_sampler_repeat_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_sampler_clamp(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_sampler_clamp_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_sampler_mirror(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_sampler_mirror_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_sampler_nearest(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_sampler_nearest_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_sampler_linear(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_sampler_linear_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_sampler_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_sampler_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_sampler_clamp(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_sampler_clamp_glb()).map_err(|err| err.to_string())
+}
+
+fn demo_textured_sampler_glb(vrm1: bool, sampler: Option<(u32, u32)>, tiled: bool) -> Vec<u8> {
+    let png = if tiled {
+        sampler_split_png()
+    } else {
+        sampler_checker_png()
+    };
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = if tiled {
+        [[0.0, 0.0], [2.0, 0.0], [0.0, 1.0], [2.0, 1.0]]
+    } else {
+        [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+    };
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0, "name": "Head" }],
+        "meshes": [{
+            "name": "Face",
+            "primitives": [{
+                "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+                "indices": 3,
+                "material": 0
+            }]
+        }],
+        "materials": [{
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0
+            }
+        }],
+        "textures": [{ "source": 0 }],
+        "images": [{ "bufferView": 4, "mimeType": "image/png" }],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": png_offset, "byteLength": png.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    if let Some((wrap, filter)) = sampler {
+        json["samplers"] = json!([{
+            "wrapS": wrap,
+            "wrapT": wrap,
+            "magFilter": filter,
+            "minFilter": filter
+        }]);
+        json["textures"] = json!([{ "source": 0, "sampler": 0 }]);
+    }
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm"]);
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 Sampler" }
+            }
+        });
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        json["extensions"] = json!({
+            "VRM": { "meta": { "title": "Demo Textured VRM Sampler" } }
+        });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
+fn sampler_split_png() -> Vec<u8> {
+    let mut image = RgbaImage::from_pixel(8, 8, Rgba([232, 72, 64, 255]));
+    for y in 0..8 {
+        for x in 4..8 {
+            image.put_pixel(x, y, Rgba([64, 96, 232, 255]));
+        }
+    }
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode sampler split fixture png");
+    png
+}
+
+fn sampler_checker_png() -> Vec<u8> {
+    let mut image = RgbaImage::from_pixel(2, 2, Rgba([232, 72, 64, 255]));
+    image.put_pixel(1, 0, Rgba([64, 96, 232, 255]));
+    image.put_pixel(0, 1, Rgba([64, 196, 96, 255]));
+    image.put_pixel(1, 1, Rgba([232, 196, 64, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode sampler checker fixture png");
+    png
+}
+
 fn pad4(bin: &mut Vec<u8>) {
     while bin.len() % 4 != 0 {
         bin.push(0);

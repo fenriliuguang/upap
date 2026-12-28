@@ -8,11 +8,12 @@ use upap_render::{
     parse_cull_mode, parse_first_person_flag, parse_look_at_type, parse_outline_color_mode,
     perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix, triangle_culled,
     triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
-    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
-    write_demo_textured_vrm1_blend, write_demo_textured_vrm1_blend_alpha,
-    write_demo_textured_vrm1_blend_leftover, write_demo_textured_vrm1_blend_zwrite,
-    write_demo_textured_vrm1_constraint_aim, write_demo_textured_vrm1_constraint_omitted,
-    write_demo_textured_vrm1_constraint_roll, write_demo_textured_vrm1_constraint_rotation,
+    wrap_tex_coord, write_demo_textured_vrm, write_demo_textured_vrm1,
+    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
+    write_demo_textured_vrm1_blend_alpha, write_demo_textured_vrm1_blend_leftover,
+    write_demo_textured_vrm1_blend_zwrite, write_demo_textured_vrm1_constraint_aim,
+    write_demo_textured_vrm1_constraint_omitted, write_demo_textured_vrm1_constraint_roll,
+    write_demo_textured_vrm1_constraint_rotation,
     write_demo_textured_vrm1_constraint_rotation_zero, write_demo_textured_vrm1_cull,
     write_demo_textured_vrm1_cull_double_sided, write_demo_textured_vrm1_cull_front,
     write_demo_textured_vrm1_cutoff, write_demo_textured_vrm1_cutoff_leftover,
@@ -51,6 +52,7 @@ use upap_render::{
     write_demo_textured_vrm1_rim_lighting_mix_zero, write_demo_textured_vrm1_rim_multiply,
     write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_rim_shape,
     write_demo_textured_vrm1_rim_shape_lifted, write_demo_textured_vrm1_rim_shape_sharp,
+    write_demo_textured_vrm1_sampler_clamp, write_demo_textured_vrm1_sampler_omitted,
     write_demo_textured_vrm1_shade, write_demo_textured_vrm1_shade_multiply,
     write_demo_textured_vrm1_shade_multiply_zero, write_demo_textured_vrm1_shading,
     write_demo_textured_vrm1_shading_base, write_demo_textured_vrm1_shading_shift_texture,
@@ -107,6 +109,9 @@ use upap_render::{
     write_demo_textured_vrm_rim_lighting_mix_full, write_demo_textured_vrm_rim_multiply,
     write_demo_textured_vrm_rim_multiply_zero, write_demo_textured_vrm_rim_shape,
     write_demo_textured_vrm_rim_shape_lifted, write_demo_textured_vrm_rim_shape_sharp,
+    write_demo_textured_vrm_sampler_clamp, write_demo_textured_vrm_sampler_linear,
+    write_demo_textured_vrm_sampler_mirror, write_demo_textured_vrm_sampler_nearest,
+    write_demo_textured_vrm_sampler_omitted, write_demo_textured_vrm_sampler_repeat,
     write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
     write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_shading,
     write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
@@ -121,7 +126,8 @@ use upap_render::{
     BlendMode, ConstraintKind, CullMode, FirstPersonFlag, LookAtRangeMap, LookAtType,
     MaterialBlend, MaterialCull, MaterialCutoff, MaterialOutlineColorMode,
     MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode, OutlineWidthMode,
-    PuppetRenderer, RenderKind, RollAxis, SpringSim, ViewMode, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    PuppetRenderer, RenderKind, RollAxis, SpringSim, TextureFilter, TextureWrap, ViewMode,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -4443,4 +4449,108 @@ fn wgpu_backend_is_preferred_when_an_adapter_exists() {
     let mut renderer = renderer;
     let frame = renderer.render("vrm", &BTreeMap::new(), 160, 120);
     assert_eq!(frame.pixels.len(), 160 * 120);
+}
+
+fn fixture_sampler_path(
+    name: &str,
+    write: fn(&std::path::Path) -> Result<(), String>,
+) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-sampler-{name}.vrm"));
+    write(&path).unwrap();
+    path
+}
+
+#[test]
+fn sampler_wrap_helpers_cover_repeat_clamp_and_mirror() {
+    assert!((wrap_tex_coord(1.25, TextureWrap::Repeat) - 0.25).abs() < 1e-5);
+    assert!((wrap_tex_coord(1.25, TextureWrap::ClampToEdge) - 1.0).abs() < 1e-5);
+    assert!((wrap_tex_coord(1.25, TextureWrap::MirroredRepeat) - 0.75).abs() < 1e-5);
+}
+
+#[test]
+fn gltf_sampler_wrap_and_filter_change_the_textured_frame() {
+    let omitted = fixture_sampler_path("omitted", |path| {
+        write_demo_textured_vrm_sampler_omitted(path)
+    });
+    let repeat = fixture_sampler_path("repeat", |path| {
+        write_demo_textured_vrm_sampler_repeat(path)
+    });
+    let clamp = fixture_sampler_path("clamp", |path| write_demo_textured_vrm_sampler_clamp(path));
+    let mirror = fixture_sampler_path("mirror", |path| {
+        write_demo_textured_vrm_sampler_mirror(path)
+    });
+    let nearest = fixture_sampler_path("nearest", |path| {
+        write_demo_textured_vrm_sampler_nearest(path)
+    });
+    let linear = fixture_sampler_path("linear", |path| {
+        write_demo_textured_vrm_sampler_linear(path)
+    });
+    let omitted_model = load_model(&omitted).unwrap();
+    let repeat_model = load_model(&repeat).unwrap();
+    let clamp_model = load_model(&clamp).unwrap();
+    let nearest_model = load_model(&nearest).unwrap();
+    let linear_model = load_model(&linear).unwrap();
+    assert!(!omitted_model.textures[0].sampler.declared);
+    assert!(repeat_model.textures[0].sampler.declared);
+    assert_eq!(repeat_model.textures[0].sampler.wrap_s, TextureWrap::Repeat);
+    assert_eq!(
+        clamp_model.textures[0].sampler.wrap_s,
+        TextureWrap::ClampToEdge
+    );
+    assert_eq!(
+        nearest_model.textures[0].sampler.mag_filter,
+        TextureFilter::Nearest
+    );
+    assert_eq!(
+        linear_model.textures[0].sampler.mag_filter,
+        TextureFilter::Linear
+    );
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut repeat_renderer = PuppetRenderer::from_model_path(&repeat).unwrap();
+    let mut clamp_renderer = PuppetRenderer::from_model_path(&clamp).unwrap();
+    let mut mirror_renderer = PuppetRenderer::from_model_path(&mirror).unwrap();
+    let mut nearest_renderer = PuppetRenderer::from_model_path(&nearest).unwrap();
+    let mut linear_renderer = PuppetRenderer::from_model_path(&linear).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let repeat_frame =
+        repeat_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let clamp_frame = clamp_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mirror_frame =
+        mirror_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let nearest_frame =
+        nearest_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let linear_frame =
+        linear_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(repeat_frame.checksum(), clamp_frame.checksum());
+    assert_ne!(repeat_frame.checksum(), mirror_frame.checksum());
+    assert_ne!(clamp_frame.checksum(), mirror_frame.checksum());
+    assert_ne!(nearest_frame.checksum(), linear_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), clamp_frame.checksum());
+}
+
+#[test]
+fn vrm1_gltf_sampler_clamp_changes_the_textured_frame() {
+    let omitted = fixture_sampler_path("vrm1-omitted", |path| {
+        write_demo_textured_vrm1_sampler_omitted(path)
+    });
+    let clamp = fixture_sampler_path("vrm1-clamp", |path| {
+        write_demo_textured_vrm1_sampler_clamp(path)
+    });
+    let omitted_model = load_model(&omitted).unwrap();
+    let clamp_model = load_model(&clamp).unwrap();
+    assert!(!omitted_model.textures[0].sampler.declared);
+    assert!(clamp_model.textures[0].sampler.declared);
+    assert_eq!(
+        clamp_model.textures[0].sampler.wrap_s,
+        TextureWrap::ClampToEdge
+    );
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut clamp_renderer = PuppetRenderer::from_model_path(&clamp).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let clamp_frame = clamp_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(omitted_frame.checksum(), clamp_frame.checksum());
 }
