@@ -641,19 +641,31 @@ pub fn write_demo_textured_vrm1_normal_map_zero(path: impl AsRef<Path>) -> Resul
 }
 
 pub fn demo_textured_vrm_receive_shadow_glb() -> Vec<u8> {
-    receive_shadow_glb(false, None)
+    receive_shadow_glb(false, None, None)
 }
 
 pub fn demo_textured_vrm_receive_shadow_full_glb() -> Vec<u8> {
-    receive_shadow_glb(false, Some(1.0))
+    receive_shadow_glb(false, Some(1.0), None)
+}
+
+pub fn demo_textured_vrm_receive_shadow_multiply_glb() -> Vec<u8> {
+    receive_shadow_glb(false, Some(1.0), Some(255))
+}
+
+pub fn demo_textured_vrm_receive_shadow_multiply_zero_glb() -> Vec<u8> {
+    receive_shadow_glb(false, Some(1.0), Some(0))
 }
 
 pub fn demo_textured_vrm1_receive_shadow_glb() -> Vec<u8> {
-    receive_shadow_glb(true, None)
+    receive_shadow_glb(true, None, None)
 }
 
 pub fn demo_textured_vrm1_receive_shadow_zero_glb() -> Vec<u8> {
-    receive_shadow_glb(true, Some(0.0))
+    receive_shadow_glb(true, Some(0.0), None)
+}
+
+pub fn demo_textured_vrm1_receive_shadow_multiply_zero_glb() -> Vec<u8> {
+    receive_shadow_glb(true, None, Some(0))
 }
 
 pub fn write_demo_textured_vrm_receive_shadow(path: impl AsRef<Path>) -> Result<(), String> {
@@ -670,6 +682,27 @@ pub fn write_demo_textured_vrm1_receive_shadow(path: impl AsRef<Path>) -> Result
 
 pub fn write_demo_textured_vrm1_receive_shadow_zero(path: impl AsRef<Path>) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm1_receive_shadow_zero_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_receive_shadow_multiply(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_receive_shadow_multiply_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_receive_shadow_multiply_zero(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_receive_shadow_multiply_zero_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_receive_shadow_multiply_zero(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_receive_shadow_multiply_zero_glb())
         .map_err(|err| err.to_string())
 }
 
@@ -4872,8 +4905,9 @@ fn normal_map_glb(vrm1: bool, scale: Option<f32>) -> Vec<u8> {
     pack_glb(&json.to_string(), &bin)
 }
 
-fn receive_shadow_glb(vrm1: bool, rate: Option<f32>) -> Vec<u8> {
+fn receive_shadow_glb(vrm1: bool, rate: Option<f32>, texture: Option<u8>) -> Vec<u8> {
     let png = face_png();
+    let multiply = texture.map(receive_shadow_multiply_png);
     let mut bin = Vec::new();
     // Receiver sits on z=0. The occluder is closer to the light, so its
     // shadow lands on a visible part of the receiver.
@@ -4916,6 +4950,11 @@ fn receive_shadow_glb(vrm1: bool, rate: Option<f32>) -> Vec<u8> {
     let png_offset = bin.len();
     bin.extend_from_slice(&png);
     pad4(&mut bin);
+    let multiply_offset = bin.len();
+    if let Some(multiply) = &multiply {
+        bin.extend_from_slice(multiply);
+        pad4(&mut bin);
+    }
 
     let mut json = json!({
         "asset": { "version": "2.0", "generator": "upap-render-fixture-receive-shadow" },
@@ -4975,6 +5014,21 @@ fn receive_shadow_glb(vrm1: bool, rate: Option<f32>) -> Vec<u8> {
         ],
         "buffers": [{ "byteLength": bin.len() }]
     });
+    if let Some(multiply) = &multiply {
+        json["textures"] = json!([{ "source": 0 }, { "source": 1 }]);
+        json["images"] = json!([
+            { "bufferView": 7, "mimeType": "image/png" },
+            { "bufferView": 8, "mimeType": "image/png" }
+        ]);
+        json["bufferViews"]
+            .as_array_mut()
+            .expect("receive shadow buffer views")
+            .push(json!({
+                "buffer": 0,
+                "byteOffset": multiply_offset,
+                "byteLength": multiply.len()
+            }));
+    }
     if vrm1 {
         json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon"]);
         let mut mtoon = json!({
@@ -4986,6 +5040,11 @@ fn receive_shadow_glb(vrm1: bool, rate: Option<f32>) -> Vec<u8> {
             // VRMC_materials_mtoon 1.0 has no receive-shadow field. Keep a
             // leftover key so tests can confirm playback ignores it.
             mtoon["receiveShadowRate"] = json!(receive_rate);
+        }
+        if texture.is_some() {
+            // VRMC_materials_mtoon 1.0 has no receive-shadow texture. Keep a
+            // leftover key so tests can confirm playback ignores it.
+            mtoon["receiveShadowTexture"] = json!({ "index": 1 });
         }
         json["materials"][0]["extensions"] = json!({
             "VRMC_materials_mtoon": mtoon
@@ -5011,17 +5070,23 @@ fn receive_shadow_glb(vrm1: bool, rate: Option<f32>) -> Vec<u8> {
         if let Some(receive_rate) = rate {
             floats["_ReceiveShadowRate"] = json!(receive_rate);
         }
+        let mut material = json!({
+            "name": "FaceMat",
+            "shader": "VRM/MToon",
+            "floatProperties": floats,
+            "vectorProperties": {
+                "_ShadeColor": [0.18, 0.22, 0.55, 1.0]
+            }
+        });
+        if texture.is_some() {
+            material["textureProperties"] = json!({
+                "_ReceiveShadowTexture": 1
+            });
+        }
         json["extensions"] = json!({
             "VRM": {
                 "meta": { "title": "Demo Textured VRM Receive Shadow" },
-                "materialProperties": [{
-                    "name": "FaceMat",
-                    "shader": "VRM/MToon",
-                    "floatProperties": floats,
-                    "vectorProperties": {
-                        "_ShadeColor": [0.18, 0.22, 0.55, 1.0]
-                    }
-                }],
+                "materialProperties": [material],
                 "blendShapeMaster": {
                     "blendShapeGroups": [
                         { "name": "A", "presetName": "a", "binds": [{ "mesh": 0, "index": 0, "weight": 100 }] },
@@ -5044,6 +5109,15 @@ fn receive_shadow_glb(vrm1: bool, rate: Option<f32>) -> Vec<u8> {
         });
     }
     pack_glb(&json.to_string(), &bin)
+}
+
+fn receive_shadow_multiply_png(value: u8) -> Vec<u8> {
+    let image = RgbaImage::from_pixel(8, 8, Rgba([value, value, value, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode receive shadow multiply png");
+    png
 }
 
 fn normal_map_png() -> Vec<u8> {

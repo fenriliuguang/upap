@@ -203,6 +203,7 @@ pub struct MaterialReceiveShadow {
     pub rate: f32,
     pub enabled: bool,
     pub vrm1: bool,
+    pub texture: Option<usize>,
 }
 
 impl Default for MaterialReceiveShadow {
@@ -211,6 +212,7 @@ impl Default for MaterialReceiveShadow {
             rate: 0.0,
             enabled: false,
             vrm1: false,
+            texture: None,
         }
     }
 }
@@ -1800,6 +1802,10 @@ pub fn light_view_proj(meshes: &[DrawMesh]) -> Mat4 {
     proj * view
 }
 
+pub fn vrm0_receive_shadow_rate(rate: f32, texture_r: f32) -> f32 {
+    rate.clamp(0.0, 1.0) * texture_r.clamp(0.0, 1.0)
+}
+
 pub fn receive_shadow_factor(rate: f32, enabled: bool, attenuation: f32, vrm1: bool) -> f32 {
     if !enabled {
         return 1.0;
@@ -2381,7 +2387,7 @@ fn material_receive_shadows(document: &gltf::Document) -> Vec<MaterialReceiveSha
                     if !item_name.eq_ignore_ascii_case(name) {
                         continue;
                     }
-                    if let Some(receive) = vrm0_receive_shadow(item) {
+                    if let Some(receive) = vrm0_receive_shadow(document, item) {
                         return receive;
                     }
                 }
@@ -2399,18 +2405,25 @@ fn vrm1_receive_shadow() -> MaterialReceiveShadow {
         rate: 1.0,
         enabled: true,
         vrm1: true,
+        texture: None,
     }
 }
 
-fn vrm0_receive_shadow(item: &Value) -> Option<MaterialReceiveShadow> {
+fn vrm0_receive_shadow(document: &gltf::Document, item: &Value) -> Option<MaterialReceiveShadow> {
     let rate = item
         .pointer("/floatProperties/_ReceiveShadowRate")
         .or_else(|| item.pointer("/floatProperties/ReceiveShadowRate"))
         .and_then(Value::as_f64)?;
+    let texture = item
+        .pointer("/textureProperties/_ReceiveShadowTexture")
+        .or_else(|| item.pointer("/textureProperties/ReceiveShadowTexture"))
+        .and_then(Value::as_u64)
+        .and_then(|index| texture_source_index(document, index as usize));
     Some(MaterialReceiveShadow {
         rate: rate as f32,
         enabled: true,
         vrm1: false,
+        texture,
     })
 }
 
