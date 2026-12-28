@@ -10219,6 +10219,261 @@ fn pad4(bin: &mut Vec<u8>) {
     }
 }
 
+#[derive(Clone, Copy)]
+enum TextureTransformFixture {
+    Omitted,
+    Offset,
+    Identity,
+    Rotate,
+    Leftover,
+}
+
+pub fn demo_textured_vrm_texture_transform_omitted_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(false, TextureTransformFixture::Omitted)
+}
+
+pub fn demo_textured_vrm_texture_transform_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(false, TextureTransformFixture::Offset)
+}
+
+pub fn demo_textured_vrm_texture_transform_identity_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(false, TextureTransformFixture::Identity)
+}
+
+pub fn demo_textured_vrm_texture_transform_rotate_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(false, TextureTransformFixture::Rotate)
+}
+
+pub fn demo_textured_vrm_texture_transform_leftover_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(false, TextureTransformFixture::Leftover)
+}
+
+pub fn demo_textured_vrm1_texture_transform_omitted_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(true, TextureTransformFixture::Omitted)
+}
+
+pub fn demo_textured_vrm1_texture_transform_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(true, TextureTransformFixture::Offset)
+}
+
+pub fn demo_textured_vrm1_texture_transform_identity_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(true, TextureTransformFixture::Identity)
+}
+
+pub fn demo_textured_vrm1_texture_transform_rotate_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(true, TextureTransformFixture::Rotate)
+}
+
+pub fn demo_textured_vrm1_texture_transform_leftover_glb() -> Vec<u8> {
+    demo_textured_texture_transform_glb(true, TextureTransformFixture::Leftover)
+}
+
+pub fn write_demo_textured_vrm_texture_transform_omitted(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texture_transform_omitted_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_texture_transform(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texture_transform_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_texture_transform_identity(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texture_transform_identity_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_texture_transform_rotate(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texture_transform_rotate_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_texture_transform_leftover(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texture_transform_leftover_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_texture_transform_omitted(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texture_transform_omitted_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_texture_transform(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texture_transform_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_texture_transform_identity(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texture_transform_identity_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_texture_transform_rotate(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texture_transform_rotate_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_texture_transform_leftover(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texture_transform_leftover_glb())
+        .map_err(|err| err.to_string())
+}
+
+fn demo_textured_texture_transform_glb(vrm1: bool, kind: TextureTransformFixture) -> Vec<u8> {
+    let png = sampler_split_png();
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-texture-transform" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0, "name": "Head" }],
+        "meshes": [{
+            "name": "Face",
+            "primitives": [{
+                "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+                "indices": 3,
+                "material": 0
+            }]
+        }],
+        "materials": [{
+            "name": "FaceMat",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0
+            }
+        }],
+        "textures": [{ "source": 0 }],
+        "images": [{ "bufferView": 4, "mimeType": "image/png" }],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": png_offset, "byteLength": png.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    match kind {
+        TextureTransformFixture::Offset => {
+            json["extensionsUsed"] = json!(["KHR_texture_transform"]);
+            json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"] = json!({
+                "KHR_texture_transform": { "offset": [0.5, 0.0] }
+            });
+        }
+        TextureTransformFixture::Identity => {
+            json["extensionsUsed"] = json!(["KHR_texture_transform"]);
+            json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"] = json!({
+                "KHR_texture_transform": {
+                    "offset": [0.0, 0.0],
+                    "rotation": 0.0,
+                    "scale": [1.0, 1.0]
+                }
+            });
+        }
+        TextureTransformFixture::Rotate => {
+            json["extensionsUsed"] = json!(["KHR_texture_transform"]);
+            json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"] = json!({
+                "KHR_texture_transform": { "rotation": 1.2 }
+            });
+        }
+        TextureTransformFixture::Omitted | TextureTransformFixture::Leftover => {}
+    }
+    if vrm1 {
+        let mut used = json
+            .get("extensionsUsed")
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        if let Some(items) = used.as_array_mut() {
+            items.push(json!("VRMC_vrm"));
+            items.push(json!("KHR_materials_unlit"));
+        }
+        json["extensionsUsed"] = used;
+        json["materials"][0]["extensions"] = json!({ "KHR_materials_unlit": {} });
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 Texture Transform" }
+            }
+        });
+        if matches!(kind, TextureTransformFixture::Leftover) {
+            json["extensionsUsed"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!("VRM"));
+            json["extensions"]["VRM"] = json!({
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "shader": "VRM/MToon",
+                    "vectorProperties": { "_MainTex_ST": [1.0, 1.0, 0.5, 0.0] }
+                }]
+            });
+        }
+    } else {
+        let mut used = json
+            .get("extensionsUsed")
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        if let Some(items) = used.as_array_mut() {
+            items.push(json!("VRM"));
+        }
+        json["extensionsUsed"] = used;
+        let mut vector_properties = json!({});
+        if matches!(kind, TextureTransformFixture::Leftover) {
+            vector_properties["_MainTex_ST"] = json!([1.0, 1.0, 0.5, 0.0]);
+        }
+        json["extensions"] = json!({
+            "VRM": {
+                "meta": { "title": "Demo Textured VRM Texture Transform" },
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "shader": "VRM/UnlitTexture",
+                    "vectorProperties": vector_properties
+                }]
+            }
+        });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
 fn pack_glb(json: &str, bin: &[u8]) -> Vec<u8> {
     let mut json_bytes = json.as_bytes().to_vec();
     while json_bytes.len() % 4 != 0 {

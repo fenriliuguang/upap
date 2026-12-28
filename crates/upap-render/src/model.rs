@@ -339,6 +339,39 @@ impl MaterialMetallicRoughness {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialTextureTransform {
+    pub offset: [f32; 2],
+    pub rotation: f32,
+    pub scale: [f32; 2],
+    pub enabled: bool,
+}
+
+impl Default for MaterialTextureTransform {
+    fn default() -> Self {
+        Self {
+            offset: [0.0, 0.0],
+            rotation: 0.0,
+            scale: [1.0, 1.0],
+            enabled: false,
+        }
+    }
+}
+
+/// glTF `KHR_texture_transform`: scale, then rotate counter-clockwise around the
+/// origin, then translate. Identity values leave the UV unchanged.
+pub fn apply_texture_transform(uv: [f32; 2], transform: MaterialTextureTransform) -> [f32; 2] {
+    if !transform.enabled {
+        return uv;
+    }
+    let scaled = [uv[0] * transform.scale[0], uv[1] * transform.scale[1]];
+    let (sin, cos) = transform.rotation.sin_cos();
+    [
+        cos * scaled[0] - sin * scaled[1] + transform.offset[0],
+        sin * scaled[0] + cos * scaled[1] + transform.offset[1],
+    ]
+}
+
 /// glTF metallic-roughness: `metallic = metallicFactor * B`, `roughness = roughnessFactor * G`.
 pub fn metallic_roughness_values(
     sampled_g: f32,
@@ -948,6 +981,7 @@ pub struct ModelAsset {
     pub material_unlits: Vec<MaterialUnlit>,
     pub material_occlusions: Vec<MaterialOcclusion>,
     pub material_metallic_roughnesses: Vec<MaterialMetallicRoughness>,
+    pub material_texture_transforms: Vec<MaterialTextureTransform>,
     pub material_cutoffs: Vec<MaterialCutoff>,
     pub material_blends: Vec<MaterialBlend>,
     pub material_render_queues: Vec<MaterialRenderQueue>,
@@ -1132,6 +1166,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_unlits: material_unlits(&document),
         material_occlusions: material_occlusions(&document),
         material_metallic_roughnesses: material_metallic_roughnesses(&document, path),
+        material_texture_transforms: material_texture_transforms(&document),
         material_cutoffs: material_cutoffs(&document),
         material_blends: material_blends(&document),
         material_render_queues: material_render_queues(&document),
@@ -1352,6 +1387,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| model.material_metallic_roughnesses.get(index).copied())
                 .unwrap_or_default();
+            let texture_transform = primitive
+                .material_index
+                .and_then(|index| model.material_texture_transforms.get(index).copied())
+                .unwrap_or_default();
             let cutoff = primitive
                 .material_index
                 .and_then(|index| cutoffs.get(index).copied())
@@ -1402,9 +1441,10 @@ pub fn deform_model(
                 pos = rotation.transform_point3(pos);
                 normal = rotation.transform_vector3(normal).normalize_or_zero();
                 tangent = transform_tangent(rotation, tangent);
+                let transformed = apply_texture_transform(primitive.uvs[index], texture_transform);
                 let uv = [
-                    primitive.uvs[index][0] * uv_scale[0] + uv_offset[0],
-                    primitive.uvs[index][1] * uv_scale[1] + uv_offset[1],
+                    transformed[0] * uv_scale[0] + uv_offset[0],
+                    transformed[1] * uv_scale[1] + uv_offset[1],
                 ];
                 let animated_uv = animate_uv(
                     uv,
@@ -3369,6 +3409,83 @@ fn material_metallic_roughnesses(
             }
         })
         .collect()
+}
+
+fn material_texture_transforms(document: &gltf::Document) -> Vec<MaterialTextureTransform> {
+    // glTF KHR_texture_transform is a textureInfo extension. Playback applies
+    // the first declared transform on the material maps to TEXCOORD_0, then
+    // expression UV binds and UV animation. TEXCOORD_1 stays unread. VRM 0.x
+    // leftover _MainTex_ST rest keys and VRM 1.0 leftover MToon UV keys are
+    // ignored.
+    document
+        .materials()
+        .map(|material| material_texture_transform(&material))
+        .collect()
+}
+
+fn material_texture_transform(material: &gltf::Material<'_>) -> MaterialTextureTransform {
+    let pbr = material.pbr_metallic_roughness();
+    if let Some(transform) = pbr
+        .base_color_texture()
+        .as_ref()
+        .and_then(texture_transform_from_info)
+    {
+        return transform;
+    }
+    if let Some(transform) = pbr
+        .metallic_roughness_texture()
+        .as_ref()
+        .and_then(texture_transform_from_info)
+    {
+        return transform;
+    }
+    if let Some(transform) = material
+        .emissive_texture()
+        .as_ref()
+        .and_then(texture_transform_from_info)
+    {
+        return transform;
+    }
+    if let Some(transform) = material
+        .normal_texture()
+        .as_ref()
+        .and_then(|info| texture_transform_from_extensions(info.extensions()))
+    {
+        return transform;
+    }
+    if let Some(transform) = material
+        .occlusion_texture()
+        .as_ref()
+        .and_then(|info| texture_transform_from_extensions(info.extensions()))
+    {
+        return transform;
+    }
+    MaterialTextureTransform::default()
+}
+
+fn texture_transform_from_info(info: &gltf::texture::Info<'_>) -> Option<MaterialTextureTransform> {
+    let transform = info.texture_transform()?;
+    Some(MaterialTextureTransform {
+        offset: transform.offset(),
+        rotation: transform.rotation(),
+        scale: transform.scale(),
+        enabled: true,
+    })
+}
+
+fn texture_transform_from_extensions(
+    extensions: Option<&serde_json::Map<String, Value>>,
+) -> Option<MaterialTextureTransform> {
+    let transform = extensions?.get("KHR_texture_transform")?;
+    Some(MaterialTextureTransform {
+        offset: vec2_from_value(transform.get("offset")).unwrap_or([0.0, 0.0]),
+        rotation: transform
+            .get("rotation")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0) as f32,
+        scale: vec2_from_value(transform.get("scale")).unwrap_or([1.0, 1.0]),
+        enabled: true,
+    })
 }
 
 fn declared_metallic_roughness_factors(path: &Path) -> Vec<bool> {
