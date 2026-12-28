@@ -160,6 +160,7 @@ pub fn render_meshes(
                         normal_scale: mesh.normal_scale,
                         cutoff: mesh.cutoff,
                         blend: mesh.blend,
+                        unlit: mesh.unlit.enabled,
                         time,
                     },
                     a,
@@ -210,6 +211,7 @@ struct RasterCtx<'a> {
     normal_scale: f32,
     cutoff: MaterialCutoff,
     blend: MaterialBlend,
+    unlit: bool,
     time: f32,
 }
 
@@ -245,6 +247,7 @@ fn raster_triangle(
     let normal_scale = ctx.normal_scale;
     let cutoff = ctx.cutoff;
     let blend = ctx.blend;
+    let unlit = ctx.unlit;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -331,6 +334,19 @@ fn raster_triangle(
                 + Vec3::from_array(b.position) * b1
                 + Vec3::from_array(c.position) * b2;
             if albedo.w < 0.05 {
+                continue;
+            }
+            if unlit {
+                let shaded = [
+                    (albedo.x * 255.0).clamp(0.0, 255.0) as u8,
+                    (albedo.y * 255.0).clamp(0.0, 255.0) as u8,
+                    (albedo.z * 255.0).clamp(0.0, 255.0) as u8,
+                ];
+                frame.pixels[index] = if blend_is_transparent(blend) {
+                    blend_pixel(frame.pixels[index], shaded, albedo.w)
+                } else {
+                    rgb(shaded[0], shaded[1], shaded[2])
+                };
                 continue;
             }
             let received = sample_receive_shadow(
