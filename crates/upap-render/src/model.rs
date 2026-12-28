@@ -108,6 +108,7 @@ pub struct MeshPrimitive {
     pub normals: Vec<[f32; 3]>,
     pub tangents: Vec<[f32; 4]>,
     pub uvs: Vec<[f32; 2]>,
+    pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub morphs: Vec<MorphTarget>,
     pub texture: Option<usize>,
@@ -1295,12 +1296,17 @@ pub fn deform_model(
                     time,
                     sample_uv_animation_mask(&model.textures, uv_animation, uv),
                 );
+                let vertex_color = primitive
+                    .colors
+                    .get(index)
+                    .copied()
+                    .unwrap_or([1.0, 1.0, 1.0, 1.0]);
                 vertices.push(DrawVertex {
                     position: pos.to_array(),
                     normal: normal.to_array(),
                     tangent,
                     uv,
-                    color,
+                    color: multiply_rgba(color, vertex_color),
                     emission,
                     shade,
                     rim,
@@ -1407,6 +1413,7 @@ fn load_primitive(
     } else {
         vec![[0.0, 0.0]; positions.len()]
     };
+    let colors = load_vertex_colors(&reader, positions.len());
     let indices = if let Some(iter) = reader.read_indices() {
         iter.into_u32().collect::<Vec<_>>()
     } else {
@@ -1452,6 +1459,7 @@ fn load_primitive(
         normals,
         tangents,
         uvs,
+        colors,
         indices,
         morphs,
         texture,
@@ -1459,6 +1467,34 @@ fn load_primitive(
         base_color: pbr.base_color_factor(),
         skin,
     })
+}
+
+fn load_vertex_colors<'a, 's, F>(
+    reader: &gltf::mesh::Reader<'a, 's, F>,
+    vertex_count: usize,
+) -> Vec<[f32; 4]>
+where
+    F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
+{
+    // glTF COLOR_0 multiplies the material base color. COLOR_1 and later sets
+    // are ignored. Meshes that omit COLOR_0 keep the previous white vertex color.
+    let Some(iter) = reader.read_colors(0) else {
+        return vec![[1.0, 1.0, 1.0, 1.0]; vertex_count];
+    };
+    let colors = iter.into_rgba_f32().collect::<Vec<_>>();
+    if colors.len() != vertex_count {
+        return vec![[1.0, 1.0, 1.0, 1.0]; vertex_count];
+    }
+    colors
+}
+
+pub fn multiply_rgba(left: [f32; 4], right: [f32; 4]) -> [f32; 4] {
+    [
+        left[0] * right[0],
+        left[1] * right[1],
+        left[2] * right[2],
+        left[3] * right[3],
+    ]
 }
 
 fn load_skin_weights<'a, 's, F>(

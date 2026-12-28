@@ -9323,6 +9323,249 @@ pub fn write_demo_textured_vrm1_unlit_leftover(path: impl AsRef<Path>) -> Result
     std::fs::write(path, demo_textured_vrm1_unlit_leftover_glb()).map_err(|err| err.to_string())
 }
 
+#[derive(Clone, Copy)]
+enum Color0Fixture {
+    Omitted,
+    White,
+    Tint,
+    Vec3,
+    Leftover,
+}
+
+pub fn demo_textured_vrm_color0_omitted_glb() -> Vec<u8> {
+    demo_textured_color0_glb(false, Color0Fixture::Omitted)
+}
+
+pub fn demo_textured_vrm_color0_white_glb() -> Vec<u8> {
+    demo_textured_color0_glb(false, Color0Fixture::White)
+}
+
+pub fn demo_textured_vrm_color0_glb() -> Vec<u8> {
+    demo_textured_color0_glb(false, Color0Fixture::Tint)
+}
+
+pub fn demo_textured_vrm_color0_vec3_glb() -> Vec<u8> {
+    demo_textured_color0_glb(false, Color0Fixture::Vec3)
+}
+
+pub fn demo_textured_vrm_color0_leftover_glb() -> Vec<u8> {
+    demo_textured_color0_glb(false, Color0Fixture::Leftover)
+}
+
+pub fn demo_textured_vrm1_color0_omitted_glb() -> Vec<u8> {
+    demo_textured_color0_glb(true, Color0Fixture::Omitted)
+}
+
+pub fn demo_textured_vrm1_color0_white_glb() -> Vec<u8> {
+    demo_textured_color0_glb(true, Color0Fixture::White)
+}
+
+pub fn demo_textured_vrm1_color0_glb() -> Vec<u8> {
+    demo_textured_color0_glb(true, Color0Fixture::Tint)
+}
+
+pub fn demo_textured_vrm1_color0_vec3_glb() -> Vec<u8> {
+    demo_textured_color0_glb(true, Color0Fixture::Vec3)
+}
+
+pub fn demo_textured_vrm1_color0_leftover_glb() -> Vec<u8> {
+    demo_textured_color0_glb(true, Color0Fixture::Leftover)
+}
+
+pub fn write_demo_textured_vrm_color0_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_color0_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_color0_white(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_color0_white_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_color0(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_color0_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_color0_vec3(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_color0_vec3_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_color0_leftover(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_color0_leftover_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_color0_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_color0_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_color0_white(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_color0_white_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_color0(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_color0_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_color0_vec3(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_color0_vec3_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_color0_leftover(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_color0_leftover_glb()).map_err(|err| err.to_string())
+}
+
+fn demo_textured_color0_glb(vrm1: bool, kind: Color0Fixture) -> Vec<u8> {
+    let png = unlit_png();
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let white = [[1.0, 1.0, 1.0, 1.0]; 4];
+    let tint = [[1.0, 0.18, 0.18, 1.0]; 4];
+    let tint_rgb = [[1.0, 0.18, 0.18]; 4];
+    let leftover = [[0.1, 0.9, 0.2, 1.0]; 4];
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    let color_offset = match kind {
+        Color0Fixture::Omitted => None,
+        Color0Fixture::White => Some(push_f32s(&mut bin, white.iter().flatten().copied())),
+        Color0Fixture::Tint => Some(push_f32s(&mut bin, tint.iter().flatten().copied())),
+        Color0Fixture::Leftover => None,
+        Color0Fixture::Vec3 => Some(push_f32s(&mut bin, tint_rgb.iter().flatten().copied())),
+    };
+    let leftover_offset = if matches!(kind, Color0Fixture::Leftover) {
+        Some(push_f32s(&mut bin, leftover.iter().flatten().copied()))
+    } else {
+        None
+    };
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+
+    let mut attributes = json!({ "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 });
+    let mut accessors = vec![
+        json!({ "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] }),
+        json!({ "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" }),
+        json!({ "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" }),
+        json!({ "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" }),
+    ];
+    let mut buffer_views = vec![
+        json!({ "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 }),
+    ];
+    if let Some(offset) = color_offset {
+        let accessor_index = accessors.len();
+        attributes["COLOR_0"] = json!(accessor_index);
+        if matches!(kind, Color0Fixture::Vec3) {
+            accessors.push(json!({
+                "bufferView": buffer_views.len(),
+                "componentType": 5126,
+                "count": 4,
+                "type": "VEC3"
+            }));
+            buffer_views.push(json!({
+                "buffer": 0,
+                "byteOffset": offset,
+                "byteLength": 48,
+                "target": 34962
+            }));
+        } else {
+            accessors.push(json!({
+                "bufferView": buffer_views.len(),
+                "componentType": 5126,
+                "count": 4,
+                "type": "VEC4"
+            }));
+            buffer_views.push(json!({
+                "buffer": 0,
+                "byteOffset": offset,
+                "byteLength": 64,
+                "target": 34962
+            }));
+        }
+    }
+    if let Some(offset) = leftover_offset {
+        attributes["COLOR_1"] = json!(accessors.len());
+        accessors.push(json!({
+            "bufferView": buffer_views.len(),
+            "componentType": 5126,
+            "count": 4,
+            "type": "VEC4"
+        }));
+        buffer_views.push(json!({
+            "buffer": 0,
+            "byteOffset": offset,
+            "byteLength": 64,
+            "target": 34962
+        }));
+    }
+    let image_view = buffer_views.len();
+    buffer_views.push(json!({
+        "buffer": 0,
+        "byteOffset": png_offset,
+        "byteLength": png.len()
+    }));
+
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-color0" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0, "name": "Head" }],
+        "meshes": [{
+            "name": "Face",
+            "primitives": [{
+                "attributes": attributes,
+                "indices": 3,
+                "material": 0
+            }]
+        }],
+        "materials": [{
+            "name": "FaceMat",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0
+            }
+        }],
+        "textures": [{ "source": 0 }],
+        "images": [{ "bufferView": image_view, "mimeType": "image/png" }],
+        "accessors": accessors,
+        "bufferViews": buffer_views,
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm"]);
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 COLOR_0" }
+            }
+        });
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        json["extensions"] = json!({
+            "VRM": {
+                "meta": { "title": "Demo Textured VRM COLOR_0" },
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "shader": "VRM/MToon"
+                }]
+            }
+        });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
 fn demo_textured_unlit_glb(vrm1: bool, kind: UnlitFixture) -> Vec<u8> {
     let png = unlit_png();
     let mut bin = Vec::new();
