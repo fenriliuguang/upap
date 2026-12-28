@@ -34,6 +34,7 @@ struct MeshUniforms {
     outline_lighting_mix_enabled: f32,
     outline_vrm1: f32,
     outline_color: vec3<f32>,
+    _outline_color_pad: f32,
     gi_equalization: f32,
     gi_enabled: f32,
     normal_scale: f32,
@@ -43,6 +44,13 @@ struct MeshUniforms {
     receive_shadow_vrm1: f32,
     light_color_attenuation: f32,
     light_color_attenuation_enabled: f32,
+    cull_mode: f32,
+    cull_enabled: f32,
+    outline_cull_mode: f32,
+    outline_cull_enabled: f32,
+    _pad: f32,
+    _pad2: f32,
+    _pad3: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -113,8 +121,24 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     return output;
 }
 
+fn cull_discards(front_facing: bool, mode: f32, enabled: f32) -> bool {
+    if enabled < 0.5 {
+        return false;
+    }
+    if mode < 0.5 {
+        return false;
+    }
+    if mode < 1.5 {
+        return front_facing;
+    }
+    return !front_facing;
+}
+
 @fragment
-fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
+    if cull_discards(front_facing, mesh_uniforms.cull_mode, mesh_uniforms.cull_enabled) {
+        discard;
+    }
     let uv = animated_uv(input);
     let normal = shading_normal(input, uv);
     let light = normalize(uniforms.light_dir.xyz);
@@ -335,7 +359,10 @@ fn vs_outline(input: VertexInput) -> VertexOutput {
 }
 
 @fragment
-fn fs_outline(input: VertexOutput) -> @location(0) vec4<f32> {
+fn fs_outline(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
+    if cull_discards(front_facing, mesh_uniforms.outline_cull_mode, mesh_uniforms.outline_cull_enabled) {
+        discard;
+    }
     let uv = animated_uv(input);
     let normal = shading_normal(input, uv);
     let light = normalize(uniforms.light_dir.xyz);
