@@ -2412,6 +2412,17 @@ fn frame_center_rgb(frame: &upap_render::Frame) -> (u32, u32, u32) {
     ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff)
 }
 
+fn frame_has_model_pixels(frame: &upap_render::Frame) -> bool {
+    // CPU mesh clear is 0x00101018. wgpu writes the same linear clear into an
+    // sRGB target, which reads back as 0x00474756.
+    const CPU_CLEAR: u32 = 0x0010_1018;
+    const WGPU_CLEAR: u32 = 0x0047_4756;
+    frame
+        .pixels
+        .iter()
+        .any(|pixel| *pixel != CPU_CLEAR && *pixel != WGPU_CLEAR)
+}
+
 #[test]
 fn vrm_blend_zwrite_casts_shadow() {
     let transparent = fixture_blend_shadow_transparent_path("draw");
@@ -2831,21 +2842,17 @@ fn vrm_first_person_offset_changes_the_first_person_frame() {
     let leftover_first =
         leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let z_first = z_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
-    let background = 0x0010_1018;
     assert_eq!(mapped_third.checksum(), omitted_third.checksum());
     assert_ne!(mapped_first.checksum(), omitted_first.checksum());
     assert_ne!(omitted_first.checksum(), omitted_third.checksum());
     assert_eq!(leftover_first.checksum(), omitted_first.checksum());
     assert_ne!(z_first.checksum(), omitted_first.checksum());
     assert!(
-        omitted_first
-            .pixels
-            .iter()
-            .any(|pixel| *pixel != background),
+        frame_has_model_pixels(&omitted_first),
         "VRM 0.x first-person playback should see the -Z facing mesh"
     );
     assert!(
-        z_first.pixels.iter().any(|pixel| *pixel != background),
+        frame_has_model_pixels(&z_first),
         "VRM 0.x non-zero Z offset should still see the mesh"
     );
 
@@ -2854,7 +2861,7 @@ fn vrm_first_person_offset_changes_the_first_person_frame() {
     auto_renderer.set_view(ViewMode::FirstPerson);
     let auto_first = auto_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert!(
-        auto_first.pixels.iter().any(|pixel| *pixel != background),
+        frame_has_model_pixels(&auto_first),
         "VRM 0.x first-person Auto should still see the remaining body"
     );
 }
@@ -2898,12 +2905,8 @@ fn vrm1_first_person_offset_uses_look_at_origin() {
     assert_ne!(mapped_first.checksum(), omitted_first.checksum());
     assert_ne!(omitted_first.checksum(), omitted_third.checksum());
     assert_eq!(leftover_first.checksum(), omitted_first.checksum());
-    let background = 0x0010_1018;
     assert!(
-        omitted_first
-            .pixels
-            .iter()
-            .any(|pixel| *pixel != background),
+        frame_has_model_pixels(&omitted_first),
         "VRM 1.0 first-person playback should see the +Z facing mesh"
     );
 
@@ -2912,7 +2915,7 @@ fn vrm1_first_person_offset_uses_look_at_origin() {
     auto_renderer.set_view(ViewMode::FirstPerson);
     let auto_first = auto_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert!(
-        auto_first.pixels.iter().any(|pixel| *pixel != background),
+        frame_has_model_pixels(&auto_first),
         "VRM 1.0 first-person Auto should still see the remaining body"
     );
 }

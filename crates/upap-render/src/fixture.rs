@@ -7535,12 +7535,40 @@ fn first_person_meshes_glb(
         [-0.7, -0.9, face_z],
         [0.7, -0.9, face_z],
     ];
-    let back_pos: [[f32; 3]; 4] = [
-        [-0.85, 0.95, 0.0],
-        [0.85, 0.95, 0.0],
-        [-0.85, -0.95, 0.0],
-        [0.85, -0.95, 0.0],
-    ];
+    let body_z = if skinned {
+        if vrm1 {
+            0.16
+        } else {
+            -0.16
+        }
+    } else {
+        0.0
+    };
+    let back_pos: [[f32; 3]; 4] = if skinned {
+        [
+            [-0.85, -0.15, body_z],
+            [0.85, -0.15, body_z],
+            [-0.85, -1.55, body_z],
+            [0.85, -1.55, body_z],
+        ]
+    } else {
+        [
+            [-0.85, 0.95, 0.0],
+            [0.85, 0.95, 0.0],
+            [-0.85, -0.95, 0.0],
+            [0.85, -0.95, 0.0],
+        ]
+    };
+    let body_min = if skinned {
+        [-0.85, -1.55, body_z]
+    } else {
+        [-0.85, -0.95, 0.0]
+    };
+    let body_max = if skinned {
+        [0.85, -0.15, body_z]
+    } else {
+        [0.85, 0.95, 0.0]
+    };
     let normals = [[0.0, 0.0, 1.0]; 4];
     let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
     let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
@@ -7656,7 +7684,7 @@ fn first_person_meshes_glb(
             ],
             "accessors": [
                 { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, face_z], "max": [0.7, 0.9, face_z] },
-                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
+                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": body_min, "max": body_max },
                 { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
                 { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
                 { "bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR" },
@@ -7742,7 +7770,7 @@ fn first_person_meshes_glb(
             ],
             "accessors": [
                 { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, face_z], "max": [0.7, 0.9, face_z] },
-                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
+                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": body_min, "max": body_max },
                 { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
                 { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
                 { "bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR" },
