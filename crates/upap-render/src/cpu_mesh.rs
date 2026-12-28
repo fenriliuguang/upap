@@ -1,8 +1,8 @@
 use crate::model::{
     animate_uv, gi_lighting, light_direction, light_view_proj, mtoon_shading, outline_lighting_mix,
     outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor, rim_lighting_mix,
-    vrm0_mtoon_shading, vrm0_shading_grade_factor, DrawMesh, ModelAsset, TextureImage, SHADOW_BIAS,
-    SHADOW_MAP_SIZE,
+    vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, ModelAsset,
+    TextureImage, SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -40,6 +40,10 @@ pub fn render_meshes(
             .mask_texture
             .and_then(|index| textures.get(index));
         let normal_texture = mesh.normal_texture.and_then(|index| textures.get(index));
+        let receive_shadow_texture = mesh
+            .receive_shadow
+            .texture
+            .and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -65,6 +69,7 @@ pub fn render_meshes(
                     outline_lighting_mix: mesh.outline_lighting_mix,
                     gi: mesh.gi,
                     receive_shadow: mesh.receive_shadow,
+                    receive_shadow_texture,
                     shadow_map: &shadow_map,
                     light_view_proj: light_vp,
                     normal_texture,
@@ -96,6 +101,10 @@ pub fn render_meshes(
             .mask_texture
             .and_then(|index| textures.get(index));
         let normal_texture = mesh.normal_texture.and_then(|index| textures.get(index));
+        let receive_shadow_texture = mesh
+            .receive_shadow
+            .texture
+            .and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -120,6 +129,7 @@ pub fn render_meshes(
                     rim_shape: mesh.rim_shape,
                     gi: mesh.gi,
                     receive_shadow: mesh.receive_shadow,
+                    receive_shadow_texture,
                     shadow_map: &shadow_map,
                     light_view_proj: light_vp,
                     normal_texture,
@@ -164,6 +174,7 @@ struct RasterCtx<'a> {
     rim_shape: crate::model::MaterialRimShape,
     gi: crate::model::MaterialGi,
     receive_shadow: crate::model::MaterialReceiveShadow,
+    receive_shadow_texture: Option<&'a TextureImage>,
     shadow_map: &'a [f32],
     light_view_proj: glam::Mat4,
     normal_texture: Option<&'a TextureImage>,
@@ -195,6 +206,7 @@ fn raster_triangle(
     let rim_shape = ctx.rim_shape;
     let gi = ctx.gi;
     let receive_shadow = ctx.receive_shadow;
+    let receive_shadow_texture = ctx.receive_shadow_texture;
     let shadow_map = ctx.shadow_map;
     let light_view_proj = ctx.light_view_proj;
     let normal_texture = ctx.normal_texture;
@@ -282,8 +294,14 @@ fn raster_triangle(
             if albedo.w < 0.05 {
                 continue;
             }
-            let received =
-                sample_receive_shadow(receive_shadow, shadow_map, light_view_proj, world);
+            let received = sample_receive_shadow(
+                receive_shadow,
+                receive_shadow_texture,
+                shadow_map,
+                light_view_proj,
+                world,
+                uv,
+            );
             let (lit, lighting) = if shading_params.enabled {
                 let shading = if shading_params.vrm0 {
                     let texture_r = shading_grade_texture
@@ -376,6 +394,7 @@ struct OutlineRasterCtx<'a> {
     outline_lighting_mix: crate::model::MaterialOutlineLightingMix,
     gi: crate::model::MaterialGi,
     receive_shadow: crate::model::MaterialReceiveShadow,
+    receive_shadow_texture: Option<&'a TextureImage>,
     shadow_map: &'a [f32],
     light_view_proj: glam::Mat4,
     normal_texture: Option<&'a TextureImage>,
@@ -408,6 +427,7 @@ fn raster_outline_triangle(
     let mix = ctx.outline_lighting_mix;
     let gi = ctx.gi;
     let receive_shadow = ctx.receive_shadow;
+    let receive_shadow_texture = ctx.receive_shadow_texture;
     let shadow_map = ctx.shadow_map;
     let light_view_proj = ctx.light_view_proj;
     let normal_texture = ctx.normal_texture;
@@ -495,8 +515,14 @@ fn raster_outline_triangle(
                 + Vec3::from_array(b.position) * b1
                 + Vec3::from_array(c.position) * b2;
             let albedo = sample(texture, uv) * color;
-            let received =
-                sample_receive_shadow(receive_shadow, shadow_map, light_view_proj, world);
+            let received = sample_receive_shadow(
+                receive_shadow,
+                receive_shadow_texture,
+                shadow_map,
+                light_view_proj,
+                world,
+                uv,
+            );
             let (lit, lighting) = if shading_params.enabled {
                 let shading = if shading_params.vrm0 {
                     let texture_r = shading_grade_texture
@@ -713,9 +739,11 @@ fn build_shadow_map(meshes: &[DrawMesh], light_vp: glam::Mat4) -> Vec<f32> {
 
 fn sample_receive_shadow(
     receive_shadow: crate::model::MaterialReceiveShadow,
+    receive_shadow_texture: Option<&TextureImage>,
     shadow_map: &[f32],
     light_vp: glam::Mat4,
     world: Vec3,
+    uv: [f32; 2],
 ) -> f32 {
     if !receive_shadow.enabled {
         return 1.0;
@@ -745,12 +773,15 @@ fn sample_receive_shadow(
             }
         }
     }
-    receive_shadow_factor(
-        receive_shadow.factor(),
-        true,
-        lit / 9.0,
-        receive_shadow.vrm1,
-    )
+    let texture_r = receive_shadow_texture
+        .map(|texture| sample_shift_r(texture, uv))
+        .unwrap_or(1.0);
+    let rate = if receive_shadow.vrm1 {
+        receive_shadow.factor()
+    } else {
+        vrm0_receive_shadow_rate(receive_shadow.factor(), texture_r)
+    };
+    receive_shadow_factor(rate, true, lit / 9.0, receive_shadow.vrm1)
 }
 
 fn view_proj(width: u32, height: u32) -> glam::Mat4 {

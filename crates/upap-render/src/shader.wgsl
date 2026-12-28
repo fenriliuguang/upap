@@ -18,6 +18,7 @@ struct Uniforms {
 @group(0) @binding(10) var normal_tex: texture_2d<f32>;
 @group(0) @binding(11) var shadow_tex: texture_2d<f32>;
 @group(0) @binding(12) var shadow_samp: sampler;
+@group(0) @binding(13) var receive_shadow_tex: texture_2d<f32>;
 
 struct MeshUniforms {
     shading_shift_scale: f32,
@@ -122,7 +123,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     var lit = albedo.rgb;
     var lighting = vec3<f32>(1.0);
-    let received = receive_shadow_factor(input.world_pos);
+    let received = receive_shadow_factor(input.world_pos, uv);
     if input.shading_enabled > 0.5 {
         var shading = 0.0;
         if mesh_uniforms.shading_vrm0 > 0.5 {
@@ -257,25 +258,26 @@ fn shadow_sample(uv: vec2<f32>, current: f32) -> f32 {
     return select(0.0, 1.0, current <= stored + 0.0025);
 }
 
-fn receive_shadow_factor(world_pos: vec3<f32>) -> f32 {
+fn receive_shadow_factor(world_pos: vec3<f32>, uv: vec2<f32>) -> f32 {
     if mesh_uniforms.receive_shadow_enabled < 0.5 {
         return 1.0;
     }
     let clip = uniforms.light_view_proj * vec4<f32>(world_pos, 1.0);
     let ndc = clip.xyz / max(clip.w, 0.00001);
-    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 1.0 - (ndc.y * 0.5 + 0.5));
+    let shadow_uv = vec2<f32>(ndc.x * 0.5 + 0.5, 1.0 - (ndc.y * 0.5 + 0.5));
     let texel = 1.0 / 512.0;
     var attenuation = 0.0;
     for (var y = -1; y <= 1; y = y + 1) {
         for (var x = -1; x <= 1; x = x + 1) {
-            attenuation = attenuation + shadow_sample(uv + vec2<f32>(f32(x), f32(y)) * texel, ndc.z);
+            attenuation = attenuation + shadow_sample(shadow_uv + vec2<f32>(f32(x), f32(y)) * texel, ndc.z);
         }
     }
     attenuation = attenuation / 9.0;
     if mesh_uniforms.receive_shadow_vrm1 > 0.5 {
         return attenuation;
     }
-    let rate = clamp(mesh_uniforms.receive_shadow_rate, 0.0, 1.0);
+    let texture_r = textureSample(receive_shadow_tex, albedo_samp, uv).r;
+    let rate = clamp(mesh_uniforms.receive_shadow_rate, 0.0, 1.0) * clamp(texture_r, 0.0, 1.0);
     let mixed = 1.0 - rate * (1.0 - attenuation);
     return attenuation * mixed;
 }
@@ -330,7 +332,7 @@ fn fs_outline(input: VertexOutput) -> @location(0) vec4<f32> {
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     var lit = albedo.rgb;
     var lighting = vec3<f32>(1.0);
-    let received = receive_shadow_factor(input.world_pos);
+    let received = receive_shadow_factor(input.world_pos, uv);
     if input.shading_enabled > 0.5 {
         var shading = 0.0;
         if mesh_uniforms.shading_vrm0 > 0.5 {

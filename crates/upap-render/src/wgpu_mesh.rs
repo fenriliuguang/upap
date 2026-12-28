@@ -262,6 +262,16 @@ impl GpuShared {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 13,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let shadow_bind_layout =
@@ -950,6 +960,11 @@ impl WgpuRenderer {
                 .and_then(|index| self.linear_textures.get(index))
                 .unwrap_or(&self.black_linear)
         };
+        let receive_shadow_texture = mesh
+            .receive_shadow
+            .texture
+            .and_then(|index| self.linear_textures.get(index))
+            .unwrap_or(&self.white_linear);
         let mesh_uniform_buffer =
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1043,6 +1058,10 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 12,
                     resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 13,
+                    resource: wgpu::BindingResource::TextureView(&receive_shadow_texture.view),
                 },
             ],
         });

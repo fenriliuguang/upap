@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 use upap_render::{
     convert_vrm0_gi_equalization, convert_vrm0_shading, gi_lighting, load_model, mtoon_shading,
     outline_lighting_mix, parametric_rim, perturb_normal, raw_gi, receive_shadow_factor,
-    rim_lighting_mix, vrm0_mtoon_shading, vrm0_shading_grade_factor, write_demo_textured_vrm,
-    write_demo_textured_vrm1, write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
-    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
-    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_look,
+    rim_lighting_mix, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
+    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
+    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
+    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
+    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_normal, write_demo_textured_vrm1_normal_map,
@@ -16,15 +17,15 @@ use upap_render::{
     write_demo_textured_vrm1_outline_width_multiply,
     write_demo_textured_vrm1_outline_width_multiply_zero,
     write_demo_textured_vrm1_outline_width_thick, write_demo_textured_vrm1_override,
-    write_demo_textured_vrm1_receive_shadow, write_demo_textured_vrm1_receive_shadow_zero,
-    write_demo_textured_vrm1_rim, write_demo_textured_vrm1_rim_lighting_mix,
-    write_demo_textured_vrm1_rim_lighting_mix_full, write_demo_textured_vrm1_rim_lighting_mix_zero,
-    write_demo_textured_vrm1_rim_multiply, write_demo_textured_vrm1_rim_multiply_zero,
-    write_demo_textured_vrm1_rim_shape, write_demo_textured_vrm1_rim_shape_lifted,
-    write_demo_textured_vrm1_rim_shape_sharp, write_demo_textured_vrm1_shade,
-    write_demo_textured_vrm1_shade_multiply, write_demo_textured_vrm1_shade_multiply_zero,
-    write_demo_textured_vrm1_shading, write_demo_textured_vrm1_shading_base,
-    write_demo_textured_vrm1_shading_shift_texture,
+    write_demo_textured_vrm1_receive_shadow, write_demo_textured_vrm1_receive_shadow_multiply_zero,
+    write_demo_textured_vrm1_receive_shadow_zero, write_demo_textured_vrm1_rim,
+    write_demo_textured_vrm1_rim_lighting_mix, write_demo_textured_vrm1_rim_lighting_mix_full,
+    write_demo_textured_vrm1_rim_lighting_mix_zero, write_demo_textured_vrm1_rim_multiply,
+    write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_rim_shape,
+    write_demo_textured_vrm1_rim_shape_lifted, write_demo_textured_vrm1_rim_shape_sharp,
+    write_demo_textured_vrm1_shade, write_demo_textured_vrm1_shade_multiply,
+    write_demo_textured_vrm1_shade_multiply_zero, write_demo_textured_vrm1_shading,
+    write_demo_textured_vrm1_shading_base, write_demo_textured_vrm1_shading_shift_texture,
     write_demo_textured_vrm1_shading_shift_texture_mid,
     write_demo_textured_vrm1_shading_shift_texture_zero, write_demo_textured_vrm1_shading_shifted,
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
@@ -41,7 +42,8 @@ use upap_render::{
     write_demo_textured_vrm_outline_lighting_mix_full, write_demo_textured_vrm_outline_width,
     write_demo_textured_vrm_outline_width_multiply,
     write_demo_textured_vrm_outline_width_multiply_zero, write_demo_textured_vrm_receive_shadow,
-    write_demo_textured_vrm_receive_shadow_full, write_demo_textured_vrm_rim,
+    write_demo_textured_vrm_receive_shadow_full, write_demo_textured_vrm_receive_shadow_multiply,
+    write_demo_textured_vrm_receive_shadow_multiply_zero, write_demo_textured_vrm_rim,
     write_demo_textured_vrm_rim_lighting_mix, write_demo_textured_vrm_rim_lighting_mix_full,
     write_demo_textured_vrm_rim_multiply, write_demo_textured_vrm_rim_multiply_zero,
     write_demo_textured_vrm_rim_shape, write_demo_textured_vrm_rim_shape_lifted,
@@ -706,6 +708,30 @@ fn fixture_vrm1_receive_shadow_zero_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-receive-shadow-zero-{name}.vrm"
     ));
     write_demo_textured_vrm1_receive_shadow_zero(&path).unwrap();
+    path
+}
+
+fn fixture_receive_shadow_multiply_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-receive-shadow-multiply-{name}.vrm"
+    ));
+    write_demo_textured_vrm_receive_shadow_multiply(&path).unwrap();
+    path
+}
+
+fn fixture_receive_shadow_multiply_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-receive-shadow-multiply-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm_receive_shadow_multiply_zero(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_receive_shadow_multiply_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-receive-shadow-multiply-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_receive_shadow_multiply_zero(&path).unwrap();
     path
 }
 
@@ -1650,6 +1676,13 @@ fn receive_shadow_factor_matches_mtoon_formula() {
     assert!((receive_shadow_factor(0.0, true, 0.5, false) - 0.5).abs() < 1e-5);
     assert!((receive_shadow_factor(1.0, true, 0.5, false) - 0.25).abs() < 1e-5);
     assert!((receive_shadow_factor(0.0, true, 0.4, true) - 0.4).abs() < 1e-5);
+    assert!((vrm0_receive_shadow_rate(1.0, 1.0) - 1.0).abs() < 1e-5);
+    assert!(vrm0_receive_shadow_rate(1.0, 0.0).abs() < 1e-5);
+    assert!((vrm0_receive_shadow_rate(0.5, 0.5) - 0.25).abs() < 1e-5);
+    assert!(
+        (receive_shadow_factor(vrm0_receive_shadow_rate(1.0, 0.0), true, 0.5, false) - 0.5).abs()
+            < 1e-5
+    );
 }
 
 #[test]
@@ -1702,6 +1735,45 @@ fn vrm1_receive_shadow_changes_the_frame() {
         ignored_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(vrm0_frame.checksum(), vrm1_frame.checksum());
     assert_eq!(vrm1_frame.checksum(), ignored_frame.checksum());
+}
+
+#[test]
+fn vrm_receive_shadow_multiply_changes_the_frame() {
+    let omitted = fixture_receive_shadow_full_path("draw");
+    let white = fixture_receive_shadow_multiply_path("draw");
+    let black = fixture_receive_shadow_multiply_zero_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let white_model = load_model(&white).unwrap();
+    let black_model = load_model(&black).unwrap();
+    assert_eq!(omitted_model.material_receive_shadows[0].texture, None);
+    assert_eq!(white_model.material_receive_shadows[0].texture, Some(1));
+    assert_eq!(black_model.material_receive_shadows[0].texture, Some(1));
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut white_renderer = PuppetRenderer::from_model_path(&white).unwrap();
+    let mut black_renderer = PuppetRenderer::from_model_path(&black).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let white_frame = white_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let black_frame = black_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(omitted_frame.checksum(), white_frame.checksum());
+    assert_ne!(white_frame.checksum(), black_frame.checksum());
+}
+
+#[test]
+fn vrm1_receive_shadow_multiply_is_ignored() {
+    let base = fixture_vrm1_receive_shadow_path("draw");
+    let leftover = fixture_vrm1_receive_shadow_multiply_zero_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert_eq!(base_model.material_receive_shadows[0].texture, None);
+    assert_eq!(leftover_model.material_receive_shadows[0].texture, None);
+    assert!(leftover_model.material_receive_shadows[0].vrm1);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(base_frame.checksum(), leftover_frame.checksum());
 }
 
 #[test]
