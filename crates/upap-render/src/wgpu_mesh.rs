@@ -72,8 +72,8 @@ struct MeshUniforms {
     cull_enabled: f32,
     outline_cull_mode: f32,
     outline_cull_enabled: f32,
-    _pad: f32,
-    _pad2: f32,
+    cutoff: f32,
+    cutoff_enabled: f32,
     _pad3: f32,
 }
 
@@ -287,16 +287,54 @@ impl GpuShared {
         let shadow_bind_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("upap-shadow-bind"),
-                entries: &[wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
                     },
-                    count: None,
-                }],
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 2,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 7,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 9,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
+                ],
             });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("upap-textured-pipeline"),
@@ -644,15 +682,6 @@ impl WgpuRenderer {
             view_formats: &[],
         });
         let shadow_depth_view = shadow_depth.create_view(&wgpu::TextureViewDescriptor::default());
-        let shadow_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("upap-shadow-bind"),
-            layout: &self.shadow_bind_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: self.uniform_buffer.as_entire_binding(),
-            }],
-        });
-
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -686,7 +715,6 @@ impl WgpuRenderer {
                 occlusion_query_set: None,
             });
             pass.set_pipeline(&self.shadow_pipeline);
-            pass.set_bind_group(0, &shadow_bind, &[]);
             for mesh in meshes {
                 self.draw_shadow_mesh(&mut pass, mesh);
             }
@@ -809,10 +837,18 @@ impl WgpuRenderer {
                 rim: vertex.rim,
                 matcap: vertex.matcap,
                 matcap_textured: 0.0,
-                uv_scroll: [0.0, 0.0],
-                uv_rotation: 0.0,
-                uv_mask_blue: 0.0,
-                uv_scroll_first: 0.0,
+                uv_scroll: mesh.uv_animation.scroll,
+                uv_rotation: mesh.uv_animation.rotation,
+                uv_mask_blue: if mesh.uv_animation.mask_blue {
+                    1.0
+                } else {
+                    0.0
+                },
+                uv_scroll_first: if mesh.uv_animation.scroll_first {
+                    1.0
+                } else {
+                    0.0
+                },
                 shading_shift: 0.0,
                 shading_toony: 0.0,
                 shading_enabled: 0.0,
@@ -833,6 +869,80 @@ impl WgpuRenderer {
                 contents: bytemuck::cast_slice(&mesh.indices),
                 usage: wgpu::BufferUsages::INDEX,
             });
+        let texture = mesh
+            .texture
+            .and_then(|index| self.textures.get(index))
+            .unwrap_or(&self.white);
+        let uv_mask_texture = mesh
+            .uv_animation
+            .mask_texture
+            .and_then(|index| self.textures.get(index))
+            .unwrap_or(&self.white);
+        let mesh_uniform_buffer =
+            self.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("upap-shadow-mesh-uniforms"),
+                    contents: bytemuck::bytes_of(&MeshUniforms {
+                        shading_shift_scale: 0.0,
+                        shading_grade_rate: 0.0,
+                        shading_vrm0: 0.0,
+                        rim_fresnel: 0.0,
+                        rim_lift: 0.0,
+                        rim_shape_enabled: 0.0,
+                        rim_lighting_mix: 0.0,
+                        rim_lighting_mix_enabled: 0.0,
+                        rim_vrm1: 0.0,
+                        outline_lighting_mix: 0.0,
+                        outline_lighting_mix_enabled: 0.0,
+                        outline_vrm1: 0.0,
+                        outline_color: [0.0, 0.0, 0.0],
+                        _outline_color_pad: 0.0,
+                        gi_equalization: 0.0,
+                        gi_enabled: 0.0,
+                        normal_scale: 1.0,
+                        normal_enabled: 0.0,
+                        receive_shadow_rate: 0.0,
+                        receive_shadow_enabled: 0.0,
+                        receive_shadow_vrm1: 0.0,
+                        light_color_attenuation: 0.0,
+                        light_color_attenuation_enabled: 0.0,
+                        cull_mode: 0.0,
+                        cull_enabled: 0.0,
+                        outline_cull_mode: 0.0,
+                        outline_cull_enabled: 0.0,
+                        cutoff: mesh.cutoff.cutoff,
+                        cutoff_enabled: if mesh.cutoff.enabled { 1.0 } else { 0.0 },
+                        _pad3: 0.0,
+                    }),
+                    usage: wgpu::BufferUsages::UNIFORM,
+                });
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("upap-shadow-bind"),
+            layout: &self.shadow_bind_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(&uv_mask_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: mesh_uniform_buffer.as_entire_binding(),
+                },
+            ],
+        });
+        pass.set_bind_group(0, &bind_group, &[]);
         pass.set_vertex_buffer(0, vertex_buffer.slice(..));
         pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
         pass.draw_indexed(0..mesh.indices.len() as u32, 0, 0..1);
@@ -1021,8 +1131,8 @@ impl WgpuRenderer {
                         cull_enabled: if mesh.cull.enabled { 1.0 } else { 0.0 },
                         outline_cull_mode: cull_mode_code(mesh.cull.outline_mode),
                         outline_cull_enabled: if mesh.cull.enabled { 1.0 } else { 0.0 },
-                        _pad: 0.0,
-                        _pad2: 0.0,
+                        cutoff: mesh.cutoff.cutoff,
+                        cutoff_enabled: if mesh.cutoff.enabled { 1.0 } else { 0.0 },
                         _pad3: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
