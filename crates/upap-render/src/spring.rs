@@ -33,6 +33,7 @@ pub struct SpringChain {
     pub joints: Vec<SpringJoint>,
     pub collider_groups: Vec<usize>,
     pub center: Option<usize>,
+    pub tail: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -138,11 +139,37 @@ impl SpringSim {
         globals
     }
 
+    pub fn model_local_rotations(
+        &mut self,
+        model: &crate::model::ModelAsset,
+        time: f32,
+    ) -> Vec<[f32; 4]> {
+        let _ = self.posed_globals(
+            &model.nodes,
+            &model.head,
+            [0.0, 0.0, 0.0],
+            &model.springs,
+            time,
+        );
+        let mut locals = rest_locals(&model.nodes, &model.head, [0.0, 0.0, 0.0]);
+        if !model.springs.chains.is_empty() {
+            self.apply_rotations(&model.nodes, &mut locals, &model.springs);
+        }
+        locals
+            .iter()
+            .map(|local| {
+                let (_, rotation, _) = local.to_scale_rotation_translation();
+                [rotation.x, rotation.y, rotation.z, rotation.w]
+            })
+            .collect()
+    }
+
     fn initialize(&mut self, nodes: &[NodePose], globals: &[Mat4], rig: &SpringRig) {
         let mut index = 0;
         for chain in &rig.chains {
-            for joint in &chain.joints {
-                let (tail, length, axis) = rest_tail(nodes, globals, joint.node);
+            for (joint_index, joint) in chain.joints.iter().enumerate() {
+                let (tail, length, axis) =
+                    rest_tail(nodes, globals, joint.node, chain_tail(chain, joint_index));
                 if let Some(state) = self.joints.get_mut(index) {
                     state.current_tail = tail;
                     state.prev_tail = tail;
@@ -321,6 +348,7 @@ fn collect_vrm0_springs(secondary: &Value, rig: &mut SpringRig) {
                 }],
                 collider_groups: collider_groups.clone(),
                 center,
+                tail: None,
             });
         }
     }
@@ -392,9 +420,11 @@ fn collect_vrm1_springs(spring: &Value, rig: &mut SpringRig) {
                 });
             }
         }
-        if joints.is_empty() {
+        if joints.len() < 2 {
             continue;
         }
+        // VRMC_springBone 1.0: the last listed joint is only the previous joint's Tail.
+        let tail = joints.pop().map(|joint| joint.node);
         let collider_groups = spring
             .get("colliderGroups")
             .and_then(Value::as_array)
@@ -414,6 +444,7 @@ fn collect_vrm1_springs(spring: &Value, rig: &mut SpringRig) {
             joints,
             collider_groups,
             center,
+            tail,
         });
     }
 }
@@ -487,11 +518,26 @@ fn pose_local(
     }
 }
 
-fn rest_tail(nodes: &[NodePose], globals: &[Mat4], node: usize) -> (Vec3, f32, Vec3) {
+fn chain_tail(chain: &SpringChain, joint_index: usize) -> Option<usize> {
+    if let Some(next) = chain.joints.get(joint_index + 1) {
+        Some(next.node)
+    } else {
+        chain.tail
+    }
+}
+
+fn rest_tail(
+    nodes: &[NodePose],
+    globals: &[Mat4],
+    node: usize,
+    explicit_tail: Option<usize>,
+) -> (Vec3, f32, Vec3) {
     let head = world_origin(globals, node);
-    let child = nodes
-        .get(node)
-        .and_then(|item| item.children.first().copied());
+    let child = explicit_tail.or_else(|| {
+        nodes
+            .get(node)
+            .and_then(|item| item.children.first().copied())
+    });
     let tail = if let Some(child) = child {
         world_origin(globals, child)
     } else if let Some(parent) = nodes.get(node).and_then(|item| item.parent) {

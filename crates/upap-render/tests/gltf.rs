@@ -106,7 +106,8 @@ use upap_render::{
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
     BlendMode, CullMode, FirstPersonFlag, MaterialBlend, MaterialCull, MaterialCutoff,
     MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode,
-    OutlineWidthMode, PuppetRenderer, RenderKind, ViewMode, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    OutlineWidthMode, PuppetRenderer, RenderKind, SpringSim, ViewMode, DEFAULT_HEIGHT,
+    DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -3749,8 +3750,10 @@ fn vrm1_spring_bones_use_vrmc_spring_bone() {
     assert!(model.springs.declared);
     assert!(model.springs.vrm1);
     assert_eq!(model.springs.chains.len(), 1);
-    assert_eq!(model.springs.chains[0].joints.len(), 2);
-    assert_eq!(model.springs.chains[0].joints[1].node, 3);
+    assert_eq!(model.springs.chains[0].joints.len(), 1);
+    assert_eq!(model.springs.chains[0].joints[0].node, 2);
+    assert_eq!(model.springs.chains[0].tail, Some(3));
+    assert!((model.springs.chains[0].joints[0].stiffness - 0.08).abs() < 1e-5);
     assert!(!omitted_model.springs.declared);
     assert!(leftover_model.springs.vrm1);
     assert!(!leftover_model.springs.declared);
@@ -3776,6 +3779,18 @@ fn vrm1_spring_bones_use_vrmc_spring_bone() {
     assert_eq!(start.checksum(), omitted_later.checksum());
     assert_eq!(leftover_start.checksum(), leftover_later.checksum());
     assert_ne!(later.checksum(), collider_later.checksum());
+
+    let mut sim = SpringSim::new(&model.springs);
+    let rest = sim.model_local_rotations(&model, 0.0);
+    let posed = sim.model_local_rotations(&model, 0.5);
+    assert_eq!(
+        rest[3], posed[3],
+        "VRM 1.0 tail joint must not rotate on its own"
+    );
+    assert_ne!(
+        rest[2], posed[2],
+        "VRM 1.0 simulated joint should rotate toward the tail"
+    );
 }
 
 #[test]

@@ -7950,11 +7950,11 @@ fn vrm1_spring_ext(collider: bool) -> serde_json::Value {
                 },
                 {
                     "node": 3,
-                    "hitRadius": 0.03,
-                    "stiffness": 0.08,
-                    "gravityPower": 1.2,
-                    "gravityDir": [0.0, -1.0, 0.0],
-                    "dragForce": 0.35
+                    "hitRadius": 9.0,
+                    "stiffness": 99.0,
+                    "gravityPower": 0.0,
+                    "gravityDir": [1.0, 0.0, 0.0],
+                    "dragForce": 0.0
                 }
             ],
             "colliderGroups": if collider { json!([0]) } else { json!([]) }
