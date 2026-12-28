@@ -600,6 +600,46 @@ pub fn write_demo_textured_vrm1_gi_zero(path: impl AsRef<Path>) -> Result<(), St
     std::fs::write(path, demo_textured_vrm1_gi_zero_glb()).map_err(|err| err.to_string())
 }
 
+pub fn demo_textured_vrm_normal_map_glb() -> Vec<u8> {
+    normal_map_glb(false, None)
+}
+
+pub fn demo_textured_vrm_normal_map_full_glb() -> Vec<u8> {
+    normal_map_glb(false, Some(1.0))
+}
+
+pub fn demo_textured_vrm1_normal_map_omitted_glb() -> Vec<u8> {
+    normal_map_glb(true, None)
+}
+
+pub fn demo_textured_vrm1_normal_map_glb() -> Vec<u8> {
+    normal_map_glb(true, Some(1.0))
+}
+
+pub fn demo_textured_vrm1_normal_map_zero_glb() -> Vec<u8> {
+    normal_map_glb(true, Some(0.0))
+}
+
+pub fn write_demo_textured_vrm_normal_map(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_normal_map_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_normal_map_full(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_normal_map_full_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_normal_map_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_normal_map_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_normal_map(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_normal_map_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_normal_map_zero(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_normal_map_zero_glb()).map_err(|err| err.to_string())
+}
+
 pub fn demo_textured_vrm_shade_multiply_glb() -> Vec<u8> {
     shade_multiply_glb(false, 255)
 }
@@ -4640,6 +4680,169 @@ fn gi_glb(vrm1: bool, value: Option<f32>) -> Vec<u8> {
         });
     }
     pack_glb(&json.to_string(), &bin)
+}
+
+fn normal_map_glb(vrm1: bool, scale: Option<f32>) -> Vec<u8> {
+    let png = face_png();
+    let bump = normal_map_png();
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let morph_a: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [-0.08, -0.28, 0.0],
+        [0.08, -0.28, 0.0],
+    ];
+    let morph_blink: [[f32; 3]; 4] = [
+        [0.0, -0.18, 0.0],
+        [0.0, -0.18, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+    ];
+
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    let morph_a_offset = push_f32s(&mut bin, morph_a.iter().flatten().copied());
+    let morph_blink_offset = push_f32s(&mut bin, morph_blink.iter().flatten().copied());
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+    let bump_offset = bin.len();
+    bin.extend_from_slice(&bump);
+    pad4(&mut bin);
+
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-normal-map" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [
+            { "name": "Root", "children": [1] },
+            { "mesh": 0, "name": "Face" }
+        ],
+        "meshes": [{
+            "name": "Face",
+            "weights": [0.0, 0.0],
+            "extras": { "targetNames": ["A", "Blink_L"] },
+            "primitives": [{
+                "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+                "indices": 3,
+                "material": 0,
+                "targets": [{ "POSITION": 4 }, { "POSITION": 5 }]
+            }]
+        }],
+        "materials": [{
+            "name": "FaceMat",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0
+            }
+        }],
+        "textures": [{ "source": 0 }, { "source": 1 }],
+        "images": [
+            { "bufferView": 6, "mimeType": "image/png" },
+            { "bufferView": 7, "mimeType": "image/png" }
+        ],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" },
+            { "bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 5, "componentType": 5126, "count": 4, "type": "VEC3" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": morph_a_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": morph_blink_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": png_offset, "byteLength": png.len() },
+            { "buffer": 0, "byteOffset": bump_offset, "byteLength": bump.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon"]);
+        if let Some(normal_scale) = scale {
+            json["materials"][0]["normalTexture"] = json!({
+                "index": 1,
+                "scale": normal_scale
+            });
+        }
+        json["materials"][0]["extensions"] = json!({
+            "VRMC_materials_mtoon": { "specVersion": "1.0" }
+        });
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 Normal Map" },
+                "expressions": {
+                    "preset": {
+                        "aa": { "morphTargetBinds": [{ "node": 1, "index": 0, "weight": 1.0 }] },
+                        "blinkLeft": { "morphTargetBinds": [{ "node": 1, "index": 1, "weight": 1.0 }] }
+                    }
+                }
+            }
+        });
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        let mut textures = json!({});
+        let mut floats = json!({});
+        if let Some(normal_scale) = scale {
+            textures["_BumpMap"] = json!(1);
+            floats["_BumpScale"] = json!(normal_scale);
+        }
+        json["extensions"] = json!({
+            "VRM": {
+                "meta": { "title": "Demo Textured VRM Normal Map" },
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "shader": "VRM/MToon",
+                    "floatProperties": floats,
+                    "textureProperties": textures
+                }],
+                "blendShapeMaster": {
+                    "blendShapeGroups": [
+                        { "name": "A", "presetName": "a", "binds": [{ "mesh": 0, "index": 0, "weight": 100 }] },
+                        { "name": "Blink_L", "presetName": "blink_l", "binds": [{ "mesh": 0, "index": 1, "weight": 100 }] },
+                        {
+                            "name": "happy",
+                            "presetName": "joy",
+                            "binds": [],
+                            "materialValues": [
+                                {
+                                    "materialName": "FaceMat",
+                                    "propertyName": "_BumpScale",
+                                    "targetValue": [0.0]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            }
+        });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
+fn normal_map_png() -> Vec<u8> {
+    // Tilt toward +X so lambert lighting differs from the camera-facing geometric normal.
+    let image = RgbaImage::from_pixel(8, 8, Rgba([229, 128, 204, 255]));
+    encode_png(&image)
 }
 
 fn pad4(bin: &mut Vec<u8>) {
