@@ -77,7 +77,7 @@ struct MeshUniforms {
     cutoff_enabled: f32,
     blend_enabled: f32,
     blend_zwrite: f32,
-    _pad3: f32,
+    unlit_enabled: f32,
     _pad4: f32,
     _pad5: f32,
     _pad6: f32,
@@ -1209,7 +1209,7 @@ impl WgpuRenderer {
                             0.0
                         },
                         blend_zwrite: if mesh.blend.zwrite { 1.0 } else { 0.0 },
-                        _pad3: 0.0,
+                        unlit_enabled: if mesh.unlit.enabled { 1.0 } else { 0.0 },
                         _pad4: 0.0,
                         _pad5: 0.0,
                         _pad6: 0.0,
@@ -1459,7 +1459,7 @@ impl WgpuRenderer {
                             0.0
                         },
                         blend_zwrite: if mesh.blend.zwrite { 1.0 } else { 0.0 },
-                        _pad3: 0.0,
+                        unlit_enabled: if mesh.unlit.enabled { 1.0 } else { 0.0 },
                         _pad4: 0.0,
                         _pad5: 0.0,
                         _pad6: 0.0,

@@ -60,7 +60,7 @@ struct MeshUniforms {
     cutoff_enabled: f32,
     blend_enabled: f32,
     blend_zwrite: f32,
-    _pad3: f32,
+    unlit_enabled: f32,
     _pad4: f32,
     _pad5: f32,
     _pad6: f32,
@@ -163,6 +163,10 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     if cutoff_discards(albedo.a) {
         discard;
+    }
+    if mesh_uniforms.unlit_enabled > 0.5 {
+        let alpha = select(1.0, albedo.a, mesh_uniforms.blend_enabled > 0.5);
+        return vec4<f32>(albedo.rgb, alpha);
     }
     var lit = albedo.rgb;
     var lighting = vec3<f32>(1.0);

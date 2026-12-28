@@ -275,6 +275,16 @@ impl Default for MaterialCull {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MaterialUnlit {
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+pub fn shader_is_unlit(shader: &str) -> bool {
+    shader.to_ascii_lowercase().contains("unlit")
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialCullBind {
     pub material_index: usize,
@@ -834,6 +844,7 @@ pub struct ModelAsset {
     pub material_outline_scaled_max_distances: Vec<MaterialOutlineScaledMaxDistance>,
     pub material_outline_color_modes: Vec<MaterialOutlineColorMode>,
     pub material_culls: Vec<MaterialCull>,
+    pub material_unlits: Vec<MaterialUnlit>,
     pub material_cutoffs: Vec<MaterialCutoff>,
     pub material_blends: Vec<MaterialBlend>,
     pub material_render_queues: Vec<MaterialRenderQueue>,
@@ -880,10 +891,11 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
     meshes
         .iter()
         .filter_map(|mesh| {
-            if !mesh
-                .vertices
-                .iter()
-                .any(|vertex| outline_visible(vertex.outline) && vertex.outline_width > 0.001)
+            if mesh.unlit.enabled
+                || !mesh
+                    .vertices
+                    .iter()
+                    .any(|vertex| outline_visible(vertex.outline) && vertex.outline_width > 0.001)
             {
                 return None;
             }
@@ -925,6 +937,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 normal_texture: mesh.normal_texture,
                 normal_scale: mesh.normal_scale,
                 cull: mesh.cull,
+                unlit: mesh.unlit,
                 cutoff: mesh.cutoff,
                 blend: mesh.blend,
                 render_queue: mesh.render_queue,
@@ -952,6 +965,7 @@ pub struct DrawMesh {
     pub normal_texture: Option<usize>,
     pub normal_scale: f32,
     pub cull: MaterialCull,
+    pub unlit: MaterialUnlit,
     pub cutoff: MaterialCutoff,
     pub blend: MaterialBlend,
     pub render_queue: MaterialRenderQueue,
@@ -1008,6 +1022,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_scaled_max_distances: material_outline_scaled_max_distances(&document),
         material_outline_color_modes: material_outline_color_modes(&document),
         material_culls: material_culls(&document),
+        material_unlits: material_unlits(&document),
         material_cutoffs: material_cutoffs(&document),
         material_blends: material_blends(&document),
         material_render_queues: material_render_queues(&document),
@@ -1216,6 +1231,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| culls.get(index).copied())
                 .unwrap_or_default();
+            let unlit = primitive
+                .material_index
+                .and_then(|index| model.material_unlits.get(index).copied())
+                .unwrap_or_default();
             let cutoff = primitive
                 .material_index
                 .and_then(|index| cutoffs.get(index).copied())
@@ -1323,6 +1342,7 @@ pub fn deform_model(
                 normal_texture,
                 normal_scale,
                 cull,
+                unlit,
                 cutoff,
                 blend,
                 render_queue,
@@ -3092,6 +3112,58 @@ fn vrm0_cull(item: &Value) -> Option<MaterialCull> {
         enabled: true,
         vrm1: false,
     })
+}
+
+fn material_unlits(document: &gltf::Document) -> Vec<MaterialUnlit> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if vrm1 || !vrm0 {
+                // VRM 1.0 and plain glTF use KHR_materials_unlit. Leftover
+                // VRM 0.x Unlit shader names are ignored.
+                return MaterialUnlit {
+                    enabled: material
+                        .extensions()
+                        .and_then(|extensions| extensions.get("KHR_materials_unlit"))
+                        .is_some(),
+                    vrm1,
+                };
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(shader) = item.get("shader").and_then(Value::as_str) {
+                        return MaterialUnlit {
+                            enabled: shader_is_unlit(shader),
+                            vrm1: false,
+                        };
+                    }
+                }
+            }
+            MaterialUnlit {
+                enabled: false,
+                vrm1: false,
+            }
+        })
+        .collect()
 }
 
 fn material_cutoffs(document: &gltf::Document) -> Vec<MaterialCutoff> {
