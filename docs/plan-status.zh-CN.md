@@ -1,8 +1,8 @@
 # UPAP v1 计划状态
 
-这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/3dd9e8eb-eca6-439a-8a47-d82b915b7190
+这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/52b10275-f4af-44dd-bebd-c41442439bb6
 
-状态对应参考实现 **0.37.0**。协议版本仍为 **UPAP v1**。
+状态对应参考实现 **0.38.0**。协议版本仍为 **UPAP v1**。
 
 ## 阶段状态
 
@@ -12,7 +12,7 @@
 | P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、动作/通道语义、可重叠说话标志、带 seq/clock 的 JSON 流、可选流确认、`puppet.changed`、`localMotion`、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
 | P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、边听边说、附和打断、流序号与时钟、更换形象、localMotion、分层仲裁、viseme、会话规则与互斥组冲突 | — |
 | P3 Live2D 适配器 | 已完成 | 参数/表情映射、口型、降级、`model3.json` / `cdi3.json` 检查、`CubismSink`、JSON sidecar、可选的用户自备 Cubism Core 运行时与贴图回放 | Cubism Core 本身仍留在仓库外，因为它单独授权且不可再分发 |
-| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、二值表情、表情覆盖 | — |
+| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、二值表情、表情覆盖 | — |
 | P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧、动作语义、重叠说话，以及会发出 `puppet.changed` 的演示换肤。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
 | P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、带动作/通道目录的 `capability_tools` | — |
 
@@ -81,6 +81,8 @@
 0.36.0 补上 VRM 接收阴影乘贴图缺口：0.35.0 已经能按 `_ReceiveShadowRate` 接收投射阴影，但每个像素都使用同一比率。渲染器现在会读取 VRM 0.x 的 `_ReceiveShadowTexture`，再把接收阴影率乘上该贴图的红色通道，然后应用 UniVRM 公式 `shadowAttenuation * lerp(1, shadowAttenuation, rate * texture.r)`。未声明该贴图的材质仍使用原来的未贴图接收阴影。`VRMC_materials_mtoon` 1.0 没有接收阴影贴图字段，因此 VRM 1.0 MToon 回放忽略残留的接收阴影贴图键。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.37.0 补上 VRM 光色衰减缺口：贴图回放已经能给表面做直接光照并加上 GI，但忽略 `_LightColorAttenuation`。渲染器现在会读取 VRM 0.x 的 `_LightColorAttenuation`，并按 UniVRM 公式 `lerp(color, max(EPSILON_FP16, max(r, g, b)), attenuation)` 作用到方向光颜色和 GI。方向光保持白色，因此声明该值后主要会把 GI 去饱和到最亮通道。未声明 `_LightColorAttenuation` 的材质仍使用原来的光照。VRM 0.x 表情也可以绑定 `_LightColorAttenuation`。`VRMC_materials_mtoon` 1.0 没有光色衰减字段，因此 VRM 1.0 MToon 回放忽略残留的 `lightColorAttenuation` 键。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+
+0.38.0 补上 VRM 描边最大距离缺口：贴图回放已经能画屏幕坐标描边，但每条屏幕描边都保持同一宽度。渲染器现在会读取 VRM 0.x 的 `_OutlineScaledMaxDistance`，并按 UniVRM 公式用 `min(depth, maxDistance) / depth` 缩小屏幕描边。未声明 `_OutlineScaledMaxDistance` 的材质仍使用原来的屏幕描边宽度。世界坐标描边忽略该值。VRM 0.x 表情也可以绑定 `_OutlineScaledMaxDistance`。`VRMC_materials_mtoon` 1.0 没有描边最大距离字段，因此 VRM 1.0 MToon 回放忽略残留的 `outlineScaledMaxDistance` 键。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 ## v1 范围外
 

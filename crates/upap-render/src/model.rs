@@ -133,6 +133,29 @@ pub struct MaterialOutlineWidthBind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialOutlineScaledMaxDistance {
+    pub distance: f32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialOutlineScaledMaxDistance {
+    fn default() -> Self {
+        Self {
+            distance: 0.0,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialOutlineScaledMaxDistanceBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialOutlineLightingMix {
     pub mix: f32,
     pub enabled: bool,
@@ -421,6 +444,7 @@ pub struct BlendGroup {
     pub matcap_binds: Vec<MaterialMatcapBind>,
     pub outline_binds: Vec<MaterialOutlineBind>,
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
+    pub outline_scaled_max_distance_binds: Vec<MaterialOutlineScaledMaxDistanceBind>,
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub gi_binds: Vec<MaterialGiBind>,
     pub receive_shadow_binds: Vec<MaterialReceiveShadowBind>,
@@ -460,6 +484,7 @@ pub struct ModelAsset {
     pub material_outlines: Vec<[f32; 3]>,
     pub material_outline_widths: Vec<MaterialOutlineWidth>,
     pub material_outline_width_textures: Vec<Option<usize>>,
+    pub material_outline_scaled_max_distances: Vec<MaterialOutlineScaledMaxDistance>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
     pub material_receive_shadows: Vec<MaterialReceiveShadow>,
@@ -612,6 +637,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outlines: material_outlines(&document),
         material_outline_widths: material_outline_widths(&document),
         material_outline_width_textures: material_outline_width_textures(&document),
+        material_outline_scaled_max_distances: material_outline_scaled_max_distances(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
         material_receive_shadows: material_receive_shadows(&document),
@@ -650,6 +676,7 @@ pub fn deform_model(
     let matcaps = posed_material_matcaps(model, &native);
     let outlines = posed_material_outlines(model, &native);
     let outline_widths = posed_material_outline_widths(model, &native);
+    let outline_scaled_max_distances = posed_material_outline_scaled_max_distances(model, &native);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
     let receive_shadows = posed_material_receive_shadows(model, &native);
@@ -707,11 +734,19 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| outlines.get(index).copied())
                 .unwrap_or([0.0, 0.0, 0.0]);
+            let outline_width_spec = primitive
+                .material_index
+                .and_then(|index| outline_widths.get(index).copied())
+                .unwrap_or_default();
             let outline_width = primitive
                 .material_index
                 .and_then(|index| outline_widths.get(index).copied())
                 .map(|width| fitted_outline_width(width, scale))
                 .unwrap_or(OUTLINE_WIDTH);
+            let outline_scaled_max_distance = primitive
+                .material_index
+                .and_then(|index| outline_scaled_max_distances.get(index).copied())
+                .unwrap_or_default();
             let outline_width_texture = primitive.material_index.and_then(|index| {
                 model
                     .material_outline_width_textures
@@ -829,12 +864,17 @@ pub fn deform_model(
                     rim,
                     matcap,
                     outline,
-                    outline_width: outline_width
-                        * sample_outline_width_multiply(
-                            &model.textures,
-                            outline_width_texture,
-                            animated_uv,
-                        ),
+                    outline_width: scaled_outline_width(
+                        outline_width
+                            * sample_outline_width_multiply(
+                                &model.textures,
+                                outline_width_texture,
+                                animated_uv,
+                            ),
+                        outline_width_spec.mode,
+                        outline_scaled_max_distance,
+                        pos,
+                    ),
                 });
             }
             DrawMesh {
@@ -1057,6 +1097,8 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let matcap_binds = vrm0_matcap_binds(document, group);
         let outline_binds = vrm0_outline_binds(document, group);
         let outline_width_binds = vrm0_outline_width_binds(document, group);
+        let outline_scaled_max_distance_binds =
+            vrm0_outline_scaled_max_distance_binds(document, group);
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let gi_binds = vrm0_gi_binds(document, group);
         let receive_shadow_binds = vrm0_receive_shadow_binds(document, group);
@@ -1076,6 +1118,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 matcap_binds,
                 outline_binds,
                 outline_width_binds,
+                outline_scaled_max_distance_binds,
                 outline_lighting_mix_binds,
                 gi_binds,
                 receive_shadow_binds,
@@ -1137,6 +1180,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 matcap_binds: vrm1_matcap_binds(expression),
                 outline_binds: vrm1_outline_binds(expression),
                 outline_width_binds: Vec::new(),
+                outline_scaled_max_distance_binds: Vec::new(),
                 outline_lighting_mix_binds: Vec::new(),
                 gi_binds: Vec::new(),
                 receive_shadow_binds: Vec::new(),
@@ -2319,6 +2363,65 @@ fn parse_outline_width_mode(mode: &str) -> OutlineWidthMode {
     }
 }
 
+fn material_outline_scaled_max_distances(
+    document: &gltf::Document,
+) -> Vec<MaterialOutlineScaledMaxDistance> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if material
+                .extensions()
+                .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                .is_some()
+            {
+                // VRMC_materials_mtoon 1.0 dropped outlineScaledMaxDistance.
+                return MaterialOutlineScaledMaxDistance {
+                    vrm1: true,
+                    ..MaterialOutlineScaledMaxDistance::default()
+                };
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(distance) = vrm0_outline_scaled_max_distance(item) {
+                        return distance;
+                    }
+                }
+            }
+            MaterialOutlineScaledMaxDistance {
+                vrm1,
+                ..MaterialOutlineScaledMaxDistance::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm0_outline_scaled_max_distance(item: &Value) -> Option<MaterialOutlineScaledMaxDistance> {
+    let distance = item
+        .pointer("/floatProperties/_OutlineScaledMaxDistance")
+        .or_else(|| item.pointer("/floatProperties/OutlineScaledMaxDistance"))
+        .and_then(Value::as_f64)?;
+    Some(MaterialOutlineScaledMaxDistance {
+        distance: distance as f32,
+        enabled: true,
+        vrm1: false,
+    })
+}
+
 fn material_outline_lighting_mixes(document: &gltf::Document) -> Vec<MaterialOutlineLightingMix> {
     let vrm1 = document
         .extensions()
@@ -2647,6 +2750,39 @@ fn fitted_outline_width(width: MaterialOutlineWidth, fit_scale: f32) -> f32 {
     }
 }
 
+pub const CAMERA_POS: [f32; 3] = [0.0, 0.12, 2.6];
+
+pub fn camera_view_depth(position: Vec3) -> f32 {
+    let camera = Vec3::from_array(CAMERA_POS);
+    let view = Mat4::look_at_rh(camera, Vec3::ZERO, Vec3::Y);
+    (-view.transform_point3(position).z).max(1e-5)
+}
+
+pub fn outline_scaled_max_distance_scale(depth: f32, max_distance: f32, enabled: bool) -> f32 {
+    if !enabled {
+        return 1.0;
+    }
+    let depth = depth.max(1e-5);
+    depth.min(max_distance.max(0.0)) / depth
+}
+
+fn scaled_outline_width(
+    width: f32,
+    mode: OutlineWidthMode,
+    max_distance: MaterialOutlineScaledMaxDistance,
+    position: Vec3,
+) -> f32 {
+    if mode != OutlineWidthMode::Screen {
+        return width;
+    }
+    width
+        * outline_scaled_max_distance_scale(
+            camera_view_depth(position),
+            max_distance.distance,
+            max_distance.enabled,
+        )
+}
+
 fn posed_material_colors(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<[f32; 4]> {
     let mut colors = model.material_colors.clone();
     for group in &model.groups {
@@ -2827,6 +2963,39 @@ fn posed_material_outline_widths(
         }
     }
     widths
+}
+
+fn posed_material_outline_scaled_max_distances(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialOutlineScaledMaxDistance> {
+    let mut distances = model.material_outline_scaled_max_distances.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.outline_scaled_max_distance_binds {
+            let Some(slot) = distances.get_mut(bind.material_index) else {
+                continue;
+            };
+            if slot.vrm1 {
+                continue;
+            }
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            slot.distance += (bind.target - slot.distance) * weight;
+        }
+    }
+    distances
 }
 
 fn posed_material_outline_lighting_mixes(
@@ -3442,6 +3611,48 @@ fn vrm0_outline_width_binds(
         });
     }
     binds
+}
+
+fn vrm0_outline_scaled_max_distance_binds(
+    document: &gltf::Document,
+    group: &Value,
+) -> Vec<MaterialOutlineScaledMaxDistanceBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_outline_scaled_max_distance_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialOutlineScaledMaxDistanceBind {
+            material_index,
+            target: raw.max(0.0),
+        });
+    }
+    binds
+}
+
+fn is_outline_scaled_max_distance_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_OutlineScaledMaxDistance"
+            | "OutlineScaledMaxDistance"
+            | "outlineScaledMaxDistance"
+            | "outlineScaledMaxDistanceFactor"
+    )
 }
 
 fn vrm0_outline_lighting_mix_binds(
