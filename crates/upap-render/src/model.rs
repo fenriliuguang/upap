@@ -285,6 +285,25 @@ pub struct MaterialBlendBind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialRenderQueue {
+    pub queue: i32,
+    pub offset: i32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialRenderQueue {
+    fn default() -> Self {
+        Self {
+            queue: 2000,
+            offset: 0,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialOutlineLightingMix {
     pub mix: f32,
     pub enabled: bool,
@@ -622,6 +641,7 @@ pub struct ModelAsset {
     pub material_culls: Vec<MaterialCull>,
     pub material_cutoffs: Vec<MaterialCutoff>,
     pub material_blends: Vec<MaterialBlend>,
+    pub material_render_queues: Vec<MaterialRenderQueue>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
     pub material_receive_shadows: Vec<MaterialReceiveShadow>,
@@ -709,6 +729,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 cull: mesh.cull,
                 cutoff: mesh.cutoff,
                 blend: mesh.blend,
+                render_queue: mesh.render_queue,
             })
         })
         .collect()
@@ -735,6 +756,7 @@ pub struct DrawMesh {
     pub cull: MaterialCull,
     pub cutoff: MaterialCutoff,
     pub blend: MaterialBlend,
+    pub render_queue: MaterialRenderQueue,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -785,6 +807,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_culls: material_culls(&document),
         material_cutoffs: material_cutoffs(&document),
         material_blends: material_blends(&document),
+        material_render_queues: material_render_queues(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
         material_receive_shadows: material_receive_shadows(&document),
@@ -827,6 +850,7 @@ pub fn deform_model(
     let outline_color_modes = posed_material_outline_color_modes(model, &native);
     let culls = posed_material_culls(model, &native);
     let blends = posed_material_blends(model, &native);
+    let render_queues = posed_material_render_queues(model, &blends);
     let cutoffs = posed_material_cutoffs(model, &native, &blends);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
@@ -975,6 +999,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| blends.get(index).copied())
                 .unwrap_or_default();
+            let render_queue = primitive
+                .material_index
+                .and_then(|index| render_queues.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -1067,6 +1095,7 @@ pub fn deform_model(
                 cull,
                 cutoff,
                 blend,
+                render_queue,
             }
         })
         .collect()
@@ -3033,6 +3062,146 @@ pub(crate) fn blend_in_pass(blend: MaterialBlend, pass: u8) -> bool {
         1 => blend_is_transparent(blend) && blend.zwrite,
         _ => blend_is_transparent(blend) && !blend.zwrite,
     }
+}
+
+pub fn default_render_queue(blend: MaterialBlend) -> i32 {
+    match blend.mode {
+        BlendMode::Cutout => 2450,
+        BlendMode::TransparentWithZWrite => 2501,
+        BlendMode::Transparent => 3000,
+        BlendMode::Opaque | BlendMode::Unspecified => 2000,
+    }
+}
+
+pub fn clamp_render_queue_offset(value: i32) -> i32 {
+    value.clamp(-9, 9)
+}
+
+pub fn ordered_pass_meshes(meshes: &[DrawMesh], pass: u8) -> Vec<&DrawMesh> {
+    let mut items: Vec<(usize, &DrawMesh)> = meshes
+        .iter()
+        .enumerate()
+        .filter(|(_, mesh)| blend_in_pass(mesh.blend, pass))
+        .collect();
+    if items.iter().any(|(_, mesh)| mesh.render_queue.enabled) {
+        items.sort_by_key(|(index, mesh)| (mesh.render_queue.queue, *index));
+    }
+    items.into_iter().map(|(_, mesh)| mesh).collect()
+}
+
+fn material_render_queues(document: &gltf::Document) -> Vec<MaterialRenderQueue> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    let blends = material_blends(document);
+    document
+        .materials()
+        .enumerate()
+        .map(|(index, material)| {
+            let blend = blends.get(index).copied().unwrap_or_default();
+            if vrm1
+                || material
+                    .extensions()
+                    .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                    .is_some()
+            {
+                // VRMC_materials_mtoon 1.0 uses renderQueueOffsetNumber. Leftover renderQueue keys are ignored.
+                if let Some(offset) = material
+                    .extensions()
+                    .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                    .and_then(|mtoon| mtoon.get("renderQueueOffsetNumber"))
+                    .and_then(Value::as_i64)
+                {
+                    let offset = clamp_render_queue_offset(offset as i32);
+                    return MaterialRenderQueue {
+                        queue: default_render_queue(blend) + offset,
+                        offset,
+                        enabled: true,
+                        vrm1: true,
+                    };
+                }
+                return MaterialRenderQueue {
+                    queue: default_render_queue(blend),
+                    vrm1: true,
+                    ..MaterialRenderQueue::default()
+                };
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(queue) = vrm0_render_queue(item) {
+                        return queue;
+                    }
+                }
+            }
+            MaterialRenderQueue {
+                queue: default_render_queue(blend),
+                vrm1,
+                ..MaterialRenderQueue::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm0_render_queue(item: &Value) -> Option<MaterialRenderQueue> {
+    let queue = item.get("renderQueue").and_then(Value::as_i64)? as i32;
+    // Unity uses -1 for "from shader".
+    if queue < 0 {
+        return None;
+    }
+    Some(MaterialRenderQueue {
+        queue,
+        offset: 0,
+        enabled: true,
+        vrm1: false,
+    })
+}
+
+fn posed_material_render_queues(
+    model: &ModelAsset,
+    blends: &[MaterialBlend],
+) -> Vec<MaterialRenderQueue> {
+    model
+        .material_render_queues
+        .iter()
+        .enumerate()
+        .map(|(index, stored)| {
+            let blend = blends.get(index).copied().unwrap_or_default();
+            if stored.vrm1 {
+                let offset = if stored.enabled {
+                    clamp_render_queue_offset(stored.offset)
+                } else {
+                    0
+                };
+                MaterialRenderQueue {
+                    queue: default_render_queue(blend) + offset,
+                    offset,
+                    enabled: stored.enabled,
+                    vrm1: true,
+                }
+            } else if stored.enabled {
+                *stored
+            } else {
+                MaterialRenderQueue {
+                    queue: default_render_queue(blend),
+                    offset: 0,
+                    enabled: false,
+                    vrm1: false,
+                }
+            }
+        })
+        .collect()
 }
 
 fn material_outline_lighting_mixes(document: &gltf::Document) -> Vec<MaterialOutlineLightingMix> {

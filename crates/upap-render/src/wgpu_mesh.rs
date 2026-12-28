@@ -1,6 +1,6 @@
 use crate::model::{
-    blend_is_transparent, light_view_proj, outline_meshes, CullMode, DrawMesh, TextureImage,
-    SHADOW_MAP_SIZE,
+    blend_is_transparent, light_view_proj, ordered_pass_meshes, outline_meshes, CullMode, DrawMesh,
+    TextureImage, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use bytemuck::{Pod, Zeroable};
@@ -1002,45 +1002,27 @@ impl WgpuRenderer {
             });
             let outlines = outline_meshes(meshes);
             pass.set_pipeline(&self.outline_pipeline);
-            for mesh in &outlines {
-                if blend_is_transparent(mesh.blend) {
-                    continue;
-                }
+            for mesh in ordered_pass_meshes(&outlines, 0) {
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
             pass.set_pipeline(&self.pipeline);
-            for mesh in meshes {
-                if blend_is_transparent(mesh.blend) {
-                    continue;
-                }
+            for mesh in ordered_pass_meshes(meshes, 0) {
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
             pass.set_pipeline(&self.zwrite_outline_pipeline);
-            for mesh in &outlines {
-                if !blend_is_transparent(mesh.blend) || !mesh.blend.zwrite {
-                    continue;
-                }
+            for mesh in ordered_pass_meshes(&outlines, 1) {
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
             pass.set_pipeline(&self.zwrite_pipeline);
-            for mesh in meshes {
-                if !blend_is_transparent(mesh.blend) || !mesh.blend.zwrite {
-                    continue;
-                }
+            for mesh in ordered_pass_meshes(meshes, 1) {
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
             pass.set_pipeline(&self.transparent_outline_pipeline);
-            for mesh in &outlines {
-                if !blend_is_transparent(mesh.blend) || mesh.blend.zwrite {
-                    continue;
-                }
+            for mesh in ordered_pass_meshes(&outlines, 2) {
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
             pass.set_pipeline(&self.transparent_pipeline);
-            for mesh in meshes {
-                if !blend_is_transparent(mesh.blend) || mesh.blend.zwrite {
-                    continue;
-                }
+            for mesh in ordered_pass_meshes(meshes, 2) {
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
         }
