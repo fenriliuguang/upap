@@ -11,13 +11,15 @@ use upap_render::{
     write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
     write_demo_textured_vrm1_blend, write_demo_textured_vrm1_blend_alpha,
     write_demo_textured_vrm1_blend_leftover, write_demo_textured_vrm1_blend_zwrite,
-    write_demo_textured_vrm1_cull, write_demo_textured_vrm1_cull_double_sided,
-    write_demo_textured_vrm1_cull_front, write_demo_textured_vrm1_cutoff,
-    write_demo_textured_vrm1_cutoff_leftover, write_demo_textured_vrm1_cutoff_mask,
-    write_demo_textured_vrm1_cutoff_shadow_mask, write_demo_textured_vrm1_emission,
-    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
-    write_demo_textured_vrm1_first_person, write_demo_textured_vrm1_first_person_auto,
-    write_demo_textured_vrm1_first_person_first_only,
+    write_demo_textured_vrm1_constraint_aim, write_demo_textured_vrm1_constraint_omitted,
+    write_demo_textured_vrm1_constraint_roll, write_demo_textured_vrm1_constraint_rotation,
+    write_demo_textured_vrm1_constraint_rotation_zero, write_demo_textured_vrm1_cull,
+    write_demo_textured_vrm1_cull_double_sided, write_demo_textured_vrm1_cull_front,
+    write_demo_textured_vrm1_cutoff, write_demo_textured_vrm1_cutoff_leftover,
+    write_demo_textured_vrm1_cutoff_mask, write_demo_textured_vrm1_cutoff_shadow_mask,
+    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
+    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_first_person,
+    write_demo_textured_vrm1_first_person_auto, write_demo_textured_vrm1_first_person_first_only,
     write_demo_textured_vrm1_first_person_leftover,
     write_demo_textured_vrm1_first_person_third_only, write_demo_textured_vrm1_gi,
     write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
@@ -58,16 +60,16 @@ use upap_render::{
     write_demo_textured_vrm_binary, write_demo_textured_vrm_blend,
     write_demo_textured_vrm_blend_opaque, write_demo_textured_vrm_blend_shadow_transparent,
     write_demo_textured_vrm_blend_shadow_zwrite, write_demo_textured_vrm_blend_transparent,
-    write_demo_textured_vrm_blend_zwrite, write_demo_textured_vrm_cull,
-    write_demo_textured_vrm_cull_back, write_demo_textured_vrm_cull_front,
-    write_demo_textured_vrm_cull_off, write_demo_textured_vrm_cutoff,
-    write_demo_textured_vrm_cutoff_cutout, write_demo_textured_vrm_cutoff_cutout_to_transparent,
-    write_demo_textured_vrm_cutoff_opaque, write_demo_textured_vrm_cutoff_opaque_to_cutout,
-    write_demo_textured_vrm_cutoff_shadow_cutout, write_demo_textured_vrm_cutoff_shadow_opaque,
-    write_demo_textured_vrm_cutoff_zero, write_demo_textured_vrm_emission,
-    write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
-    write_demo_textured_vrm_first_person, write_demo_textured_vrm_first_person_auto,
-    write_demo_textured_vrm_first_person_first_only,
+    write_demo_textured_vrm_blend_zwrite, write_demo_textured_vrm_constraint_leftover,
+    write_demo_textured_vrm_cull, write_demo_textured_vrm_cull_back,
+    write_demo_textured_vrm_cull_front, write_demo_textured_vrm_cull_off,
+    write_demo_textured_vrm_cutoff, write_demo_textured_vrm_cutoff_cutout,
+    write_demo_textured_vrm_cutoff_cutout_to_transparent, write_demo_textured_vrm_cutoff_opaque,
+    write_demo_textured_vrm_cutoff_opaque_to_cutout, write_demo_textured_vrm_cutoff_shadow_cutout,
+    write_demo_textured_vrm_cutoff_shadow_opaque, write_demo_textured_vrm_cutoff_zero,
+    write_demo_textured_vrm_emission, write_demo_textured_vrm_emission_multiply,
+    write_demo_textured_vrm_emission_multiply_zero, write_demo_textured_vrm_first_person,
+    write_demo_textured_vrm_first_person_auto, write_demo_textured_vrm_first_person_first_only,
     write_demo_textured_vrm_first_person_third_only, write_demo_textured_vrm_gi,
     write_demo_textured_vrm_gi_full, write_demo_textured_vrm_light_color_attenuation,
     write_demo_textured_vrm_light_color_attenuation_full,
@@ -106,10 +108,10 @@ use upap_render::{
     write_demo_textured_vrm_spring_omitted, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
-    BlendMode, CullMode, FirstPersonFlag, MaterialBlend, MaterialCull, MaterialCutoff,
-    MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode,
-    OutlineWidthMode, PuppetRenderer, RenderKind, SpringSim, ViewMode, DEFAULT_HEIGHT,
-    DEFAULT_WIDTH,
+    BlendMode, ConstraintKind, CullMode, FirstPersonFlag, MaterialBlend, MaterialCull,
+    MaterialCutoff, MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialRenderQueue,
+    OutlineColorMode, OutlineWidthMode, PuppetRenderer, RenderKind, RollAxis, SpringSim, ViewMode,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -3899,6 +3901,145 @@ fn vrm_spring_branch_uses_first_child_or_leaf_tail() {
         to_right > 0.25,
         "branched VRM 0.x leaf must not use the sibling as its Tail: {left_tail:?}"
     );
+}
+
+fn fixture_constraint_rotation_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-constraint-rotation-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_constraint_rotation(&path).unwrap();
+    path
+}
+
+fn fixture_constraint_rotation_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-constraint-rotation-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_constraint_rotation_zero(&path).unwrap();
+    path
+}
+
+fn fixture_constraint_roll_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-constraint-roll-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_constraint_roll(&path).unwrap();
+    path
+}
+
+fn fixture_constraint_aim_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-constraint-aim-{name}.vrm"));
+    write_demo_textured_vrm1_constraint_aim(&path).unwrap();
+    path
+}
+
+fn fixture_constraint_omitted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-constraint-omitted-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_constraint_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_constraint_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm-constraint-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm_constraint_leftover(&path).unwrap();
+    path
+}
+
+#[test]
+fn vrm1_node_constraints_parse_and_ignore_vrm0_leftovers() {
+    let rotation = load_model(fixture_constraint_rotation_path("parse")).unwrap();
+    let omitted = load_model(fixture_constraint_omitted_path("parse")).unwrap();
+    let leftover = load_model(fixture_constraint_leftover_path("parse")).unwrap();
+    let roll = load_model(fixture_constraint_roll_path("parse")).unwrap();
+    let aim = load_model(fixture_constraint_aim_path("parse")).unwrap();
+    assert!(rotation.constraints.declared);
+    assert!(rotation.constraints.vrm1);
+    assert_eq!(rotation.constraints.constraints.len(), 1);
+    assert_eq!(rotation.constraints.constraints[0].destination, 3);
+    assert_eq!(rotation.constraints.constraints[0].source, 1);
+    assert_eq!(
+        rotation.constraints.constraints[0].kind,
+        ConstraintKind::Rotation
+    );
+    assert!(!omitted.constraints.declared);
+    assert!(omitted.constraints.constraints.is_empty());
+    assert!(!leftover.constraints.declared);
+    assert!(!leftover.constraints.vrm1);
+    assert!(leftover.constraints.constraints.is_empty());
+    assert_eq!(
+        roll.constraints.constraints[0].kind,
+        ConstraintKind::Roll {
+            roll_axis: RollAxis::Z
+        }
+    );
+    assert!(matches!(
+        aim.constraints.constraints[0].kind,
+        ConstraintKind::Aim { .. }
+    ));
+}
+
+#[test]
+fn vrm1_rotation_constraint_copies_head_yaw() {
+    let path = fixture_constraint_rotation_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw");
+    let zero = fixture_constraint_rotation_zero_path("draw");
+    let leftover = fixture_constraint_leftover_path("draw");
+    let mut yaw = BTreeMap::new();
+    yaw.insert("Head.yaw".into(), 28.0);
+
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let rest = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let posed = renderer.render("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_rest =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_posed = omitted_renderer.render("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_posed = zero_renderer.render("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_posed = leftover_renderer.render("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(rest.checksum(), omitted_rest.checksum());
+    assert_ne!(posed.checksum(), omitted_posed.checksum());
+    assert_eq!(zero_posed.checksum(), omitted_posed.checksum());
+    assert_eq!(leftover_posed.checksum(), omitted_posed.checksum());
+}
+
+#[test]
+fn vrm1_roll_constraint_copies_head_roll() {
+    let path = fixture_constraint_roll_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw");
+    let mut roll = BTreeMap::new();
+    roll.insert("Head.roll".into(), 24.0);
+
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let posed = renderer.render("vrm", &roll, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_posed = omitted_renderer.render("vrm", &roll, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(posed.checksum(), omitted_posed.checksum());
+}
+
+#[test]
+fn vrm1_aim_constraint_points_at_moved_source() {
+    let path = fixture_constraint_aim_path("draw");
+    let omitted = fixture_constraint_omitted_path("draw");
+    let mut yaw = BTreeMap::new();
+    yaw.insert("Head.yaw".into(), 28.0);
+
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let rest = renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let posed = renderer.render("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_rest =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_posed = omitted_renderer.render("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(rest.checksum(), omitted_rest.checksum());
+    assert_ne!(posed.checksum(), omitted_posed.checksum());
+    assert_ne!(rest.checksum(), posed.checksum());
 }
 
 #[test]
