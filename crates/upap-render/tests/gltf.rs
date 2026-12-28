@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    convert_vrm0_gi_equalization, convert_vrm0_shading, gi_lighting, load_model, mtoon_shading,
-    outline_lighting_mix, parametric_rim, perturb_normal, raw_gi, receive_shadow_factor,
-    rim_lighting_mix, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
-    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
-    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
-    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_look,
+    convert_vrm0_gi_equalization, convert_vrm0_shading, gi_lighting, light_color_attenuation,
+    load_model, mtoon_shading, outline_lighting_mix, parametric_rim, perturb_normal, raw_gi,
+    receive_shadow_factor, rim_lighting_mix, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
+    vrm0_shading_grade_factor, write_demo_textured_vrm, write_demo_textured_vrm1,
+    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
+    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
+    write_demo_textured_vrm1_light_color_attenuation,
+    write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_normal, write_demo_textured_vrm1_normal_map,
@@ -33,7 +35,10 @@ use upap_render::{
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
-    write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full, write_demo_textured_vrm_look,
+    write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full,
+    write_demo_textured_vrm_light_color_attenuation,
+    write_demo_textured_vrm_light_color_attenuation_full,
+    write_demo_textured_vrm_light_color_attenuation_zero, write_demo_textured_vrm_look,
     write_demo_textured_vrm_matcap, write_demo_textured_vrm_matcap_texture,
     write_demo_textured_vrm_matcap_texture_zero, write_demo_textured_vrm_material,
     write_demo_textured_vrm_normal, write_demo_textured_vrm_normal_map,
@@ -246,6 +251,46 @@ fn fixture_vrm1_gi_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_gi_zero_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-gi-zero-{name}.vrm"));
     write_demo_textured_vrm1_gi_zero(&path).unwrap();
+    path
+}
+
+fn fixture_light_color_attenuation_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-light-color-attenuation-{name}.vrm"
+    ));
+    write_demo_textured_vrm_light_color_attenuation(&path).unwrap();
+    path
+}
+
+fn fixture_light_color_attenuation_full_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-light-color-attenuation-full-{name}.vrm"
+    ));
+    write_demo_textured_vrm_light_color_attenuation_full(&path).unwrap();
+    path
+}
+
+fn fixture_light_color_attenuation_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-light-color-attenuation-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm_light_color_attenuation_zero(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_light_color_attenuation_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-light-color-attenuation-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_light_color_attenuation(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_light_color_attenuation_full_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-light-color-attenuation-full-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_light_color_attenuation_full(&path).unwrap();
     path
 }
 
@@ -1664,6 +1709,78 @@ fn vrm1_normal_map_changes_the_frame() {
     let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(omitted_frame.checksum(), mapped_frame.checksum());
     assert_ne!(mapped_frame.checksum(), zero_frame.checksum());
+}
+
+#[test]
+fn light_color_attenuation_matches_mtoon_formula() {
+    let sky = [0.42, 0.46, 0.52];
+    assert_eq!(light_color_attenuation(sky, 0.0), sky);
+    let attenuated = light_color_attenuation(sky, 1.0);
+    assert!((attenuated[0] - 0.52).abs() < 1e-5);
+    assert!((attenuated[1] - 0.52).abs() < 1e-5);
+    assert!((attenuated[2] - 0.52).abs() < 1e-5);
+    let mixed = light_color_attenuation(sky, 0.5);
+    assert!((mixed[0] - 0.47).abs() < 1e-5);
+    assert!((mixed[1] - 0.49).abs() < 1e-5);
+    assert!((mixed[2] - 0.52).abs() < 1e-5);
+}
+
+#[test]
+fn vrm_light_color_attenuation_changes_the_frame() {
+    let base = fixture_light_color_attenuation_path("draw");
+    let attenuated = fixture_light_color_attenuation_full_path("draw");
+    let zero = fixture_light_color_attenuation_zero_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let attenuated_model = load_model(&attenuated).unwrap();
+    let zero_model = load_model(&zero).unwrap();
+    assert!(!base_model.material_light_color_attenuations[0].enabled);
+    assert!(attenuated_model.material_light_color_attenuations[0].enabled);
+    assert!((attenuated_model.material_light_color_attenuations[0].attenuation - 1.0).abs() < 1e-5);
+    assert!(zero_model.material_light_color_attenuations[0].enabled);
+    assert!(
+        zero_model.material_light_color_attenuations[0]
+            .attenuation
+            .abs()
+            < 1e-5
+    );
+    assert!(base_model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group
+                .light_color_attenuation_binds
+                .iter()
+                .any(|bind| bind.material_index == 0)
+    }));
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut attenuated_renderer = PuppetRenderer::from_model_path(&attenuated).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let attenuated_frame =
+        attenuated_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = base_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(base_frame.checksum(), attenuated_frame.checksum());
+    assert_eq!(base_frame.checksum(), zero_frame.checksum());
+    assert_ne!(base_frame.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm1_light_color_attenuation_is_ignored() {
+    let base = fixture_vrm1_light_color_attenuation_path("draw");
+    let leftover = fixture_vrm1_light_color_attenuation_full_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(!base_model.material_light_color_attenuations[0].enabled);
+    assert!(base_model.material_light_color_attenuations[0].vrm1);
+    assert!(!leftover_model.material_light_color_attenuations[0].enabled);
+    assert!(leftover_model.material_light_color_attenuations[0].vrm1);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(base_frame.checksum(), leftover_frame.checksum());
 }
 
 #[test]

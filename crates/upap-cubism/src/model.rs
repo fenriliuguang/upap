@@ -5,8 +5,8 @@ use std::ffi::c_void;
 use std::fs;
 use std::path::{Path, PathBuf};
 use upap_render::{
-    DrawMesh, DrawVertex, MaterialGi, MaterialOutlineLightingMix, MaterialReceiveShadow,
-    MaterialRimShape, MaterialShading, MaterialUvAnimation, TextureImage,
+    DrawMesh, DrawVertex, MaterialGi, MaterialLightColorAttenuation, MaterialOutlineLightingMix,
+    MaterialReceiveShadow, MaterialRimShape, MaterialShading, MaterialUvAnimation, TextureImage,
 };
 
 #[derive(Debug, Clone)]
@@ -176,6 +176,7 @@ impl CubismModel {
                 outline_lighting_mix: MaterialOutlineLightingMix::default(),
                 gi: MaterialGi::default(),
                 receive_shadow: MaterialReceiveShadow::default(),
+                light_color_attenuation: MaterialLightColorAttenuation::default(),
                 normal_texture: None,
                 normal_scale: 1.0,
             });

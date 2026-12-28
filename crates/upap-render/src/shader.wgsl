@@ -41,8 +41,8 @@ struct MeshUniforms {
     receive_shadow_rate: f32,
     receive_shadow_enabled: f32,
     receive_shadow_vrm1: f32,
-    _pad1: f32,
-    _pad2: f32,
+    light_color_attenuation: f32,
+    light_color_attenuation_enabled: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -144,8 +144,15 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         lighting = vec3<f32>(lambert);
         lit = albedo.rgb * vec3<f32>(lambert) * tint;
     }
+    if mesh_uniforms.light_color_attenuation_enabled > 0.5 {
+        lit = lit * light_color_attenuation(vec3<f32>(1.0), mesh_uniforms.light_color_attenuation);
+    }
     if mesh_uniforms.gi_enabled > 0.5 {
-        lit = lit + gi_lighting(normal, mesh_uniforms.gi_equalization) * albedo.rgb;
+        var gi = gi_lighting(normal, mesh_uniforms.gi_equalization);
+        if mesh_uniforms.light_color_attenuation_enabled > 0.5 {
+            gi = light_color_attenuation(gi, mesh_uniforms.light_color_attenuation);
+        }
+        lit = lit + gi * albedo.rgb;
     }
     let emission_mul = textureSample(emission_tex, albedo_samp, uv).rgb;
     let view = normalize(uniforms.camera_pos.xyz - input.world_pos);
@@ -282,6 +289,11 @@ fn receive_shadow_factor(world_pos: vec3<f32>, uv: vec2<f32>) -> f32 {
     return attenuation * mixed;
 }
 
+fn light_color_attenuation(color: vec3<f32>, attenuation: f32) -> vec3<f32> {
+    let max_channel = max(max(color.x, max(color.y, color.z)), 0.0009765625);
+    return mix(color, vec3<f32>(max_channel), clamp(attenuation, 0.0, 1.0));
+}
+
 fn gi_lighting(normal: vec3<f32>, equalization: f32) -> vec3<f32> {
     let passthrough = raw_gi(normal);
     let uniformed = (raw_gi(vec3<f32>(0.0, 1.0, 0.0)) + raw_gi(vec3<f32>(0.0, -1.0, 0.0))) * 0.5;
@@ -353,8 +365,15 @@ fn fs_outline(input: VertexOutput) -> @location(0) vec4<f32> {
         lighting = vec3<f32>(lambert);
         lit = albedo.rgb * vec3<f32>(lambert) * tint;
     }
+    if mesh_uniforms.light_color_attenuation_enabled > 0.5 {
+        lit = lit * light_color_attenuation(vec3<f32>(1.0), mesh_uniforms.light_color_attenuation);
+    }
     if mesh_uniforms.gi_enabled > 0.5 {
-        lit = lit + gi_lighting(normal, mesh_uniforms.gi_equalization) * albedo.rgb;
+        var gi = gi_lighting(normal, mesh_uniforms.gi_equalization);
+        if mesh_uniforms.light_color_attenuation_enabled > 0.5 {
+            gi = light_color_attenuation(gi, mesh_uniforms.light_color_attenuation);
+        }
+        lit = lit + gi * albedo.rgb;
     }
     var surface = lit;
     if mesh_uniforms.outline_vrm1 > 0.5 {
