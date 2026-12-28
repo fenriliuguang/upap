@@ -1,4 +1,4 @@
-use crate::model::{outline_meshes, DrawMesh, TextureImage};
+use crate::model::{light_view_proj, outline_meshes, DrawMesh, TextureImage, SHADOW_MAP_SIZE};
 use crate::raster::Frame;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
@@ -37,6 +37,7 @@ struct Uniforms {
     light_dir: [f32; 4],
     camera_pos: [f32; 4],
     time: [f32; 4],
+    light_view_proj: [[f32; 4]; 4],
 }
 
 #[repr(C)]
@@ -59,7 +60,11 @@ struct MeshUniforms {
     gi_enabled: f32,
     normal_scale: f32,
     normal_enabled: f32,
-    _pad0: f32,
+    receive_shadow_rate: f32,
+    receive_shadow_enabled: f32,
+    receive_shadow_vrm1: f32,
+    _pad1: f32,
+    _pad2: f32,
 }
 
 pub struct WgpuRenderer {
@@ -67,8 +72,11 @@ pub struct WgpuRenderer {
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
     outline_pipeline: wgpu::RenderPipeline,
+    shadow_pipeline: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
+    shadow_bind_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    shadow_sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
     textures: Vec<GpuTexture>,
     linear_textures: Vec<GpuTexture>,
@@ -87,8 +95,11 @@ struct GpuShared {
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
     outline_pipeline: wgpu::RenderPipeline,
+    shadow_pipeline: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
+    shadow_bind_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    shadow_sampler: wgpu::Sampler,
 }
 
 fn gpu_lock() -> MutexGuard<'static, ()> {
@@ -235,8 +246,38 @@ impl GpuShared {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 11,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 12,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+                    count: None,
+                },
             ],
         });
+        let shadow_bind_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("upap-shadow-bind"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("upap-textured-pipeline"),
             bind_group_layouts: &[&bind_layout],
@@ -354,6 +395,68 @@ impl GpuShared {
             multiview: None,
             cache: None,
         });
+        let shadow_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("upap-shadow-pipeline"),
+                bind_group_layouts: &[&shadow_bind_layout],
+                push_constant_ranges: &[],
+            });
+        let shadow_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("upap-shadow-pipeline"),
+            layout: Some(&shadow_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_shadow"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<GpuVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![
+                        0 => Float32x3,
+                        1 => Float32x3,
+                        2 => Float32x2,
+                        3 => Float32x4,
+                        4 => Float32x3,
+                        5 => Float32x3,
+                        6 => Float32x3,
+                        7 => Float32x3,
+                        8 => Float32,
+                        9 => Float32x2,
+                        10 => Float32,
+                        11 => Float32,
+                        12 => Float32,
+                        13 => Float32,
+                        14 => Float32,
+                        15 => Float32,
+                        16 => Float32x4
+                    ],
+                }],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_shadow"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::R32Float,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::Less,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+            cache: None,
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -361,13 +464,23 @@ impl GpuShared {
             address_mode_v: wgpu::AddressMode::Repeat,
             ..Default::default()
         });
+        let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            ..Default::default()
+        });
         Ok(Self {
             device,
             queue,
             pipeline,
             outline_pipeline,
+            shadow_pipeline,
             bind_layout,
+            shadow_bind_layout,
             sampler,
+            shadow_sampler,
         })
     }
 }
@@ -416,8 +529,11 @@ impl WgpuRenderer {
             queue,
             pipeline: gpu.pipeline.clone(),
             outline_pipeline: gpu.outline_pipeline.clone(),
+            shadow_pipeline: gpu.shadow_pipeline.clone(),
             bind_layout: gpu.bind_layout.clone(),
+            shadow_bind_layout: gpu.shadow_bind_layout.clone(),
             sampler: gpu.sampler.clone(),
+            shadow_sampler: gpu.shadow_sampler.clone(),
             uniform_buffer,
             textures: gpu_textures,
             linear_textures,
@@ -443,6 +559,7 @@ impl WgpuRenderer {
             light_dir: [-0.35, 0.55, 0.75, 0.0],
             camera_pos: [0.0, 0.12, 2.6, 1.0],
             time: [time, 0.0, 0.0, 0.0],
+            light_view_proj: light_view_proj(meshes).to_cols_array_2d(),
         };
         self.queue
             .write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
@@ -477,12 +594,83 @@ impl WgpuRenderer {
             view_formats: &[],
         });
         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
+        let shadow_color = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("upap-shadow-color"),
+            size: wgpu::Extent3d {
+                width: SHADOW_MAP_SIZE,
+                height: SHADOW_MAP_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R32Float,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let shadow_color_view = shadow_color.create_view(&wgpu::TextureViewDescriptor::default());
+        let shadow_depth = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("upap-shadow-depth"),
+            size: wgpu::Extent3d {
+                width: SHADOW_MAP_SIZE,
+                height: SHADOW_MAP_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let shadow_depth_view = shadow_depth.create_view(&wgpu::TextureViewDescriptor::default());
+        let shadow_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("upap-shadow-bind"),
+            layout: &self.shadow_bind_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: self.uniform_buffer.as_entire_binding(),
+            }],
+        });
 
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("upap-frame"),
             });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("upap-shadow-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &shadow_color_view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 1.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &shadow_depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_pipeline(&self.shadow_pipeline);
+            pass.set_bind_group(0, &shadow_bind, &[]);
+            for mesh in meshes {
+                self.draw_shadow_mesh(&mut pass, mesh);
+            }
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("upap-pass"),
@@ -513,11 +701,11 @@ impl WgpuRenderer {
             let outlines = outline_meshes(meshes);
             pass.set_pipeline(&self.outline_pipeline);
             for mesh in &outlines {
-                self.draw_mesh(&mut pass, mesh);
+                self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
             pass.set_pipeline(&self.pipeline);
             for mesh in meshes {
-                self.draw_mesh(&mut pass, mesh);
+                self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
         }
 
@@ -584,7 +772,58 @@ impl WgpuRenderer {
         Ok(frame)
     }
 
-    fn draw_mesh(&self, pass: &mut wgpu::RenderPass<'_>, mesh: &DrawMesh) {
+    fn draw_shadow_mesh(&self, pass: &mut wgpu::RenderPass<'_>, mesh: &DrawMesh) {
+        if mesh.vertices.is_empty() || mesh.indices.is_empty() {
+            return;
+        }
+        let vertices = mesh
+            .vertices
+            .iter()
+            .map(|vertex| GpuVertex {
+                position: vertex.position,
+                normal: vertex.normal,
+                uv: vertex.uv,
+                color: vertex.color,
+                emission: vertex.emission,
+                shade: vertex.shade,
+                rim: vertex.rim,
+                matcap: vertex.matcap,
+                matcap_textured: 0.0,
+                uv_scroll: [0.0, 0.0],
+                uv_rotation: 0.0,
+                uv_mask_blue: 0.0,
+                uv_scroll_first: 0.0,
+                shading_shift: 0.0,
+                shading_toony: 0.0,
+                shading_enabled: 0.0,
+                tangent: vertex.tangent,
+            })
+            .collect::<Vec<_>>();
+        let vertex_buffer = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("upap-shadow-vertices"),
+                contents: bytemuck::cast_slice(&vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+        let index_buffer = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("upap-shadow-indices"),
+                contents: bytemuck::cast_slice(&mesh.indices),
+                usage: wgpu::BufferUsages::INDEX,
+            });
+        pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+        pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..mesh.indices.len() as u32, 0, 0..1);
+    }
+
+    fn draw_mesh(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        mesh: &DrawMesh,
+        shadow_view: &wgpu::TextureView,
+    ) {
         if mesh.vertices.is_empty() || mesh.indices.is_empty() {
             return;
         }
@@ -616,6 +855,12 @@ impl WgpuRenderer {
         let gi_equalization = mesh.gi.factor();
         let gi_enabled = if mesh.gi.enabled { 1.0 } else { 0.0 };
         let normal_enabled = if mesh.normal_texture.is_some() {
+            1.0
+        } else {
+            0.0
+        };
+        let receive_shadow_rate = mesh.receive_shadow.factor();
+        let receive_shadow_enabled = if mesh.receive_shadow.enabled {
             1.0
         } else {
             0.0
@@ -735,7 +980,11 @@ impl WgpuRenderer {
                         gi_enabled,
                         normal_scale: mesh.normal_scale,
                         normal_enabled,
-                        _pad0: 0.0,
+                        receive_shadow_rate,
+                        receive_shadow_enabled,
+                        receive_shadow_vrm1: if mesh.receive_shadow.vrm1 { 1.0 } else { 0.0 },
+                        _pad1: 0.0,
+                        _pad2: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
@@ -786,6 +1035,14 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 10,
                     resource: wgpu::BindingResource::TextureView(&normal_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 11,
+                    resource: wgpu::BindingResource::TextureView(shadow_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 12,
+                    resource: wgpu::BindingResource::Sampler(&self.shadow_sampler),
                 },
             ],
         });

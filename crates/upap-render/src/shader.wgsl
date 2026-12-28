@@ -3,6 +3,7 @@ struct Uniforms {
     light_dir: vec4<f32>,
     camera_pos: vec4<f32>,
     time: vec4<f32>,
+    light_view_proj: mat4x4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
@@ -15,6 +16,8 @@ struct Uniforms {
 @group(0) @binding(7) var uv_mask_tex: texture_2d<f32>;
 @group(0) @binding(8) var shading_shift_tex: texture_2d<f32>;
 @group(0) @binding(10) var normal_tex: texture_2d<f32>;
+@group(0) @binding(11) var shadow_tex: texture_2d<f32>;
+@group(0) @binding(12) var shadow_samp: sampler;
 
 struct MeshUniforms {
     shading_shift_scale: f32,
@@ -34,7 +37,11 @@ struct MeshUniforms {
     gi_enabled: f32,
     normal_scale: f32,
     normal_enabled: f32,
-    _pad0: f32,
+    receive_shadow_rate: f32,
+    receive_shadow_enabled: f32,
+    receive_shadow_vrm1: f32,
+    _pad1: f32,
+    _pad2: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -115,21 +122,22 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     var lit = albedo.rgb;
     var lighting = vec3<f32>(1.0);
+    let received = receive_shadow_factor(input.world_pos);
     if input.shading_enabled > 0.5 {
         var shading = 0.0;
         if mesh_uniforms.shading_vrm0 > 0.5 {
             let grade = 1.0 - mesh_uniforms.shading_grade_rate
                 * (1.0 - textureSample(shading_shift_tex, albedo_samp, uv).r);
-            shading = vrm0_mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony, grade);
+            shading = vrm0_mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony, grade, received);
         } else {
             let shift = input.shading_shift
                 + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
-            shading = mtoon_shading(dot(normal, light), shift, input.shading_toony);
+            shading = mtoon_shading(dot(normal, light), shift, input.shading_toony) * received;
         }
         lighting = vec3<f32>(shading);
         lit = mix(albedo.rgb * shade, albedo.rgb, shading);
     } else {
-        let lambert = max(dot(normal, light), 0.18);
+        let lambert = max(dot(normal, light), 0.18) * received;
         let shadow = clamp(1.0 - lambert, 0.0, 1.0);
         let tint = mix(vec3<f32>(1.0), shade, shadow);
         lighting = vec3<f32>(lambert);
@@ -163,8 +171,9 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     );
 }
 
-fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32) -> f32 {
+fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32, light_attenuation: f32) -> f32 {
     var light = dot_nl * 0.5 + 0.5;
+    light = light * clamp(light_attenuation, 0.0, 1.0);
     light = light * grade;
     light = light * 2.0 - 1.0;
     let min_threshold = shift;
@@ -240,6 +249,37 @@ fn shading_normal(input: VertexOutput, uv: vec2<f32>) -> vec3<f32> {
     return normalize(t * sampled.x + b * sampled.y + n * sampled.z);
 }
 
+fn shadow_sample(uv: vec2<f32>, current: f32) -> f32 {
+    if uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 {
+        return 1.0;
+    }
+    let stored = textureSample(shadow_tex, shadow_samp, uv).r;
+    return select(0.0, 1.0, current <= stored + 0.0025);
+}
+
+fn receive_shadow_factor(world_pos: vec3<f32>) -> f32 {
+    if mesh_uniforms.receive_shadow_enabled < 0.5 {
+        return 1.0;
+    }
+    let clip = uniforms.light_view_proj * vec4<f32>(world_pos, 1.0);
+    let ndc = clip.xyz / max(clip.w, 0.00001);
+    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 1.0 - (ndc.y * 0.5 + 0.5));
+    let texel = 1.0 / 512.0;
+    var attenuation = 0.0;
+    for (var y = -1; y <= 1; y = y + 1) {
+        for (var x = -1; x <= 1; x = x + 1) {
+            attenuation = attenuation + shadow_sample(uv + vec2<f32>(f32(x), f32(y)) * texel, ndc.z);
+        }
+    }
+    attenuation = attenuation / 9.0;
+    if mesh_uniforms.receive_shadow_vrm1 > 0.5 {
+        return attenuation;
+    }
+    let rate = clamp(mesh_uniforms.receive_shadow_rate, 0.0, 1.0);
+    let mixed = 1.0 - rate * (1.0 - attenuation);
+    return attenuation * mixed;
+}
+
 fn gi_lighting(normal: vec3<f32>, equalization: f32) -> vec3<f32> {
     let passthrough = raw_gi(normal);
     let uniformed = (raw_gi(vec3<f32>(0.0, 1.0, 0.0)) + raw_gi(vec3<f32>(0.0, -1.0, 0.0))) * 0.5;
@@ -290,21 +330,22 @@ fn fs_outline(input: VertexOutput) -> @location(0) vec4<f32> {
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
     var lit = albedo.rgb;
     var lighting = vec3<f32>(1.0);
+    let received = receive_shadow_factor(input.world_pos);
     if input.shading_enabled > 0.5 {
         var shading = 0.0;
         if mesh_uniforms.shading_vrm0 > 0.5 {
             let grade = 1.0 - mesh_uniforms.shading_grade_rate
                 * (1.0 - textureSample(shading_shift_tex, albedo_samp, uv).r);
-            shading = vrm0_mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony, grade);
+            shading = vrm0_mtoon_shading(dot(normal, light), input.shading_shift, input.shading_toony, grade, received);
         } else {
             let shift = input.shading_shift
                 + textureSample(shading_shift_tex, albedo_samp, uv).r * mesh_uniforms.shading_shift_scale;
-            shading = mtoon_shading(dot(normal, light), shift, input.shading_toony);
+            shading = mtoon_shading(dot(normal, light), shift, input.shading_toony) * received;
         }
         lighting = vec3<f32>(shading);
         lit = mix(albedo.rgb * shade, albedo.rgb, shading);
     } else {
-        let lambert = max(dot(normal, light), 0.18);
+        let lambert = max(dot(normal, light), 0.18) * received;
         let shadow = clamp(1.0 - lambert, 0.0, 1.0);
         let tint = mix(vec3<f32>(1.0), shade, shadow);
         lighting = vec3<f32>(lambert);
@@ -339,4 +380,14 @@ fn fs_outline(input: VertexOutput) -> @location(0) vec4<f32> {
     );
     let outline_lighting = mix(vec3<f32>(1.0), surface, outline_mix);
     return vec4<f32>(mesh_uniforms.outline_color * outline_lighting, 1.0);
+}
+
+@vertex
+fn vs_shadow(input: VertexInput) -> @builtin(position) vec4<f32> {
+    return uniforms.light_view_proj * vec4<f32>(input.position, 1.0);
+}
+
+@fragment
+fn fs_shadow(@builtin(position) position: vec4<f32>) -> @location(0) f32 {
+    return position.z;
 }
