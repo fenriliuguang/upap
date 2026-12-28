@@ -3,13 +3,13 @@ use upap_render::{
     blend_is_transparent, clamp_render_queue_offset, convert_vrm0_gi_equalization,
     convert_vrm0_shading, cutoff_discards, default_render_queue, effective_outline_lighting_mix,
     first_person_flag, first_person_mesh_drawn, gi_lighting, light_color_attenuation, load_model,
-    map_look_range, mtoon_shading, multiply_rgba, outline_cull_from_body, outline_cull_from_univrm,
-    outline_lighting_mix, outline_scaled_max_distance_scale, parametric_rim, parse_blend_mode,
-    parse_cull_mode, parse_first_person_flag, parse_look_at_type, parse_outline_color_mode,
-    perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix, shader_is_unlit,
-    triangle_culled, triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
-    vrm0_shading_grade_factor, wrap_tex_coord, write_demo_textured_vrm, write_demo_textured_vrm1,
-    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
+    map_look_range, mtoon_shading, multiply_rgba, occlusion_factor, outline_cull_from_body,
+    outline_cull_from_univrm, outline_lighting_mix, outline_scaled_max_distance_scale,
+    parametric_rim, parse_blend_mode, parse_cull_mode, parse_first_person_flag, parse_look_at_type,
+    parse_outline_color_mode, perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix,
+    shader_is_unlit, triangle_culled, triangle_front_facing, vrm0_mtoon_shading,
+    vrm0_receive_shadow_rate, vrm0_shading_grade_factor, wrap_tex_coord, write_demo_textured_vrm,
+    write_demo_textured_vrm1, write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
     write_demo_textured_vrm1_blend_alpha, write_demo_textured_vrm1_blend_leftover,
     write_demo_textured_vrm1_blend_zwrite, write_demo_textured_vrm1_color0,
     write_demo_textured_vrm1_color0_leftover, write_demo_textured_vrm1_color0_omitted,
@@ -36,8 +36,10 @@ use upap_render::{
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_normal, write_demo_textured_vrm1_normal_map,
     write_demo_textured_vrm1_normal_map_omitted, write_demo_textured_vrm1_normal_map_zero,
-    write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_color_mode,
-    write_demo_textured_vrm1_outline_color_mode_mixed,
+    write_demo_textured_vrm1_occlusion, write_demo_textured_vrm1_occlusion_leftover,
+    write_demo_textured_vrm1_occlusion_omitted, write_demo_textured_vrm1_occlusion_white,
+    write_demo_textured_vrm1_occlusion_zero, write_demo_textured_vrm1_outline,
+    write_demo_textured_vrm1_outline_color_mode, write_demo_textured_vrm1_outline_color_mode_mixed,
     write_demo_textured_vrm1_outline_lighting_mix,
     write_demo_textured_vrm1_outline_lighting_mix_full,
     write_demo_textured_vrm1_outline_lighting_mix_zero,
@@ -96,7 +98,10 @@ use upap_render::{
     write_demo_textured_vrm_matcap_texture, write_demo_textured_vrm_matcap_texture_zero,
     write_demo_textured_vrm_material, write_demo_textured_vrm_normal,
     write_demo_textured_vrm_normal_map, write_demo_textured_vrm_normal_map_full,
-    write_demo_textured_vrm_outline, write_demo_textured_vrm_outline_color_mode,
+    write_demo_textured_vrm_occlusion, write_demo_textured_vrm_occlusion_leftover,
+    write_demo_textured_vrm_occlusion_omitted, write_demo_textured_vrm_occlusion_white,
+    write_demo_textured_vrm_occlusion_zero, write_demo_textured_vrm_outline,
+    write_demo_textured_vrm_outline_color_mode,
     write_demo_textured_vrm_outline_color_mode_fixed_mix,
     write_demo_textured_vrm_outline_color_mode_mix,
     write_demo_textured_vrm_outline_color_mode_mixed, write_demo_textured_vrm_outline_lighting_mix,
@@ -4752,5 +4757,106 @@ fn vrm1_color0_tints_the_textured_frame() {
     assert_eq!(white_frame.checksum(), omitted_frame.checksum());
     assert_ne!(tinted_frame.checksum(), omitted_frame.checksum());
     assert_eq!(vec3_frame.checksum(), tinted_frame.checksum());
+    assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
+}
+
+fn fixture_occlusion_path(
+    name: &str,
+    write: fn(&std::path::Path) -> Result<(), String>,
+) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-occlusion-{name}.vrm"));
+    write(&path).unwrap();
+    path
+}
+
+#[test]
+fn occlusion_factor_matches_gltf_strength() {
+    assert!((occlusion_factor(1.0, 1.0) - 1.0).abs() < 1e-6);
+    assert!((occlusion_factor(0.0, 1.0) - 0.0).abs() < 1e-6);
+    assert!((occlusion_factor(0.0, 0.0) - 1.0).abs() < 1e-6);
+    assert!((occlusion_factor(0.25, 0.5) - 0.625).abs() < 1e-6);
+}
+
+#[test]
+fn vrm_occlusion_texture_darkens_gi_on_the_textured_frame() {
+    let omitted = fixture_occlusion_path("omitted", |path| {
+        write_demo_textured_vrm_occlusion_omitted(path)
+    });
+    let dark = fixture_occlusion_path("dark", |path| write_demo_textured_vrm_occlusion(path));
+    let white = fixture_occlusion_path("white", |path| {
+        write_demo_textured_vrm_occlusion_white(path)
+    });
+    let zero = fixture_occlusion_path("zero", |path| write_demo_textured_vrm_occlusion_zero(path));
+    let leftover = fixture_occlusion_path("leftover", |path| {
+        write_demo_textured_vrm_occlusion_leftover(path)
+    });
+    let omitted_model = load_model(&omitted).unwrap();
+    let dark_model = load_model(&dark).unwrap();
+    let white_model = load_model(&white).unwrap();
+    let zero_model = load_model(&zero).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(!omitted_model.material_occlusions[0].enabled());
+    assert!(dark_model.material_occlusions[0].enabled());
+    assert!((dark_model.material_occlusions[0].strength - 1.0).abs() < 1e-6);
+    assert!(white_model.material_occlusions[0].enabled());
+    assert!(zero_model.material_occlusions[0].enabled());
+    assert!((zero_model.material_occlusions[0].strength - 0.0).abs() < 1e-6);
+    assert!(!leftover_model.material_occlusions[0].enabled());
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut dark_renderer = PuppetRenderer::from_model_path(&dark).unwrap();
+    let mut white_renderer = PuppetRenderer::from_model_path(&white).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let dark_frame = dark_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let white_frame = white_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(dark_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(white_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(zero_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm1_occlusion_texture_darkens_gi_on_the_textured_frame() {
+    let omitted = fixture_occlusion_path("vrm1-omitted", |path| {
+        write_demo_textured_vrm1_occlusion_omitted(path)
+    });
+    let dark = fixture_occlusion_path("vrm1-dark", |path| write_demo_textured_vrm1_occlusion(path));
+    let white = fixture_occlusion_path("vrm1-white", |path| {
+        write_demo_textured_vrm1_occlusion_white(path)
+    });
+    let zero = fixture_occlusion_path("vrm1-zero", |path| {
+        write_demo_textured_vrm1_occlusion_zero(path)
+    });
+    let leftover = fixture_occlusion_path("vrm1-leftover", |path| {
+        write_demo_textured_vrm1_occlusion_leftover(path)
+    });
+    let omitted_model = load_model(&omitted).unwrap();
+    let dark_model = load_model(&dark).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(!omitted_model.material_occlusions[0].enabled());
+    assert!(dark_model.material_occlusions[0].enabled());
+    assert!(!leftover_model.material_occlusions[0].enabled());
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut dark_renderer = PuppetRenderer::from_model_path(&dark).unwrap();
+    let mut white_renderer = PuppetRenderer::from_model_path(&white).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let dark_frame = dark_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let white_frame = white_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(dark_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(white_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(zero_frame.checksum(), omitted_frame.checksum());
     assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
 }

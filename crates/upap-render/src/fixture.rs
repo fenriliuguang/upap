@@ -9687,6 +9687,238 @@ fn unlit_png() -> Vec<u8> {
     png
 }
 
+#[derive(Clone, Copy)]
+enum OcclusionFixture {
+    Omitted,
+    Dark,
+    White,
+    StrengthZero,
+    Leftover,
+}
+
+pub fn demo_textured_vrm_occlusion_omitted_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(false, OcclusionFixture::Omitted)
+}
+
+pub fn demo_textured_vrm_occlusion_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(false, OcclusionFixture::Dark)
+}
+
+pub fn demo_textured_vrm_occlusion_white_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(false, OcclusionFixture::White)
+}
+
+pub fn demo_textured_vrm_occlusion_zero_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(false, OcclusionFixture::StrengthZero)
+}
+
+pub fn demo_textured_vrm_occlusion_leftover_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(false, OcclusionFixture::Leftover)
+}
+
+pub fn demo_textured_vrm1_occlusion_omitted_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(true, OcclusionFixture::Omitted)
+}
+
+pub fn demo_textured_vrm1_occlusion_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(true, OcclusionFixture::Dark)
+}
+
+pub fn demo_textured_vrm1_occlusion_white_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(true, OcclusionFixture::White)
+}
+
+pub fn demo_textured_vrm1_occlusion_zero_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(true, OcclusionFixture::StrengthZero)
+}
+
+pub fn demo_textured_vrm1_occlusion_leftover_glb() -> Vec<u8> {
+    demo_textured_occlusion_glb(true, OcclusionFixture::Leftover)
+}
+
+pub fn write_demo_textured_vrm_occlusion_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_occlusion_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_occlusion(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_occlusion_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_occlusion_white(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_occlusion_white_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_occlusion_zero(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_occlusion_zero_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_occlusion_leftover(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_occlusion_leftover_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_occlusion_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_occlusion_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_occlusion(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_occlusion_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_occlusion_white(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_occlusion_white_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_occlusion_zero(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_occlusion_zero_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_occlusion_leftover(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_occlusion_leftover_glb()).map_err(|err| err.to_string())
+}
+
+fn demo_textured_occlusion_glb(vrm1: bool, kind: OcclusionFixture) -> Vec<u8> {
+    let png = unlit_png();
+    let occlusion = occlusion_png(match kind {
+        OcclusionFixture::White => 255,
+        _ => 0,
+    });
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+    let occlusion_offset = bin.len();
+    bin.extend_from_slice(&occlusion);
+    pad4(&mut bin);
+
+    let with_map = matches!(
+        kind,
+        OcclusionFixture::Dark | OcclusionFixture::White | OcclusionFixture::StrengthZero
+    );
+    let mut textures = vec![json!({ "source": 0 })];
+    let mut images = vec![json!({ "bufferView": 4, "mimeType": "image/png" })];
+    let mut buffer_views = vec![
+        json!({ "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 }),
+        json!({ "buffer": 0, "byteOffset": png_offset, "byteLength": png.len() }),
+    ];
+    if with_map || matches!(kind, OcclusionFixture::Leftover) {
+        textures.push(json!({ "source": 1 }));
+        images.push(json!({ "bufferView": 5, "mimeType": "image/png" }));
+        buffer_views.push(json!({
+            "buffer": 0,
+            "byteOffset": occlusion_offset,
+            "byteLength": occlusion.len()
+        }));
+    }
+
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-occlusion" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0, "name": "Head" }],
+        "meshes": [{
+            "name": "Face",
+            "primitives": [{
+                "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+                "indices": 3,
+                "material": 0
+            }]
+        }],
+        "materials": [{
+            "name": "FaceMat",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0
+            }
+        }],
+        "textures": textures,
+        "images": images,
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" }
+        ],
+        "bufferViews": buffer_views,
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    if with_map {
+        let mut occlusion_info = json!({ "index": 1 });
+        if matches!(kind, OcclusionFixture::StrengthZero) {
+            occlusion_info["strength"] = json!(0.0);
+        }
+        json["materials"][0]["occlusionTexture"] = occlusion_info;
+    }
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon"]);
+        json["materials"][0]["extensions"] = json!({
+            "VRMC_materials_mtoon": { "specVersion": "1.0" }
+        });
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 Occlusion" }
+            }
+        });
+        if matches!(kind, OcclusionFixture::Leftover) {
+            json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon", "VRM"]);
+            json["extensions"]["VRM"] = json!({
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "shader": "VRM/MToon",
+                    "textureProperties": { "_OcclusionMap": 1 },
+                    "floatProperties": { "_IndirectLightIntensity": 0.0 }
+                }]
+            });
+        }
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        let mut texture_properties = json!({});
+        if matches!(kind, OcclusionFixture::Leftover) {
+            texture_properties["_OcclusionMap"] = json!(1);
+        }
+        json["extensions"] = json!({
+            "VRM": {
+                "meta": { "title": "Demo Textured VRM Occlusion" },
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "shader": "VRM/MToon",
+                    "floatProperties": { "_IndirectLightIntensity": 0.0 },
+                    "textureProperties": texture_properties
+                }]
+            }
+        });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
+fn occlusion_png(value: u8) -> Vec<u8> {
+    let image = RgbaImage::from_pixel(8, 8, Rgba([value, value, value, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode occlusion fixture png");
+    png
+}
+
 fn pad4(bin: &mut Vec<u8>) {
     while bin.len() % 4 != 0 {
         bin.push(0);

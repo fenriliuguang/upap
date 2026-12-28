@@ -1,11 +1,12 @@
 use crate::model::{
     animate_uv, apply_direct_light_color, blend_is_transparent, cutoff_discards, gi_lighting,
-    light_color_attenuation, light_direction, light_view_proj, mtoon_shading, ordered_pass_meshes,
-    outline_lighting_mix, outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor,
-    rim_lighting_mix, sample_texture_rgba, triangle_culled, triangle_front_facing,
-    view_proj_matrix, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
-    DrawMesh, MaterialBlend, MaterialCutoff, MaterialLightColorAttenuation, ModelAsset,
-    TextureImage, ViewCamera, SHADOW_BIAS, SHADOW_MAP_SIZE,
+    light_color_attenuation, light_direction, light_view_proj, mtoon_shading, occlusion_factor,
+    ordered_pass_meshes, outline_lighting_mix, outline_meshes, parametric_rim, perturb_normal,
+    receive_shadow_factor, rim_lighting_mix, sample_texture_rgba, triangle_culled,
+    triangle_front_facing, view_proj_matrix, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
+    vrm0_shading_grade_factor, DrawMesh, MaterialBlend, MaterialCutoff,
+    MaterialLightColorAttenuation, MaterialOcclusion, ModelAsset, TextureImage, ViewCamera,
+    SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -50,6 +51,7 @@ pub fn render_meshes(
                 .receive_shadow
                 .texture
                 .and_then(|index| textures.get(index));
+            let occlusion_texture = mesh.occlusion.texture.and_then(|index| textures.get(index));
             for triangle in mesh.indices.chunks_exact(3) {
                 let a = &mesh.vertices[triangle[0] as usize];
                 let b = &mesh.vertices[triangle[1] as usize];
@@ -83,6 +85,8 @@ pub fn render_meshes(
                         gi: mesh.gi,
                         receive_shadow: mesh.receive_shadow,
                         receive_shadow_texture,
+                        occlusion: mesh.occlusion,
+                        occlusion_texture,
                         light_color_attenuation: mesh.light_color_attenuation,
                         shadow_map: &shadow_map,
                         light_view_proj: light_vp,
@@ -121,6 +125,7 @@ pub fn render_meshes(
                 .receive_shadow
                 .texture
                 .and_then(|index| textures.get(index));
+            let occlusion_texture = mesh.occlusion.texture.and_then(|index| textures.get(index));
             for triangle in mesh.indices.chunks_exact(3) {
                 let a = &mesh.vertices[triangle[0] as usize];
                 let b = &mesh.vertices[triangle[1] as usize];
@@ -153,6 +158,8 @@ pub fn render_meshes(
                         gi: mesh.gi,
                         receive_shadow: mesh.receive_shadow,
                         receive_shadow_texture,
+                        occlusion: mesh.occlusion,
+                        occlusion_texture,
                         light_color_attenuation: mesh.light_color_attenuation,
                         shadow_map: &shadow_map,
                         light_view_proj: light_vp,
@@ -204,6 +211,8 @@ struct RasterCtx<'a> {
     gi: crate::model::MaterialGi,
     receive_shadow: crate::model::MaterialReceiveShadow,
     receive_shadow_texture: Option<&'a TextureImage>,
+    occlusion: MaterialOcclusion,
+    occlusion_texture: Option<&'a TextureImage>,
     light_color_attenuation: MaterialLightColorAttenuation,
     shadow_map: &'a [f32],
     light_view_proj: glam::Mat4,
@@ -240,6 +249,8 @@ fn raster_triangle(
     let gi = ctx.gi;
     let receive_shadow = ctx.receive_shadow;
     let receive_shadow_texture = ctx.receive_shadow_texture;
+    let occlusion = ctx.occlusion;
+    let occlusion_texture = ctx.occlusion_texture;
     let color_attenuation = ctx.light_color_attenuation;
     let shadow_map = ctx.shadow_map;
     let light_view_proj = ctx.light_view_proj;
@@ -399,7 +410,8 @@ fn raster_triangle(
                 )
             };
             let lit = Vec3::from_array(apply_direct_light_color(lit.to_array(), color_attenuation));
-            let lit = apply_gi(lit, albedo, normal, gi, color_attenuation);
+            let occluded = sample_occlusion(occlusion, occlusion_texture, uv);
+            let lit = apply_gi(lit, albedo, normal, gi, color_attenuation, occluded);
             let view = (camera - world).normalize_or_zero();
             let (rim_fresnel, rim_lift) = rim_shape.factors();
             let rim_factor = parametric_rim(normal.dot(view), rim_fresnel, rim_lift);
@@ -456,6 +468,8 @@ struct OutlineRasterCtx<'a> {
     gi: crate::model::MaterialGi,
     receive_shadow: crate::model::MaterialReceiveShadow,
     receive_shadow_texture: Option<&'a TextureImage>,
+    occlusion: MaterialOcclusion,
+    occlusion_texture: Option<&'a TextureImage>,
     light_color_attenuation: MaterialLightColorAttenuation,
     shadow_map: &'a [f32],
     light_view_proj: glam::Mat4,
@@ -492,6 +506,8 @@ fn raster_outline_triangle(
     let gi = ctx.gi;
     let receive_shadow = ctx.receive_shadow;
     let receive_shadow_texture = ctx.receive_shadow_texture;
+    let occlusion = ctx.occlusion;
+    let occlusion_texture = ctx.occlusion_texture;
     let color_attenuation = ctx.light_color_attenuation;
     let shadow_map = ctx.shadow_map;
     let light_view_proj = ctx.light_view_proj;
@@ -637,7 +653,8 @@ fn raster_outline_triangle(
                 )
             };
             let lit = Vec3::from_array(apply_direct_light_color(lit.to_array(), color_attenuation));
-            let lit = apply_gi(lit, albedo, normal, gi, color_attenuation);
+            let occluded = sample_occlusion(occlusion, occlusion_texture, uv);
+            let lit = apply_gi(lit, albedo, normal, gi, color_attenuation, occluded);
             let mut surface = lit;
             if mix.vrm1 {
                 let view = (camera - world).normalize_or_zero();
@@ -716,6 +733,7 @@ fn apply_gi(
     normal: Vec3,
     gi: crate::model::MaterialGi,
     attenuation: MaterialLightColorAttenuation,
+    occlusion: f32,
 ) -> Vec3 {
     if !gi.enabled {
         return lit;
@@ -724,11 +742,23 @@ fn apply_gi(
     if attenuation.enabled {
         gi_color = light_color_attenuation(gi_color, attenuation.factor());
     }
+    let occlusion = occlusion.clamp(0.0, 1.0);
     lit + Vec3::new(
-        albedo.x * gi_color[0],
-        albedo.y * gi_color[1],
-        albedo.z * gi_color[2],
+        albedo.x * gi_color[0] * occlusion,
+        albedo.y * gi_color[1] * occlusion,
+        albedo.z * gi_color[2] * occlusion,
     )
+}
+
+fn sample_occlusion(
+    occlusion: MaterialOcclusion,
+    texture: Option<&TextureImage>,
+    uv: [f32; 2],
+) -> f32 {
+    let Some(texture) = texture.filter(|_| occlusion.enabled()) else {
+        return 1.0;
+    };
+    occlusion_factor(sample(Some(texture), uv).x, occlusion.strength)
 }
 
 fn sphere_view_normal(normal: Vec3, camera: Vec3) -> Vec3 {
