@@ -3767,14 +3767,20 @@ pub fn view_camera(
     };
     let offset = Vec3::from_array(resolved_first_person_offset(model));
     let mut eye = global.transform_point3(offset);
-    let mut forward = global.transform_vector3(Vec3::Z);
+    // VRM 0.x faces -Z in glTF. VRM 1.0 faces +Z.
+    let local_forward = if model.first_person.vrm1 {
+        Vec3::Z
+    } else {
+        Vec3::NEG_Z
+    };
+    let mut forward = global.transform_vector3(local_forward);
     let mut up = global.transform_vector3(Vec3::Y);
     eye = (eye - center) * scale;
     eye = rotation.transform_point3(eye);
     forward = rotation.transform_vector3(forward).normalize_or_zero();
     up = rotation.transform_vector3(up).normalize_or_zero();
     if forward.length_squared() < 1e-8 {
-        forward = Vec3::Z;
+        forward = local_forward;
     }
     if up.length_squared() < 1e-8 || forward.dot(up).abs() > 0.999 {
         up = Vec3::Y;
@@ -3792,6 +3798,10 @@ fn resolved_first_person_offset(model: &ModelAsset) -> [f32; 3] {
     } else {
         model.first_person.offset
     }
+}
+
+fn vrm0_offset_to_gltf(offset: [f32; 3]) -> [f32; 3] {
+    [offset[0], offset[1], -offset[2]]
 }
 
 pub fn outline_scaled_max_distance_scale(depth: f32, max_distance: f32, enabled: bool) -> f32 {
@@ -6049,7 +6059,8 @@ fn collect_vrm0_look_at(vrm: &Value, rig: &mut LookAtRig) {
         rig.vertical_up = up;
     }
     if let Some(offset) = first_person.get("firstPersonBoneOffset") {
-        rig.offset_from_head = vec3_from_value(offset).unwrap_or(rig.offset_from_head);
+        rig.offset_from_head =
+            vrm0_offset_to_gltf(vec3_from_value(offset).unwrap_or(rig.offset_from_head));
         rig.offset_declared = true;
     }
 }
@@ -6603,7 +6614,7 @@ fn first_person_rig(
                 }
             }
             if let Some(offset) = first_person.get("firstPersonBoneOffset") {
-                rig.offset = vec3_from_value(offset).unwrap_or(rig.offset);
+                rig.offset = vrm0_offset_to_gltf(vec3_from_value(offset).unwrap_or(rig.offset));
                 rig.offset_declared = true;
             }
             collect_vrm0_first_person(first_person, &mut rig);

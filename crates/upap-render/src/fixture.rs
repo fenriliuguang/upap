@@ -1095,6 +1095,10 @@ pub fn demo_textured_vrm_first_person_offset_leftover_glb() -> Vec<u8> {
     first_person_offset_glb(false, None, true)
 }
 
+pub fn demo_textured_vrm_first_person_offset_z_glb() -> Vec<u8> {
+    first_person_offset_glb(false, Some([0.0, 0.06, 0.25]), false)
+}
+
 pub fn demo_textured_vrm1_first_person_offset_glb() -> Vec<u8> {
     first_person_offset_glb(true, Some([0.45, 0.06, 0.0]), false)
 }
@@ -1173,6 +1177,11 @@ pub fn write_demo_textured_vrm_first_person_offset_leftover(
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm_first_person_offset_leftover_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_first_person_offset_z(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_offset_z_glb())
         .map_err(|err| err.to_string())
 }
 
@@ -7519,11 +7528,20 @@ fn first_person_meshes_glb(
     };
     let back_png = first_person_back_png();
     let mut bin = Vec::new();
+    let face_z = if !vrm1
+        && face_flag
+            .map(|flag| flag.eq_ignore_ascii_case("both"))
+            .unwrap_or(false)
+    {
+        -0.18
+    } else {
+        0.18
+    };
     let front_pos: [[f32; 3]; 4] = [
-        [-0.7, 0.9, 0.18],
-        [0.7, 0.9, 0.18],
-        [-0.7, -0.9, 0.18],
-        [0.7, -0.9, 0.18],
+        [-0.7, 0.9, face_z],
+        [0.7, 0.9, face_z],
+        [-0.7, -0.9, face_z],
+        [0.7, -0.9, face_z],
     ];
     let back_pos: [[f32; 3]; 4] = [
         [-0.85, 0.95, 0.0],
@@ -7645,7 +7663,7 @@ fn first_person_meshes_glb(
                 { "bufferView": 12, "mimeType": "image/png" }
             ],
             "accessors": [
-                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.18], "max": [0.7, 0.9, 0.18] },
+                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, face_z], "max": [0.7, 0.9, face_z] },
                 { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
                 { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
                 { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
@@ -7731,7 +7749,7 @@ fn first_person_meshes_glb(
                 { "bufferView": 8, "mimeType": "image/png" }
             ],
             "accessors": [
-                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.18], "max": [0.7, 0.9, 0.18] },
+                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, face_z], "max": [0.7, 0.9, face_z] },
                 { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
                 { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
                 { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
