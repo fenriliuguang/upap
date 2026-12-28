@@ -10541,18 +10541,22 @@ enum TexCoordFixture {
     TexCoord7,
     Missing7,
     TexCoord8,
+    Missing8,
+    TexCoord9,
     Override2,
     Override3,
     Override4,
     Override5,
     Override6,
     Override7,
+    Override8,
     Secondary2,
     Secondary3,
     Secondary4,
     Secondary5,
     Secondary6,
     Secondary7,
+    Secondary8,
     Leftover,
 }
 
@@ -10632,6 +10636,14 @@ pub fn demo_textured_vrm_texcoord_eight_glb() -> Vec<u8> {
     demo_textured_texcoord_glb(false, TexCoordFixture::TexCoord8)
 }
 
+pub fn demo_textured_vrm_texcoord_missing_eight_glb() -> Vec<u8> {
+    demo_textured_texcoord_glb(false, TexCoordFixture::Missing8)
+}
+
+pub fn demo_textured_vrm_texcoord_nine_glb() -> Vec<u8> {
+    demo_textured_texcoord_glb(false, TexCoordFixture::TexCoord9)
+}
+
 pub fn demo_textured_vrm_texcoord_override_six_glb() -> Vec<u8> {
     demo_textured_texcoord_glb(false, TexCoordFixture::Override6)
 }
@@ -10646,6 +10658,14 @@ pub fn demo_textured_vrm_texcoord_override_seven_glb() -> Vec<u8> {
 
 pub fn demo_textured_vrm_texcoord_secondary_seven_glb() -> Vec<u8> {
     demo_textured_texcoord_glb(false, TexCoordFixture::Secondary7)
+}
+
+pub fn demo_textured_vrm_texcoord_override_eight_glb() -> Vec<u8> {
+    demo_textured_texcoord_glb(false, TexCoordFixture::Override8)
+}
+
+pub fn demo_textured_vrm_texcoord_secondary_eight_glb() -> Vec<u8> {
+    demo_textured_texcoord_glb(false, TexCoordFixture::Secondary8)
 }
 
 pub fn demo_textured_vrm_texcoord_override_five_glb() -> Vec<u8> {
@@ -10760,6 +10780,14 @@ pub fn demo_textured_vrm1_texcoord_eight_glb() -> Vec<u8> {
     demo_textured_texcoord_glb(true, TexCoordFixture::TexCoord8)
 }
 
+pub fn demo_textured_vrm1_texcoord_missing_eight_glb() -> Vec<u8> {
+    demo_textured_texcoord_glb(true, TexCoordFixture::Missing8)
+}
+
+pub fn demo_textured_vrm1_texcoord_nine_glb() -> Vec<u8> {
+    demo_textured_texcoord_glb(true, TexCoordFixture::TexCoord9)
+}
+
 pub fn demo_textured_vrm1_texcoord_override_six_glb() -> Vec<u8> {
     demo_textured_texcoord_glb(true, TexCoordFixture::Override6)
 }
@@ -10774,6 +10802,14 @@ pub fn demo_textured_vrm1_texcoord_override_seven_glb() -> Vec<u8> {
 
 pub fn demo_textured_vrm1_texcoord_secondary_seven_glb() -> Vec<u8> {
     demo_textured_texcoord_glb(true, TexCoordFixture::Secondary7)
+}
+
+pub fn demo_textured_vrm1_texcoord_override_eight_glb() -> Vec<u8> {
+    demo_textured_texcoord_glb(true, TexCoordFixture::Override8)
+}
+
+pub fn demo_textured_vrm1_texcoord_secondary_eight_glb() -> Vec<u8> {
+    demo_textured_texcoord_glb(true, TexCoordFixture::Secondary8)
 }
 
 pub fn demo_textured_vrm1_texcoord_override_five_glb() -> Vec<u8> {
@@ -10896,6 +10932,31 @@ pub fn write_demo_textured_vrm_texcoord_missing_seven(
 
 pub fn write_demo_textured_vrm_texcoord_eight(path: impl AsRef<Path>) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm_texcoord_eight_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_texcoord_missing_eight(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texcoord_missing_eight_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_texcoord_nine(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texcoord_nine_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_texcoord_override_eight(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texcoord_override_eight_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_texcoord_secondary_eight(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_texcoord_secondary_eight_glb())
+        .map_err(|err| err.to_string())
 }
 
 pub fn write_demo_textured_vrm_texcoord_override_six(path: impl AsRef<Path>) -> Result<(), String> {
@@ -11072,6 +11133,31 @@ pub fn write_demo_textured_vrm1_texcoord_eight(path: impl AsRef<Path>) -> Result
     std::fs::write(path, demo_textured_vrm1_texcoord_eight_glb()).map_err(|err| err.to_string())
 }
 
+pub fn write_demo_textured_vrm1_texcoord_missing_eight(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texcoord_missing_eight_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_texcoord_nine(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texcoord_nine_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_texcoord_override_eight(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texcoord_override_eight_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_texcoord_secondary_eight(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_texcoord_secondary_eight_glb())
+        .map_err(|err| err.to_string())
+}
+
 pub fn write_demo_textured_vrm1_texcoord_override_six(
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
@@ -11191,7 +11277,10 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
     // TEXCOORD_7 samples a third interior of the left half so the frame stays
     // distinct from TEXCOORD_3 and TEXCOORD_5 on the left-right split map.
     let uvs7 = [[0.375, 0.0], [0.375, 0.0], [0.375, 1.0], [0.375, 1.0]];
+    // TEXCOORD_8 samples a third interior of the right half so the frame stays
+    // distinct from TEXCOORD_4 and TEXCOORD_6 on the left-right split map.
     let uvs8 = [[0.625, 0.0], [0.625, 0.0], [0.625, 1.0], [0.625, 1.0]];
+    let uvs9 = [[0.4375, 0.0], [0.4375, 0.0], [0.4375, 1.0], [0.4375, 1.0]];
     let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
     let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
     let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
@@ -11204,6 +11293,7 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
     let uv6_offset = push_f32s(&mut bin, uvs6.iter().flatten().copied());
     let uv7_offset = push_f32s(&mut bin, uvs7.iter().flatten().copied());
     let uv8_offset = push_f32s(&mut bin, uvs8.iter().flatten().copied());
+    let uv9_offset = push_f32s(&mut bin, uvs9.iter().flatten().copied());
     let idx_offset = push_u16s(&mut bin, indices);
     pad4(&mut bin);
     let png_offset = bin.len();
@@ -11244,6 +11334,10 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
             | TexCoordFixture::TexCoord8
             | TexCoordFixture::Override7
             | TexCoordFixture::Secondary7
+            | TexCoordFixture::Missing8
+            | TexCoordFixture::TexCoord9
+            | TexCoordFixture::Override8
+            | TexCoordFixture::Secondary8
     );
     let include_uv3 = matches!(
         kind,
@@ -11267,6 +11361,10 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
             | TexCoordFixture::TexCoord8
             | TexCoordFixture::Override7
             | TexCoordFixture::Secondary7
+            | TexCoordFixture::Missing8
+            | TexCoordFixture::TexCoord9
+            | TexCoordFixture::Override8
+            | TexCoordFixture::Secondary8
     );
     let include_uv4 = matches!(
         kind,
@@ -11286,6 +11384,10 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
             | TexCoordFixture::TexCoord8
             | TexCoordFixture::Override7
             | TexCoordFixture::Secondary7
+            | TexCoordFixture::Missing8
+            | TexCoordFixture::TexCoord9
+            | TexCoordFixture::Override8
+            | TexCoordFixture::Secondary8
     );
     let include_uv5 = matches!(
         kind,
@@ -11301,6 +11403,10 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
             | TexCoordFixture::TexCoord8
             | TexCoordFixture::Override7
             | TexCoordFixture::Secondary7
+            | TexCoordFixture::Missing8
+            | TexCoordFixture::TexCoord9
+            | TexCoordFixture::Override8
+            | TexCoordFixture::Secondary8
     );
     let include_uv6 = matches!(
         kind,
@@ -11312,6 +11418,10 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
             | TexCoordFixture::TexCoord8
             | TexCoordFixture::Override7
             | TexCoordFixture::Secondary7
+            | TexCoordFixture::Missing8
+            | TexCoordFixture::TexCoord9
+            | TexCoordFixture::Override8
+            | TexCoordFixture::Secondary8
     );
     let include_uv7 = matches!(
         kind,
@@ -11319,8 +11429,19 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
             | TexCoordFixture::TexCoord8
             | TexCoordFixture::Override7
             | TexCoordFixture::Secondary7
+            | TexCoordFixture::Missing8
+            | TexCoordFixture::TexCoord9
+            | TexCoordFixture::Override8
+            | TexCoordFixture::Secondary8
     );
-    let include_uv8 = matches!(kind, TexCoordFixture::TexCoord8);
+    let include_uv8 = matches!(
+        kind,
+        TexCoordFixture::TexCoord8
+            | TexCoordFixture::TexCoord9
+            | TexCoordFixture::Override8
+            | TexCoordFixture::Secondary8
+    );
+    let include_uv9 = matches!(kind, TexCoordFixture::TexCoord9);
     let mut attributes = json!({ "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 });
     let mut next_view = 3;
     if include_uv1 {
@@ -11353,6 +11474,10 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
     }
     if include_uv8 {
         attributes["TEXCOORD_8"] = json!(next_view);
+        next_view += 1;
+    }
+    if include_uv9 {
+        attributes["TEXCOORD_9"] = json!(next_view);
         next_view += 1;
     }
     let index_accessor = next_view;
@@ -11456,6 +11581,17 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
             json!({ "buffer": 0, "byteOffset": uv8_offset, "byteLength": 32, "target": 34962 }),
         );
     }
+    if include_uv9 {
+        accessors.push(json!({
+            "bufferView": buffer_views.len(),
+            "componentType": 5126,
+            "count": 4,
+            "type": "VEC2"
+        }));
+        buffer_views.push(
+            json!({ "buffer": 0, "byteOffset": uv9_offset, "byteLength": 32, "target": 34962 }),
+        );
+    }
     accessors.push(json!({
         "bufferView": buffer_views.len(),
         "componentType": 5123,
@@ -11518,7 +11654,8 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
         | TexCoordFixture::Secondary4
         | TexCoordFixture::Secondary5
         | TexCoordFixture::Secondary6
-        | TexCoordFixture::Secondary7 => {
+        | TexCoordFixture::Secondary7
+        | TexCoordFixture::Secondary8 => {
             json["textures"] = json!([{ "source": 0 }, { "source": 1 }]);
             json["images"] = json!([
                 { "bufferView": image_view, "mimeType": "image/png" },
@@ -11531,7 +11668,9 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
             }));
             json["materials"][0]["pbrMetallicRoughness"]["metallicRoughnessTexture"] = json!({
                 "index": 1,
-                "texCoord": if matches!(kind, TexCoordFixture::Secondary7) {
+                "texCoord": if matches!(kind, TexCoordFixture::Secondary8) {
+                    8
+                } else if matches!(kind, TexCoordFixture::Secondary7) {
                     7
                 } else if matches!(kind, TexCoordFixture::Secondary6) {
                     6
@@ -11566,8 +11705,11 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
         TexCoordFixture::TexCoord7 | TexCoordFixture::Missing7 => {
             json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["texCoord"] = json!(7);
         }
-        TexCoordFixture::TexCoord8 => {
+        TexCoordFixture::TexCoord8 | TexCoordFixture::Missing8 => {
             json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["texCoord"] = json!(8);
+        }
+        TexCoordFixture::TexCoord9 => {
+            json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["texCoord"] = json!(9);
         }
         TexCoordFixture::Override2 => {
             json["extensionsUsed"] = json!(["KHR_texture_transform"]);
@@ -11615,6 +11757,14 @@ fn demo_textured_texcoord_glb(vrm1: bool, kind: TexCoordFixture) -> Vec<u8> {
                 "index": 0,
                 "texCoord": 0,
                 "extensions": { "KHR_texture_transform": { "texCoord": 7 } }
+            });
+        }
+        TexCoordFixture::Override8 => {
+            json["extensionsUsed"] = json!(["KHR_texture_transform"]);
+            json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"] = json!({
+                "index": 0,
+                "texCoord": 0,
+                "extensions": { "KHR_texture_transform": { "texCoord": 8 } }
             });
         }
         TexCoordFixture::Omitted | TexCoordFixture::Leftover => {}
