@@ -1,5 +1,7 @@
 use crate::cpu_mesh::render_model_cpu;
-use crate::model::{deform_model, load_model, DrawMesh, ModelAsset, TextureImage, ViewMode};
+use crate::model::{
+    deform_model, load_model, DrawMesh, ModelAsset, TextureImage, ViewCamera, ViewMode,
+};
 use crate::pose::pose_from_native;
 use crate::raster::{render_face, Frame};
 use crate::spring::SpringSim;
@@ -130,7 +132,7 @@ impl PuppetRenderer {
         let Some(model) = &self.model else {
             return render_face(&pose, width, height);
         };
-        let meshes = deform_model(
+        let (meshes, camera) = deform_model(
             model,
             native,
             pose.yaw,
@@ -141,11 +143,11 @@ impl PuppetRenderer {
             &mut self.springs,
         );
         if let Some(wgpu) = &self.wgpu {
-            if let Ok(frame) = wgpu.render(&meshes, width, height, time) {
+            if let Ok(frame) = wgpu.render(&meshes, width, height, time, camera) {
                 return frame;
             }
         }
-        render_model_cpu(model, &meshes, width, height, time)
+        render_model_cpu(model, &meshes, width, height, time, camera)
     }
 
     pub fn render_meshes(&mut self, meshes: &[DrawMesh], width: u32, height: u32) -> Frame {
@@ -165,10 +167,18 @@ impl PuppetRenderer {
         time: f32,
     ) -> Frame {
         if let Some(wgpu) = &self.wgpu {
-            if let Ok(frame) = wgpu.render(meshes, width, height, time) {
+            if let Ok(frame) = wgpu.render(meshes, width, height, time, ViewCamera::third_person())
+            {
                 return frame;
             }
         }
-        crate::cpu_mesh::render_meshes(meshes, &self.textures, width, height, time)
+        crate::cpu_mesh::render_meshes(
+            meshes,
+            &self.textures,
+            width,
+            height,
+            time,
+            ViewCamera::third_person(),
+        )
     }
 }

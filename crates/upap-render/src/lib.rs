@@ -18,7 +18,8 @@
 //! VRM 0.x outline scaled max distance, VRM 0.x outline color mode,
 //! VRM cull mode, VRM cutoff, VRM blend mode, VRM render
 //! queue offset, VRM first-person mesh annotations, VRM spring bones,
-//! VRM 1.0 node constraints, and VRM look-at range maps,
+//! VRM 1.0 node constraints, VRM look-at range maps, and VRM
+//! first-person camera offsets,
 //! applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
@@ -46,6 +47,9 @@ pub use fixture::{
     demo_textured_vrm1_emission_multiply_glb, demo_textured_vrm1_emission_multiply_zero_glb,
     demo_textured_vrm1_first_person_auto_glb, demo_textured_vrm1_first_person_first_only_glb,
     demo_textured_vrm1_first_person_glb, demo_textured_vrm1_first_person_leftover_glb,
+    demo_textured_vrm1_first_person_offset_glb,
+    demo_textured_vrm1_first_person_offset_leftover_glb,
+    demo_textured_vrm1_first_person_offset_omitted_glb,
     demo_textured_vrm1_first_person_third_only_glb, demo_textured_vrm1_gi_glb,
     demo_textured_vrm1_gi_zero_glb, demo_textured_vrm1_glb,
     demo_textured_vrm1_light_color_attenuation_full_glb,
@@ -94,8 +98,11 @@ pub use fixture::{
     demo_textured_vrm_cutoff_zero_glb, demo_textured_vrm_emission_glb,
     demo_textured_vrm_emission_multiply_glb, demo_textured_vrm_emission_multiply_zero_glb,
     demo_textured_vrm_first_person_auto_glb, demo_textured_vrm_first_person_first_only_glb,
-    demo_textured_vrm_first_person_glb, demo_textured_vrm_first_person_third_only_glb,
-    demo_textured_vrm_gi_full_glb, demo_textured_vrm_gi_glb, demo_textured_vrm_glb,
+    demo_textured_vrm_first_person_glb, demo_textured_vrm_first_person_offset_glb,
+    demo_textured_vrm_first_person_offset_leftover_glb,
+    demo_textured_vrm_first_person_offset_omitted_glb,
+    demo_textured_vrm_first_person_third_only_glb, demo_textured_vrm_gi_full_glb,
+    demo_textured_vrm_gi_glb, demo_textured_vrm_glb,
     demo_textured_vrm_light_color_attenuation_full_glb,
     demo_textured_vrm_light_color_attenuation_glb,
     demo_textured_vrm_light_color_attenuation_zero_glb, demo_textured_vrm_look_glb,
@@ -145,7 +152,9 @@ pub use fixture::{
     write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
     write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_first_person,
     write_demo_textured_vrm1_first_person_auto, write_demo_textured_vrm1_first_person_first_only,
-    write_demo_textured_vrm1_first_person_leftover,
+    write_demo_textured_vrm1_first_person_leftover, write_demo_textured_vrm1_first_person_offset,
+    write_demo_textured_vrm1_first_person_offset_leftover,
+    write_demo_textured_vrm1_first_person_offset_omitted,
     write_demo_textured_vrm1_first_person_third_only, write_demo_textured_vrm1_gi,
     write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
@@ -198,6 +207,9 @@ pub use fixture::{
     write_demo_textured_vrm_emission, write_demo_textured_vrm_emission_multiply,
     write_demo_textured_vrm_emission_multiply_zero, write_demo_textured_vrm_first_person,
     write_demo_textured_vrm_first_person_auto, write_demo_textured_vrm_first_person_first_only,
+    write_demo_textured_vrm_first_person_offset,
+    write_demo_textured_vrm_first_person_offset_leftover,
+    write_demo_textured_vrm_first_person_offset_omitted,
     write_demo_textured_vrm_first_person_third_only, write_demo_textured_vrm_gi,
     write_demo_textured_vrm_gi_full, write_demo_textured_vrm_light_color_attenuation,
     write_demo_textured_vrm_light_color_attenuation_full,
@@ -255,8 +267,8 @@ pub use model::{
     MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialOutlineScaledMaxDistance,
     MaterialOutlineWidth, MaterialReceiveShadow, MaterialRenderQueue, MaterialRimShape,
     MaterialShading, MaterialUvAnimation, ModelAsset, OutlineColorMode, OutlineWidthMode,
-    TextureImage, ViewMode, CAMERA_POS, LIGHT_COLOR, LIGHT_DIR, OUTLINE_WIDTH, SHADOW_BIAS,
-    SHADOW_MAP_SIZE,
+    TextureImage, ViewCamera, ViewMode, CAMERA_POS, DEFAULT_FIRST_PERSON_OFFSET, LIGHT_COLOR,
+    LIGHT_DIR, OUTLINE_WIDTH, SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};
