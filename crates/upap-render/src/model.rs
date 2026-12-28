@@ -113,6 +113,7 @@ pub struct MeshPrimitive {
     pub uvs3: Vec<[f32; 2]>,
     pub uvs4: Vec<[f32; 2]>,
     pub uvs5: Vec<[f32; 2]>,
+    pub uvs6: Vec<[f32; 2]>,
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub morphs: Vec<MorphTarget>,
@@ -383,41 +384,19 @@ pub struct MaterialTextureTransforms {
 
 /// glTF `texCoord` 0 uses `TEXCOORD_0`. `texCoord` 1 uses `TEXCOORD_1`.
 /// `texCoord` 2 uses `TEXCOORD_2`. `texCoord` 3 uses `TEXCOORD_3`.
-/// `texCoord` 4 uses `TEXCOORD_4`. `texCoord` 5 uses `TEXCOORD_5`. Later sets
-/// stay unread and fall back to `TEXCOORD_0`.
-pub fn select_tex_coord(
-    uv0: [f32; 2],
-    uv1: [f32; 2],
-    uv2: [f32; 2],
-    uv3: [f32; 2],
-    uv4: [f32; 2],
-    uv5: [f32; 2],
-    tex_coord: u8,
-) -> [f32; 2] {
+/// `texCoord` 4 uses `TEXCOORD_4`. `texCoord` 5 uses `TEXCOORD_5`.
+/// `texCoord` 6 uses `TEXCOORD_6`. Later sets stay unread and fall back to
+/// `TEXCOORD_0`.
+pub fn select_tex_coord(uvs: [[f32; 2]; 7], tex_coord: u8) -> [f32; 2] {
     match tex_coord {
-        1 => uv1,
-        2 => uv2,
-        3 => uv3,
-        4 => uv4,
-        5 => uv5,
-        _ => uv0,
+        1..=6 => uvs[tex_coord as usize],
+        _ => uvs[0],
     }
 }
 
 /// Picks the declared UV set, then applies `KHR_texture_transform`.
-pub fn texture_sample_uv(
-    uv0: [f32; 2],
-    uv1: [f32; 2],
-    uv2: [f32; 2],
-    uv3: [f32; 2],
-    uv4: [f32; 2],
-    uv5: [f32; 2],
-    transform: MaterialTextureTransform,
-) -> [f32; 2] {
-    apply_texture_transform(
-        select_tex_coord(uv0, uv1, uv2, uv3, uv4, uv5, transform.tex_coord),
-        transform,
-    )
+pub fn texture_sample_uv(uvs: [[f32; 2]; 7], transform: MaterialTextureTransform) -> [f32; 2] {
+    apply_texture_transform(select_tex_coord(uvs, transform.tex_coord), transform)
 }
 
 fn normalize_tex_coord(tex_coord: u32) -> u8 {
@@ -427,6 +406,7 @@ fn normalize_tex_coord(tex_coord: u32) -> u8 {
         3 => 3,
         4 => 4,
         5 => 5,
+        6 => 6,
         _ => 0,
     }
 }
@@ -1087,6 +1067,7 @@ pub struct DrawVertex {
     pub uv3: [f32; 2],
     pub uv4: [f32; 2],
     pub uv5: [f32; 2],
+    pub uv6: [f32; 2],
     pub color: [f32; 4],
     pub emission: [f32; 3],
     pub shade: [f32; 3],
@@ -1570,17 +1551,19 @@ pub fn deform_model(
                     uv5_src[0] * uv_scale[0] + uv_offset[0],
                     uv5_src[1] * uv_scale[1] + uv_offset[1],
                 ];
-                let mask_uv =
-                    texture_sample_uv(uv, uv1, uv2, uv3, uv4, uv5, texture_transforms.uv_mask);
-                let outline_base = select_tex_coord(
-                    uv,
-                    uv1,
-                    uv2,
-                    uv3,
-                    uv4,
-                    uv5,
-                    texture_transforms.outline_width.tex_coord,
-                );
+                let uv6_src = primitive
+                    .uvs6
+                    .get(index)
+                    .copied()
+                    .unwrap_or(primitive.uvs[index]);
+                let uv6 = [
+                    uv6_src[0] * uv_scale[0] + uv_offset[0],
+                    uv6_src[1] * uv_scale[1] + uv_offset[1],
+                ];
+                let uvs = [uv, uv1, uv2, uv3, uv4, uv5, uv6];
+                let mask_uv = texture_sample_uv(uvs, texture_transforms.uv_mask);
+                let outline_base =
+                    select_tex_coord(uvs, texture_transforms.outline_width.tex_coord);
                 let animated_uv = animate_uv(
                     outline_base,
                     uv_animation,
@@ -1604,6 +1587,7 @@ pub fn deform_model(
                     uv3,
                     uv4,
                     uv5,
+                    uv6,
                     color: multiply_rgba(color, vertex_color),
                     emission,
                     shade,
@@ -1724,8 +1708,10 @@ fn load_primitive(
     // glTF TEXCOORD_4 is the fifth UV set. Meshes that omit it reuse TEXCOORD_0.
     let uvs4 = load_tex_coord_set(&reader, 4, &uvs, positions.len());
     // glTF TEXCOORD_5 is the sixth UV set. Meshes that omit it reuse TEXCOORD_0.
-    // TEXCOORD_6 and later stay unread.
     let uvs5 = load_tex_coord_set(&reader, 5, &uvs, positions.len());
+    // glTF TEXCOORD_6 is the seventh UV set. Meshes that omit it reuse TEXCOORD_0.
+    // TEXCOORD_7 and later stay unread.
+    let uvs6 = load_tex_coord_set(&reader, 6, &uvs, positions.len());
     let colors = load_vertex_colors(&reader, positions.len());
     let indices = if let Some(iter) = reader.read_indices() {
         iter.into_u32().collect::<Vec<_>>()
@@ -1777,6 +1763,7 @@ fn load_primitive(
         uvs3,
         uvs4,
         uvs5,
+        uvs6,
         colors,
         indices,
         morphs,
@@ -3593,10 +3580,10 @@ fn material_metallic_roughnesses(
 
 fn material_texture_transforms(document: &gltf::Document) -> Vec<MaterialTextureTransforms> {
     // glTF textureInfo.texCoord selects TEXCOORD_0, TEXCOORD_1, TEXCOORD_2,
-    // TEXCOORD_3, TEXCOORD_4, or TEXCOORD_5. Each map keeps its own set and
-    // KHR_texture_transform, applied when that map is sampled.
+    // TEXCOORD_3, TEXCOORD_4, TEXCOORD_5, or TEXCOORD_6. Each map keeps its own
+    // set and KHR_texture_transform, applied when that map is sampled.
     // KHR_texture_transform.texCoord overrides textureInfo.texCoord.
-    // TEXCOORD_6 and later stay unread. VRM 0.x leftover _MainTex_ST rest keys
+    // TEXCOORD_7 and later stay unread. VRM 0.x leftover _MainTex_ST rest keys
     // and VRM 1.0 leftover MToon UV keys are ignored.
     document
         .materials()
