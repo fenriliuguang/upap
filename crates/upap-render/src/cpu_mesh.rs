@@ -1,9 +1,9 @@
 use crate::model::{
-    animate_uv, apply_direct_light_color, blend_is_transparent, cutoff_discards, gi_lighting,
-    light_color_attenuation, light_direction, light_view_proj, mtoon_shading, outline_lighting_mix,
-    outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor, rim_lighting_mix,
-    triangle_culled, triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
-    vrm0_shading_grade_factor, DrawMesh, MaterialBlend, MaterialCutoff,
+    animate_uv, apply_direct_light_color, blend_in_pass, blend_is_transparent, cutoff_discards,
+    gi_lighting, light_color_attenuation, light_direction, light_view_proj, mtoon_shading,
+    outline_lighting_mix, outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor,
+    rim_lighting_mix, triangle_culled, triangle_front_facing, vrm0_mtoon_shading,
+    vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, MaterialBlend, MaterialCutoff,
     MaterialLightColorAttenuation, ModelAsset, TextureImage, SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
@@ -24,9 +24,9 @@ pub fn render_meshes(
     let light_vp = light_view_proj(meshes);
     let shadow_map = build_shadow_map(meshes, textures, light_vp, time);
     let outlines = outline_meshes(meshes);
-    for transparent_pass in [false, true] {
+    for blend_pass in 0..3 {
         for mesh in &outlines {
-            if blend_is_transparent(mesh.blend) != transparent_pass {
+            if !blend_in_pass(mesh.blend, blend_pass) {
                 continue;
             }
             let texture = mesh.texture.and_then(|index| textures.get(index));
@@ -100,7 +100,7 @@ pub fn render_meshes(
             }
         }
         for mesh in meshes {
-            if blend_is_transparent(mesh.blend) != transparent_pass {
+            if !blend_in_pass(mesh.blend, blend_pass) {
                 continue;
             }
             let texture = mesh.texture.and_then(|index| textures.get(index));

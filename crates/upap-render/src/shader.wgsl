@@ -208,13 +208,7 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
         (parametric_rim + matcap_term) * rim_mul * rim_lighting,
         mesh_uniforms.rim_vrm1 > 0.5,
     );
-    var alpha = albedo.a;
-    if mesh_uniforms.cutoff_enabled > 0.5 {
-        alpha = 1.0;
-    }
-    if mesh_uniforms.blend_enabled > 0.5 {
-        alpha = albedo.a;
-    }
+    let alpha = select(1.0, albedo.a, mesh_uniforms.blend_enabled > 0.5);
     return vec4<f32>(
         lit + input.emission * emission_mul + rim_term,
         alpha,

@@ -826,8 +826,8 @@ pub fn deform_model(
     let outline_scaled_max_distances = posed_material_outline_scaled_max_distances(model, &native);
     let outline_color_modes = posed_material_outline_color_modes(model, &native);
     let culls = posed_material_culls(model, &native);
-    let cutoffs = posed_material_cutoffs(model, &native);
     let blends = posed_material_blends(model, &native);
+    let cutoffs = posed_material_cutoffs(model, &native, &blends);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
     let receive_shadows = posed_material_receive_shadows(model, &native);
@@ -2907,9 +2907,6 @@ fn vrm0_cutoff(item: &Value) -> Option<MaterialCutoff> {
         .or_else(|| item.pointer("/floatProperties/BlendMode"))
         .and_then(Value::as_f64)
         .map(|value| value as f32)?;
-    if blend.round() as i32 != 1 {
-        return None;
-    }
     let cutoff = item
         .pointer("/floatProperties/_Cutoff")
         .or_else(|| item.pointer("/floatProperties/Cutoff"))
@@ -2918,7 +2915,7 @@ fn vrm0_cutoff(item: &Value) -> Option<MaterialCutoff> {
         .unwrap_or(0.5);
     Some(MaterialCutoff {
         cutoff,
-        enabled: true,
+        enabled: blend.round() as i32 == 1,
         vrm1: false,
     })
 }
@@ -3028,6 +3025,14 @@ pub fn blend_is_transparent(blend: MaterialBlend) -> bool {
             blend.mode,
             BlendMode::Transparent | BlendMode::TransparentWithZWrite
         )
+}
+
+pub(crate) fn blend_in_pass(blend: MaterialBlend, pass: u8) -> bool {
+    match pass {
+        0 => !blend_is_transparent(blend),
+        1 => blend_is_transparent(blend) && blend.zwrite,
+        _ => blend_is_transparent(blend) && !blend.zwrite,
+    }
 }
 
 fn material_outline_lighting_mixes(document: &gltf::Document) -> Vec<MaterialOutlineLightingMix> {
@@ -3675,8 +3680,18 @@ fn posed_material_culls(model: &ModelAsset, native: &BTreeMap<String, f32>) -> V
 fn posed_material_cutoffs(
     model: &ModelAsset,
     native: &BTreeMap<String, f32>,
+    blends: &[MaterialBlend],
 ) -> Vec<MaterialCutoff> {
     let mut cutoffs = model.material_cutoffs.clone();
+    for (index, cutoff) in cutoffs.iter_mut().enumerate() {
+        let Some(blend) = blends.get(index) else {
+            continue;
+        };
+        if cutoff.vrm1 || blend.vrm1 {
+            continue;
+        }
+        cutoff.enabled = matches!(blend.mode, BlendMode::Cutout);
+    }
     for group in &model.groups {
         let Some(weight) = group
             .names

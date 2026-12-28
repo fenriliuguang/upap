@@ -93,6 +93,8 @@ pub struct WgpuRenderer {
     outline_pipeline: wgpu::RenderPipeline,
     transparent_pipeline: wgpu::RenderPipeline,
     transparent_outline_pipeline: wgpu::RenderPipeline,
+    zwrite_pipeline: wgpu::RenderPipeline,
+    zwrite_outline_pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
     shadow_bind_layout: wgpu::BindGroupLayout,
@@ -118,6 +120,8 @@ struct GpuShared {
     outline_pipeline: wgpu::RenderPipeline,
     transparent_pipeline: wgpu::RenderPipeline,
     transparent_outline_pipeline: wgpu::RenderPipeline,
+    zwrite_pipeline: wgpu::RenderPipeline,
+    zwrite_outline_pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
     shadow_bind_layout: wgpu::BindGroupLayout,
@@ -391,7 +395,7 @@ impl GpuShared {
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: COLOR_FORMAT,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    blend: Some(wgpu::BlendState::REPLACE),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
@@ -447,7 +451,7 @@ impl GpuShared {
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: COLOR_FORMAT,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    blend: Some(wgpu::BlendState::REPLACE),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
@@ -579,6 +583,119 @@ impl GpuShared {
                 multiview: None,
                 cache: None,
             });
+        let zwrite_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("upap-zwrite-pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<GpuVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![
+                        0 => Float32x3,
+                        1 => Float32x3,
+                        2 => Float32x2,
+                        3 => Float32x4,
+                        4 => Float32x3,
+                        5 => Float32x3,
+                        6 => Float32x3,
+                        7 => Float32x3,
+                        8 => Float32,
+                        9 => Float32x2,
+                        10 => Float32,
+                        11 => Float32,
+                        12 => Float32,
+                        13 => Float32,
+                        14 => Float32,
+                        15 => Float32,
+                        16 => Float32x4
+                    ],
+                }],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: COLOR_FORMAT,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::Less,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+            cache: None,
+        });
+        let zwrite_outline_pipeline =
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("upap-zwrite-outline-pipeline"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_outline"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<GpuVertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![
+                            0 => Float32x3,
+                            1 => Float32x3,
+                            2 => Float32x2,
+                            3 => Float32x4,
+                            4 => Float32x3,
+                            5 => Float32x3,
+                            6 => Float32x3,
+                            7 => Float32x3,
+                            8 => Float32,
+                            9 => Float32x2,
+                            10 => Float32,
+                            11 => Float32,
+                            12 => Float32,
+                            13 => Float32,
+                            14 => Float32,
+                            15 => Float32,
+                            16 => Float32x4
+                        ],
+                    }],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_outline"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: COLOR_FORMAT,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: true,
+                    depth_compare: wgpu::CompareFunction::Less,
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: wgpu::MultisampleState::default(),
+                multiview: None,
+                cache: None,
+            });
         let shadow_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("upap-shadow-pipeline"),
@@ -662,6 +779,8 @@ impl GpuShared {
             outline_pipeline,
             transparent_pipeline,
             transparent_outline_pipeline,
+            zwrite_pipeline,
+            zwrite_outline_pipeline,
             shadow_pipeline,
             bind_layout,
             shadow_bind_layout,
@@ -717,6 +836,8 @@ impl WgpuRenderer {
             outline_pipeline: gpu.outline_pipeline.clone(),
             transparent_pipeline: gpu.transparent_pipeline.clone(),
             transparent_outline_pipeline: gpu.transparent_outline_pipeline.clone(),
+            zwrite_pipeline: gpu.zwrite_pipeline.clone(),
+            zwrite_outline_pipeline: gpu.zwrite_outline_pipeline.clone(),
             shadow_pipeline: gpu.shadow_pipeline.clone(),
             bind_layout: gpu.bind_layout.clone(),
             shadow_bind_layout: gpu.shadow_bind_layout.clone(),
@@ -894,25 +1015,31 @@ impl WgpuRenderer {
                 }
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
+            pass.set_pipeline(&self.zwrite_outline_pipeline);
             for mesh in &outlines {
-                if !blend_is_transparent(mesh.blend) {
+                if !blend_is_transparent(mesh.blend) || !mesh.blend.zwrite {
                     continue;
-                }
-                if mesh.blend.zwrite {
-                    pass.set_pipeline(&self.outline_pipeline);
-                } else {
-                    pass.set_pipeline(&self.transparent_outline_pipeline);
                 }
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }
+            pass.set_pipeline(&self.zwrite_pipeline);
             for mesh in meshes {
-                if !blend_is_transparent(mesh.blend) {
+                if !blend_is_transparent(mesh.blend) || !mesh.blend.zwrite {
                     continue;
                 }
-                if mesh.blend.zwrite {
-                    pass.set_pipeline(&self.pipeline);
-                } else {
-                    pass.set_pipeline(&self.transparent_pipeline);
+                self.draw_mesh(&mut pass, mesh, &shadow_color_view);
+            }
+            pass.set_pipeline(&self.transparent_outline_pipeline);
+            for mesh in &outlines {
+                if !blend_is_transparent(mesh.blend) || mesh.blend.zwrite {
+                    continue;
+                }
+                self.draw_mesh(&mut pass, mesh, &shadow_color_view);
+            }
+            pass.set_pipeline(&self.transparent_pipeline);
+            for mesh in meshes {
+                if !blend_is_transparent(mesh.blend) || mesh.blend.zwrite {
+                    continue;
                 }
                 self.draw_mesh(&mut pass, mesh, &shadow_color_view);
             }

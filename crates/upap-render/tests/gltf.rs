@@ -46,11 +46,13 @@ use upap_render::{
     write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_blend,
-    write_demo_textured_vrm_blend_opaque, write_demo_textured_vrm_blend_transparent,
+    write_demo_textured_vrm_blend_opaque, write_demo_textured_vrm_blend_shadow_transparent,
+    write_demo_textured_vrm_blend_shadow_zwrite, write_demo_textured_vrm_blend_transparent,
     write_demo_textured_vrm_blend_zwrite, write_demo_textured_vrm_cull,
     write_demo_textured_vrm_cull_back, write_demo_textured_vrm_cull_front,
     write_demo_textured_vrm_cull_off, write_demo_textured_vrm_cutoff,
-    write_demo_textured_vrm_cutoff_cutout, write_demo_textured_vrm_cutoff_opaque,
+    write_demo_textured_vrm_cutoff_cutout, write_demo_textured_vrm_cutoff_cutout_to_transparent,
+    write_demo_textured_vrm_cutoff_opaque, write_demo_textured_vrm_cutoff_opaque_to_cutout,
     write_demo_textured_vrm_cutoff_shadow_cutout, write_demo_textured_vrm_cutoff_shadow_opaque,
     write_demo_textured_vrm_cutoff_zero, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
@@ -545,6 +547,37 @@ fn fixture_blend_transparent_path(name: &str) -> std::path::PathBuf {
 fn fixture_blend_zwrite_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-blend-zwrite-{name}.vrm"));
     write_demo_textured_vrm_blend_zwrite(&path).unwrap();
+    path
+}
+
+fn fixture_blend_shadow_transparent_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-blend-shadow-transparent-{name}.vrm"
+    ));
+    write_demo_textured_vrm_blend_shadow_transparent(&path).unwrap();
+    path
+}
+
+fn fixture_blend_shadow_zwrite_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-blend-shadow-zwrite-{name}.vrm"));
+    write_demo_textured_vrm_blend_shadow_zwrite(&path).unwrap();
+    path
+}
+
+fn fixture_cutoff_opaque_to_cutout_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-cutoff-opaque-to-cutout-{name}.vrm"
+    ));
+    write_demo_textured_vrm_cutoff_opaque_to_cutout(&path).unwrap();
+    path
+}
+
+fn fixture_cutoff_cutout_to_transparent_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-cutoff-cutout-to-transparent-{name}.vrm"
+    ));
+    write_demo_textured_vrm_cutoff_cutout_to_transparent(&path).unwrap();
     path
 }
 
@@ -2011,6 +2044,70 @@ fn vrm_blend_changes_the_frame() {
     assert_ne!(omitted_frame.checksum(), omitted_smiled.checksum());
     assert_ne!(opaque_frame.checksum(), opaque_smiled.checksum());
     assert_eq!(transparent_frame.checksum(), transparent_smiled.checksum());
+    let omitted_center = frame_center_rgb(&omitted_frame);
+    let opaque_center = frame_center_rgb(&opaque_frame);
+    let transparent_center = frame_center_rgb(&transparent_frame);
+    let zwrite_center = frame_center_rgb(&zwrite_frame);
+    assert_eq!(omitted_center, opaque_center);
+    assert!(
+        opaque_center.0 > transparent_center.0 + 10,
+        "opaque center {opaque_center:?} should hide the green back more than transparent {transparent_center:?}"
+    );
+    assert!(
+        opaque_center.0 > zwrite_center.0 + 10,
+        "opaque center {opaque_center:?} should hide the green back more than TransparentWithZWrite {zwrite_center:?}"
+    );
+}
+
+fn frame_center_rgb(frame: &upap_render::Frame) -> (u32, u32, u32) {
+    let pixel = frame.pixels[((frame.height / 2) * frame.width + frame.width / 2) as usize];
+    ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff)
+}
+
+#[test]
+fn vrm_blend_zwrite_casts_shadow() {
+    let transparent = fixture_blend_shadow_transparent_path("draw");
+    let zwrite = fixture_blend_shadow_zwrite_path("draw");
+    let transparent_model = load_model(&transparent).unwrap();
+    let zwrite_model = load_model(&zwrite).unwrap();
+    assert!(transparent_model.material_blends[1].enabled);
+    assert!(!transparent_model.material_blends[1].zwrite);
+    assert!(zwrite_model.material_blends[1].enabled);
+    assert!(zwrite_model.material_blends[1].zwrite);
+    let mut transparent_renderer = PuppetRenderer::from_model_path(&transparent).unwrap();
+    let mut zwrite_renderer = PuppetRenderer::from_model_path(&zwrite).unwrap();
+    let transparent_frame =
+        transparent_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zwrite_frame =
+        zwrite_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(fully_shadowed_pixels(&transparent_frame), 0);
+    assert!(fully_shadowed_pixels(&zwrite_frame) > 0);
+    assert_ne!(transparent_frame.checksum(), zwrite_frame.checksum());
+}
+
+#[test]
+fn vrm_blend_bind_updates_cutoff() {
+    let opaque_to_cutout = fixture_cutoff_opaque_to_cutout_path("draw");
+    let cutout_to_transparent = fixture_cutoff_cutout_to_transparent_path("draw");
+    let opaque_model = load_model(&opaque_to_cutout).unwrap();
+    let cutout_model = load_model(&cutout_to_transparent).unwrap();
+    assert!(!opaque_model.material_cutoffs[0].enabled);
+    assert_eq!(opaque_model.material_blends[0].mode, BlendMode::Opaque);
+    assert!(cutout_model.material_cutoffs[0].enabled);
+    assert_eq!(cutout_model.material_blends[0].mode, BlendMode::Cutout);
+    let mut opaque_renderer = PuppetRenderer::from_model_path(&opaque_to_cutout).unwrap();
+    let mut cutout_renderer = PuppetRenderer::from_model_path(&cutout_to_transparent).unwrap();
+    let opaque_idle =
+        opaque_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let cutout_idle =
+        cutout_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let opaque_cutout = opaque_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let cutout_transparent = cutout_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(opaque_idle.checksum(), opaque_cutout.checksum());
+    assert_ne!(cutout_idle.checksum(), cutout_transparent.checksum());
+    assert_ne!(opaque_idle.checksum(), cutout_idle.checksum());
 }
 
 #[test]
@@ -2047,6 +2144,13 @@ fn vrm1_blend_uses_gltf_alpha_mode() {
     assert_eq!(base_frame.checksum(), leftover_frame.checksum());
     assert_ne!(base_frame.checksum(), alpha_frame.checksum());
     assert_ne!(base_frame.checksum(), zwrite_frame.checksum());
+    assert_ne!(alpha_frame.checksum(), zwrite_frame.checksum());
+    let base_center = frame_center_rgb(&base_frame);
+    let alpha_center = frame_center_rgb(&alpha_frame);
+    assert!(
+        base_center.0 > alpha_center.0 + 10,
+        "VRM 1.0 opaque center {base_center:?} should hide the green back more than BLEND {alpha_center:?}"
+    );
 }
 
 #[test]
