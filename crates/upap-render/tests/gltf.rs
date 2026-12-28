@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use upap_render::{
     convert_vrm0_gi_equalization, convert_vrm0_shading, gi_lighting, light_color_attenuation,
-    load_model, mtoon_shading, outline_lighting_mix, parametric_rim, perturb_normal, raw_gi,
-    receive_shadow_factor, rim_lighting_mix, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
-    vrm0_shading_grade_factor, write_demo_textured_vrm, write_demo_textured_vrm1,
-    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_emission,
-    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
-    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
-    write_demo_textured_vrm1_light_color_attenuation,
+    load_model, mtoon_shading, outline_lighting_mix, outline_scaled_max_distance_scale,
+    parametric_rim, perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix,
+    vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
+    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
+    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
+    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
+    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
@@ -15,8 +15,10 @@ use upap_render::{
     write_demo_textured_vrm1_normal_map_omitted, write_demo_textured_vrm1_normal_map_zero,
     write_demo_textured_vrm1_outline, write_demo_textured_vrm1_outline_lighting_mix,
     write_demo_textured_vrm1_outline_lighting_mix_full,
-    write_demo_textured_vrm1_outline_lighting_mix_zero, write_demo_textured_vrm1_outline_width,
-    write_demo_textured_vrm1_outline_width_multiply,
+    write_demo_textured_vrm1_outline_lighting_mix_zero,
+    write_demo_textured_vrm1_outline_scaled_max_distance,
+    write_demo_textured_vrm1_outline_scaled_max_distance_near,
+    write_demo_textured_vrm1_outline_width, write_demo_textured_vrm1_outline_width_multiply,
     write_demo_textured_vrm1_outline_width_multiply_zero,
     write_demo_textured_vrm1_outline_width_thick, write_demo_textured_vrm1_override,
     write_demo_textured_vrm1_receive_shadow, write_demo_textured_vrm1_receive_shadow_multiply_zero,
@@ -44,8 +46,13 @@ use upap_render::{
     write_demo_textured_vrm_normal, write_demo_textured_vrm_normal_map,
     write_demo_textured_vrm_normal_map_full, write_demo_textured_vrm_outline,
     write_demo_textured_vrm_outline_lighting_mix,
-    write_demo_textured_vrm_outline_lighting_mix_full, write_demo_textured_vrm_outline_width,
-    write_demo_textured_vrm_outline_width_multiply,
+    write_demo_textured_vrm_outline_lighting_mix_full,
+    write_demo_textured_vrm_outline_scaled_max_distance,
+    write_demo_textured_vrm_outline_scaled_max_distance_far,
+    write_demo_textured_vrm_outline_scaled_max_distance_near,
+    write_demo_textured_vrm_outline_scaled_max_distance_world,
+    write_demo_textured_vrm_outline_scaled_max_distance_world_near,
+    write_demo_textured_vrm_outline_width, write_demo_textured_vrm_outline_width_multiply,
     write_demo_textured_vrm_outline_width_multiply_zero, write_demo_textured_vrm_receive_shadow,
     write_demo_textured_vrm_receive_shadow_full, write_demo_textured_vrm_receive_shadow_multiply,
     write_demo_textured_vrm_receive_shadow_multiply_zero, write_demo_textured_vrm_rim,
@@ -416,6 +423,62 @@ fn fixture_vrm1_outline_width_multiply_zero_path(name: &str) -> std::path::PathB
         "upap-demo-textured-vrm1-outline-width-multiply-zero-{name}.vrm"
     ));
     write_demo_textured_vrm1_outline_width_multiply_zero(&path).unwrap();
+    path
+}
+
+fn fixture_outline_scaled_max_distance_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-outline-scaled-max-distance-{name}.vrm"
+    ));
+    write_demo_textured_vrm_outline_scaled_max_distance(&path).unwrap();
+    path
+}
+
+fn fixture_outline_scaled_max_distance_near_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-outline-scaled-max-distance-near-{name}.vrm"
+    ));
+    write_demo_textured_vrm_outline_scaled_max_distance_near(&path).unwrap();
+    path
+}
+
+fn fixture_outline_scaled_max_distance_far_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-outline-scaled-max-distance-far-{name}.vrm"
+    ));
+    write_demo_textured_vrm_outline_scaled_max_distance_far(&path).unwrap();
+    path
+}
+
+fn fixture_outline_scaled_max_distance_world_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-outline-scaled-max-distance-world-{name}.vrm"
+    ));
+    write_demo_textured_vrm_outline_scaled_max_distance_world(&path).unwrap();
+    path
+}
+
+fn fixture_outline_scaled_max_distance_world_near_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-outline-scaled-max-distance-world-near-{name}.vrm"
+    ));
+    write_demo_textured_vrm_outline_scaled_max_distance_world_near(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_outline_scaled_max_distance_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-outline-scaled-max-distance-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_outline_scaled_max_distance(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_outline_scaled_max_distance_near_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-outline-scaled-max-distance-near-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_outline_scaled_max_distance_near(&path).unwrap();
     path
 }
 
@@ -1310,6 +1373,86 @@ fn vrm_outline_width_multiply_changes_the_frame() {
     let full_frame = full_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(full_frame.checksum(), zero_frame.checksum());
+}
+
+#[test]
+fn outline_scaled_max_distance_matches_mtoon_formula() {
+    assert!((outline_scaled_max_distance_scale(2.6, 1.0, false) - 1.0).abs() < 1e-5);
+    assert!((outline_scaled_max_distance_scale(2.6, 10.0, true) - 1.0).abs() < 1e-5);
+    assert!((outline_scaled_max_distance_scale(2.6, 1.0, true) - (1.0 / 2.6)).abs() < 1e-5);
+    assert!(outline_scaled_max_distance_scale(2.6, 0.0, true).abs() < 1e-5);
+}
+
+#[test]
+fn vrm_outline_scaled_max_distance_changes_the_frame() {
+    let omitted = fixture_outline_scaled_max_distance_path("draw");
+    let near = fixture_outline_scaled_max_distance_near_path("draw");
+    let far = fixture_outline_scaled_max_distance_far_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let near_model = load_model(&near).unwrap();
+    let far_model = load_model(&far).unwrap();
+    assert!(!omitted_model.material_outline_scaled_max_distances[0].enabled);
+    assert!(near_model.material_outline_scaled_max_distances[0].enabled);
+    assert!((near_model.material_outline_scaled_max_distances[0].distance - 1.0).abs() < 1e-5);
+    assert!(far_model.material_outline_scaled_max_distances[0].enabled);
+    assert!((far_model.material_outline_scaled_max_distances[0].distance - 10.0).abs() < 1e-5);
+    assert!(omitted_model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group
+                .outline_scaled_max_distance_binds
+                .iter()
+                .any(|bind| bind.material_index == 0)
+    }));
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut near_renderer = PuppetRenderer::from_model_path(&near).unwrap();
+    let mut far_renderer = PuppetRenderer::from_model_path(&far).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let near_frame = near_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let far_frame = far_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = omitted_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(omitted_frame.checksum(), near_frame.checksum());
+    assert_eq!(omitted_frame.checksum(), far_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm_world_outline_ignores_scaled_max_distance() {
+    let world = fixture_outline_scaled_max_distance_world_path("draw");
+    let world_near = fixture_outline_scaled_max_distance_world_near_path("draw");
+    let world_model = load_model(&world).unwrap();
+    let world_near_model = load_model(&world_near).unwrap();
+    assert!(world_model
+        .material_outline_widths
+        .iter()
+        .any(|width| width.mode == OutlineWidthMode::World));
+    assert!(world_near_model.material_outline_scaled_max_distances[0].enabled);
+    let mut world_renderer = PuppetRenderer::from_model_path(&world).unwrap();
+    let mut world_near_renderer = PuppetRenderer::from_model_path(&world_near).unwrap();
+    let world_frame = world_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let world_near_frame =
+        world_near_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(world_frame.checksum(), world_near_frame.checksum());
+}
+
+#[test]
+fn vrm1_outline_scaled_max_distance_is_ignored() {
+    let base = fixture_vrm1_outline_scaled_max_distance_path("draw");
+    let leftover = fixture_vrm1_outline_scaled_max_distance_near_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(!base_model.material_outline_scaled_max_distances[0].enabled);
+    assert!(base_model.material_outline_scaled_max_distances[0].vrm1);
+    assert!(!leftover_model.material_outline_scaled_max_distances[0].enabled);
+    assert!(leftover_model.material_outline_scaled_max_distances[0].vrm1);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(base_frame.checksum(), leftover_frame.checksum());
 }
 
 #[test]
