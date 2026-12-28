@@ -23,8 +23,8 @@
 //! KHR_materials_unlit / VRM 0.x Unlit shaders, glTF COLOR_0
 //! vertex colors, glTF occlusionTexture, glTF
 //! metallicRoughnessTexture, glTF metallicFactor /
-//! roughnessFactor, glTF KHR_texture_transform, and glTF
-//! TEXCOORD_1 / textureInfo.texCoord,
+//! roughnessFactor, glTF KHR_texture_transform, glTF
+//! TEXCOORD_1 / textureInfo.texCoord, and glTF TEXCOORD_2,
 //! applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
@@ -102,8 +102,10 @@ pub use fixture::{
     demo_textured_vrm1_spring_head_glb, demo_textured_vrm1_spring_leftover_glb,
     demo_textured_vrm1_spring_omitted_glb, demo_textured_vrm1_texcoord_glb,
     demo_textured_vrm1_texcoord_leftover_glb, demo_textured_vrm1_texcoord_missing_glb,
-    demo_textured_vrm1_texcoord_omitted_glb, demo_textured_vrm1_texcoord_override_glb,
-    demo_textured_vrm1_texcoord_secondary_glb, demo_textured_vrm1_texcoord_two_glb,
+    demo_textured_vrm1_texcoord_missing_two_glb, demo_textured_vrm1_texcoord_omitted_glb,
+    demo_textured_vrm1_texcoord_override_glb, demo_textured_vrm1_texcoord_override_two_glb,
+    demo_textured_vrm1_texcoord_secondary_glb, demo_textured_vrm1_texcoord_secondary_two_glb,
+    demo_textured_vrm1_texcoord_three_glb, demo_textured_vrm1_texcoord_two_glb,
     demo_textured_vrm1_texcoord_zero_glb, demo_textured_vrm1_texture_transform_glb,
     demo_textured_vrm1_texture_transform_identity_glb,
     demo_textured_vrm1_texture_transform_leftover_glb,
@@ -173,8 +175,10 @@ pub use fixture::{
     demo_textured_vrm_spring_glb, demo_textured_vrm_spring_head_glb,
     demo_textured_vrm_spring_omitted_glb, demo_textured_vrm_texcoord_glb,
     demo_textured_vrm_texcoord_leftover_glb, demo_textured_vrm_texcoord_missing_glb,
-    demo_textured_vrm_texcoord_omitted_glb, demo_textured_vrm_texcoord_override_glb,
-    demo_textured_vrm_texcoord_secondary_glb, demo_textured_vrm_texcoord_two_glb,
+    demo_textured_vrm_texcoord_missing_two_glb, demo_textured_vrm_texcoord_omitted_glb,
+    demo_textured_vrm_texcoord_override_glb, demo_textured_vrm_texcoord_override_two_glb,
+    demo_textured_vrm_texcoord_secondary_glb, demo_textured_vrm_texcoord_secondary_two_glb,
+    demo_textured_vrm_texcoord_three_glb, demo_textured_vrm_texcoord_two_glb,
     demo_textured_vrm_texcoord_zero_glb, demo_textured_vrm_texture_transform_glb,
     demo_textured_vrm_texture_transform_identity_glb,
     demo_textured_vrm_texture_transform_leftover_glb,
@@ -247,8 +251,10 @@ pub use fixture::{
     write_demo_textured_vrm1_spring_head, write_demo_textured_vrm1_spring_leftover,
     write_demo_textured_vrm1_spring_omitted, write_demo_textured_vrm1_texcoord,
     write_demo_textured_vrm1_texcoord_leftover, write_demo_textured_vrm1_texcoord_missing,
-    write_demo_textured_vrm1_texcoord_omitted, write_demo_textured_vrm1_texcoord_override,
-    write_demo_textured_vrm1_texcoord_secondary, write_demo_textured_vrm1_texcoord_two,
+    write_demo_textured_vrm1_texcoord_missing_two, write_demo_textured_vrm1_texcoord_omitted,
+    write_demo_textured_vrm1_texcoord_override, write_demo_textured_vrm1_texcoord_override_two,
+    write_demo_textured_vrm1_texcoord_secondary, write_demo_textured_vrm1_texcoord_secondary_two,
+    write_demo_textured_vrm1_texcoord_three, write_demo_textured_vrm1_texcoord_two,
     write_demo_textured_vrm1_texcoord_zero, write_demo_textured_vrm1_texture_transform,
     write_demo_textured_vrm1_texture_transform_identity,
     write_demo_textured_vrm1_texture_transform_leftover,
@@ -327,8 +333,10 @@ pub use fixture::{
     write_demo_textured_vrm_spring_collider, write_demo_textured_vrm_spring_head,
     write_demo_textured_vrm_spring_omitted, write_demo_textured_vrm_texcoord,
     write_demo_textured_vrm_texcoord_leftover, write_demo_textured_vrm_texcoord_missing,
-    write_demo_textured_vrm_texcoord_omitted, write_demo_textured_vrm_texcoord_override,
-    write_demo_textured_vrm_texcoord_secondary, write_demo_textured_vrm_texcoord_two,
+    write_demo_textured_vrm_texcoord_missing_two, write_demo_textured_vrm_texcoord_omitted,
+    write_demo_textured_vrm_texcoord_override, write_demo_textured_vrm_texcoord_override_two,
+    write_demo_textured_vrm_texcoord_secondary, write_demo_textured_vrm_texcoord_secondary_two,
+    write_demo_textured_vrm_texcoord_three, write_demo_textured_vrm_texcoord_two,
     write_demo_textured_vrm_texcoord_zero, write_demo_textured_vrm_texture_transform,
     write_demo_textured_vrm_texture_transform_identity,
     write_demo_textured_vrm_texture_transform_leftover,

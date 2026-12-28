@@ -32,6 +32,7 @@ struct GpuVertex {
     shading_enabled: f32,
     tangent: [f32; 4],
     uv1: [f32; 2],
+    uv2: [f32; 2],
 }
 
 #[repr(C)]
@@ -469,7 +470,8 @@ impl GpuShared {
                         14 => Float32,
                         15 => Float32,
                         16 => Float32x4,
-                        17 => Float32x2
+                        17 => Float32x2,
+                        18 => Float32x2
                     ],
                 }],
             },
@@ -526,7 +528,8 @@ impl GpuShared {
                         14 => Float32,
                         15 => Float32,
                         16 => Float32x4,
-                        17 => Float32x2
+                        17 => Float32x2,
+                        18 => Float32x2
                     ],
                 }],
             },
@@ -583,7 +586,8 @@ impl GpuShared {
                         14 => Float32,
                         15 => Float32,
                         16 => Float32x4,
-                        17 => Float32x2
+                        17 => Float32x2,
+                        18 => Float32x2
                     ],
                 }],
             },
@@ -641,7 +645,8 @@ impl GpuShared {
                             14 => Float32,
                             15 => Float32,
                             16 => Float32x4,
-                        17 => Float32x2
+                        17 => Float32x2,
+                        18 => Float32x2
                         ],
                     }],
                 },
@@ -698,7 +703,8 @@ impl GpuShared {
                         14 => Float32,
                         15 => Float32,
                         16 => Float32x4,
-                        17 => Float32x2
+                        17 => Float32x2,
+                        18 => Float32x2
                     ],
                 }],
             },
@@ -756,7 +762,8 @@ impl GpuShared {
                             14 => Float32,
                             15 => Float32,
                             16 => Float32x4,
-                        17 => Float32x2
+                        17 => Float32x2,
+                        18 => Float32x2
                         ],
                     }],
                 },
@@ -819,7 +826,8 @@ impl GpuShared {
                         14 => Float32,
                         15 => Float32,
                         16 => Float32x4,
-                        17 => Float32x2
+                        17 => Float32x2,
+                        18 => Float32x2
                     ],
                 }],
             },
@@ -1223,6 +1231,7 @@ impl WgpuRenderer {
                 shading_enabled: 0.0,
                 tangent: vertex.tangent,
                 uv1: vertex.uv1,
+                uv2: vertex.uv2,
             })
             .collect::<Vec<_>>();
         let vertex_buffer = self
@@ -1430,6 +1439,7 @@ impl WgpuRenderer {
                 shading_enabled,
                 tangent: vertex.tangent,
                 uv1: vertex.uv1,
+                uv2: vertex.uv2,
             })
             .collect::<Vec<_>>();
         let vertex_buffer = self
