@@ -1,9 +1,9 @@
 use crate::model::{
-    animate_uv, apply_direct_light_color, gi_lighting, light_color_attenuation, light_direction,
-    light_view_proj, mtoon_shading, outline_lighting_mix, outline_meshes, parametric_rim,
-    perturb_normal, receive_shadow_factor, rim_lighting_mix, triangle_culled,
+    animate_uv, apply_direct_light_color, cutoff_discards, gi_lighting, light_color_attenuation,
+    light_direction, light_view_proj, mtoon_shading, outline_lighting_mix, outline_meshes,
+    parametric_rim, perturb_normal, receive_shadow_factor, rim_lighting_mix, triangle_culled,
     triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
-    DrawMesh, MaterialLightColorAttenuation, ModelAsset, TextureImage, SHADOW_BIAS,
+    DrawMesh, MaterialCutoff, MaterialLightColorAttenuation, ModelAsset, TextureImage, SHADOW_BIAS,
     SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
@@ -84,6 +84,7 @@ pub fn render_meshes(
                     light_view_proj: light_vp,
                     normal_texture,
                     normal_scale: mesh.normal_scale,
+                    cutoff: mesh.cutoff,
                     time,
                 },
                 a,
@@ -152,6 +153,7 @@ pub fn render_meshes(
                     light_view_proj: light_vp,
                     normal_texture,
                     normal_scale: mesh.normal_scale,
+                    cutoff: mesh.cutoff,
                     time,
                 },
                 a,
@@ -198,6 +200,7 @@ struct RasterCtx<'a> {
     light_view_proj: glam::Mat4,
     normal_texture: Option<&'a TextureImage>,
     normal_scale: f32,
+    cutoff: MaterialCutoff,
     time: f32,
 }
 
@@ -231,6 +234,7 @@ fn raster_triangle(
     let light_view_proj = ctx.light_view_proj;
     let normal_texture = ctx.normal_texture;
     let normal_scale = ctx.normal_scale;
+    let cutoff = ctx.cutoff;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -267,10 +271,6 @@ fn raster_triangle(
             let b2 = w2 * inv;
             let z = pa.z * b0 + pb.z * b1 + pc.z * b2;
             let index = (y as u32 * frame.width + x as u32) as usize;
-            if z >= depth[index] {
-                continue;
-            }
-            depth[index] = z;
             let uv = [
                 a.uv[0] * b0 + b.uv[0] * b1 + c.uv[0] * b2,
                 a.uv[1] * b0 + b.uv[1] * b1 + c.uv[1] * b2,
@@ -281,15 +281,23 @@ fn raster_triangle(
                 1.0
             };
             let uv = animate_uv(uv, uv_animation, time, mask);
+            let color = Vec4::from_array(a.color) * b0
+                + Vec4::from_array(b.color) * b1
+                + Vec4::from_array(c.color) * b2;
+            let albedo = sample(texture, uv) * color;
+            if cutoff_discards(cutoff, albedo.w) {
+                continue;
+            }
+            if z >= depth[index] {
+                continue;
+            }
+            depth[index] = z;
             let geometric = (Vec3::from_array(a.normal) * b0
                 + Vec3::from_array(b.normal) * b1
                 + Vec3::from_array(c.normal) * b2)
                 .normalize_or_zero();
             let tangent = interpolate_tangent(a, b, c, b0, b1, b2);
             let normal = apply_normal_map(geometric, tangent, normal_texture, uv, normal_scale);
-            let color = Vec4::from_array(a.color) * b0
-                + Vec4::from_array(b.color) * b1
-                + Vec4::from_array(c.color) * b2;
             let emission_mul = sample(emission_texture, uv);
             let emission = (Vec3::from_array(a.emission) * b0
                 + Vec3::from_array(b.emission) * b1
@@ -310,7 +318,6 @@ fn raster_triangle(
             let world = Vec3::from_array(a.position) * b0
                 + Vec3::from_array(b.position) * b1
                 + Vec3::from_array(c.position) * b2;
-            let albedo = sample(texture, uv) * color;
             if albedo.w < 0.05 {
                 continue;
             }
@@ -421,6 +428,7 @@ struct OutlineRasterCtx<'a> {
     light_view_proj: glam::Mat4,
     normal_texture: Option<&'a TextureImage>,
     normal_scale: f32,
+    cutoff: MaterialCutoff,
     time: f32,
 }
 
@@ -455,6 +463,7 @@ fn raster_outline_triangle(
     let light_view_proj = ctx.light_view_proj;
     let normal_texture = ctx.normal_texture;
     let normal_scale = ctx.normal_scale;
+    let cutoff = ctx.cutoff;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -491,13 +500,6 @@ fn raster_outline_triangle(
             let b2 = w2 * inv;
             let z = pa.z * b0 + pb.z * b1 + pc.z * b2;
             let index = (y as u32 * frame.width + x as u32) as usize;
-            if z >= depth[index] {
-                continue;
-            }
-            depth[index] = z;
-            let outline = Vec3::from_array(a.outline) * b0
-                + Vec3::from_array(b.outline) * b1
-                + Vec3::from_array(c.outline) * b2;
             let uv = [
                 a.uv[0] * b0 + b.uv[0] * b1 + c.uv[0] * b2,
                 a.uv[1] * b0 + b.uv[1] * b1 + c.uv[1] * b2,
@@ -508,15 +510,26 @@ fn raster_outline_triangle(
                 1.0
             };
             let uv = animate_uv(uv, uv_animation, time, mask);
+            let color = Vec4::from_array(a.color) * b0
+                + Vec4::from_array(b.color) * b1
+                + Vec4::from_array(c.color) * b2;
+            let albedo = sample(texture, uv) * color;
+            if cutoff_discards(cutoff, albedo.w) {
+                continue;
+            }
+            if z >= depth[index] {
+                continue;
+            }
+            depth[index] = z;
+            let outline = Vec3::from_array(a.outline) * b0
+                + Vec3::from_array(b.outline) * b1
+                + Vec3::from_array(c.outline) * b2;
             let geometric = (Vec3::from_array(a.normal) * b0
                 + Vec3::from_array(b.normal) * b1
                 + Vec3::from_array(c.normal) * b2)
                 .normalize_or_zero();
             let tangent = interpolate_tangent(a, b, c, b0, b1, b2);
             let normal = apply_normal_map(geometric, tangent, normal_texture, uv, normal_scale);
-            let color = Vec4::from_array(a.color) * b0
-                + Vec4::from_array(b.color) * b1
-                + Vec4::from_array(c.color) * b2;
             let emission_mul = sample(emission_texture, uv);
             let emission = (Vec3::from_array(a.emission) * b0
                 + Vec3::from_array(b.emission) * b1
@@ -537,7 +550,6 @@ fn raster_outline_triangle(
             let world = Vec3::from_array(a.position) * b0
                 + Vec3::from_array(b.position) * b1
                 + Vec3::from_array(c.position) * b2;
-            let albedo = sample(texture, uv) * color;
             let received = sample_receive_shadow(
                 receive_shadow,
                 receive_shadow_texture,

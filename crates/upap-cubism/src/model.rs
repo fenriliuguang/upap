@@ -5,7 +5,7 @@ use std::ffi::c_void;
 use std::fs;
 use std::path::{Path, PathBuf};
 use upap_render::{
-    DrawMesh, DrawVertex, MaterialCull, MaterialGi, MaterialLightColorAttenuation,
+    DrawMesh, DrawVertex, MaterialCull, MaterialCutoff, MaterialGi, MaterialLightColorAttenuation,
     MaterialOutlineLightingMix, MaterialReceiveShadow, MaterialRimShape, MaterialShading,
     MaterialUvAnimation, TextureImage,
 };
@@ -181,6 +181,7 @@ impl CubismModel {
                 normal_texture: None,
                 normal_scale: 1.0,
                 cull: MaterialCull::default(),
+                cutoff: MaterialCutoff::default(),
             });
         }
         if meshes.is_empty() {

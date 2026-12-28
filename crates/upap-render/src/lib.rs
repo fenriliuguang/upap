@@ -16,7 +16,7 @@
 //! equalization, VRM normal maps, VRM receive-shadow rate, VRM 0.x
 //! receive-shadow multiply textures, VRM 0.x light-color attenuation,
 //! VRM 0.x outline scaled max distance, VRM 0.x outline color mode,
-//! and VRM cull mode,
+//! VRM cull mode, and VRM cutoff,
 //! applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
@@ -32,7 +32,8 @@ mod wgpu_mesh;
 
 pub use fixture::{
     demo_textured_vrm1_binary_glb, demo_textured_vrm1_cull_double_sided_glb,
-    demo_textured_vrm1_cull_front_glb, demo_textured_vrm1_cull_glb,
+    demo_textured_vrm1_cull_front_glb, demo_textured_vrm1_cull_glb, demo_textured_vrm1_cutoff_glb,
+    demo_textured_vrm1_cutoff_leftover_glb, demo_textured_vrm1_cutoff_mask_glb,
     demo_textured_vrm1_emission_glb, demo_textured_vrm1_emission_multiply_glb,
     demo_textured_vrm1_emission_multiply_zero_glb, demo_textured_vrm1_gi_glb,
     demo_textured_vrm1_gi_zero_glb, demo_textured_vrm1_glb,
@@ -66,6 +67,8 @@ pub use fixture::{
     demo_textured_vrm1_uv_animation_scroll_y_glb, demo_textured_vrm1_uv_glb,
     demo_textured_vrm_binary_glb, demo_textured_vrm_cull_back_glb,
     demo_textured_vrm_cull_front_glb, demo_textured_vrm_cull_glb, demo_textured_vrm_cull_off_glb,
+    demo_textured_vrm_cutoff_cutout_glb, demo_textured_vrm_cutoff_glb,
+    demo_textured_vrm_cutoff_opaque_glb, demo_textured_vrm_cutoff_zero_glb,
     demo_textured_vrm_emission_glb, demo_textured_vrm_emission_multiply_glb,
     demo_textured_vrm_emission_multiply_zero_glb, demo_textured_vrm_gi_full_glb,
     demo_textured_vrm_gi_glb, demo_textured_vrm_glb,
@@ -101,9 +104,11 @@ pub use fixture::{
     demo_textured_vrm_uv_animation_scroll_y_glb, demo_textured_vrm_uv_glb, write_demo_textured_vrm,
     write_demo_textured_vrm1, write_demo_textured_vrm1_binary, write_demo_textured_vrm1_cull,
     write_demo_textured_vrm1_cull_double_sided, write_demo_textured_vrm1_cull_front,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
-    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
-    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
+    write_demo_textured_vrm1_cutoff, write_demo_textured_vrm1_cutoff_leftover,
+    write_demo_textured_vrm1_cutoff_mask, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
+    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
+    write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
@@ -135,7 +140,9 @@ pub use fixture::{
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_cull,
     write_demo_textured_vrm_cull_back, write_demo_textured_vrm_cull_front,
-    write_demo_textured_vrm_cull_off, write_demo_textured_vrm_emission,
+    write_demo_textured_vrm_cull_off, write_demo_textured_vrm_cutoff,
+    write_demo_textured_vrm_cutoff_cutout, write_demo_textured_vrm_cutoff_opaque,
+    write_demo_textured_vrm_cutoff_zero, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
     write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full,
     write_demo_textured_vrm_light_color_attenuation,
@@ -174,18 +181,19 @@ pub use fixture::{
 };
 pub use model::{
     animate_uv, apply_direct_light_color, camera_view_depth, convert_vrm0_gi_equalization,
-    convert_vrm0_shading, effective_outline_lighting_mix, gi_lighting, light_color_attenuation,
-    light_direction, light_view_proj, load_model, mtoon_shading, outline_cull_from_body,
-    outline_cull_from_univrm, outline_lighting_mix, outline_meshes,
+    convert_vrm0_shading, cutoff_discards, effective_outline_lighting_mix, gi_lighting,
+    light_color_attenuation, light_direction, light_view_proj, load_model, mtoon_shading,
+    outline_cull_from_body, outline_cull_from_univrm, outline_lighting_mix, outline_meshes,
     outline_scaled_max_distance_scale, outline_visible, parametric_rim, parse_cull_mode,
     parse_outline_color_mode, perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix,
     sample_shading_shift_texture, sample_uv_animation_mask, triangle_culled, triangle_front_facing,
     vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor, CullMode, DrawMesh,
-    DrawVertex, ExpressionOverride, MaterialCull, MaterialGi, MaterialLightColorAttenuation,
-    MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialOutlineScaledMaxDistance,
-    MaterialOutlineWidth, MaterialReceiveShadow, MaterialRimShape, MaterialShading,
-    MaterialUvAnimation, ModelAsset, OutlineColorMode, OutlineWidthMode, TextureImage, CAMERA_POS,
-    LIGHT_COLOR, LIGHT_DIR, OUTLINE_WIDTH, SHADOW_BIAS, SHADOW_MAP_SIZE,
+    DrawVertex, ExpressionOverride, MaterialCull, MaterialCutoff, MaterialGi,
+    MaterialLightColorAttenuation, MaterialOutlineColorMode, MaterialOutlineLightingMix,
+    MaterialOutlineScaledMaxDistance, MaterialOutlineWidth, MaterialReceiveShadow,
+    MaterialRimShape, MaterialShading, MaterialUvAnimation, ModelAsset, OutlineColorMode,
+    OutlineWidthMode, TextureImage, CAMERA_POS, LIGHT_COLOR, LIGHT_DIR, OUTLINE_WIDTH, SHADOW_BIAS,
+    SHADOW_MAP_SIZE,
 };
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};

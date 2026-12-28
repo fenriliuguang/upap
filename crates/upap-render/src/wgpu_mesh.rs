@@ -72,8 +72,8 @@ struct MeshUniforms {
     cull_enabled: f32,
     outline_cull_mode: f32,
     outline_cull_enabled: f32,
-    _pad: f32,
-    _pad2: f32,
+    cutoff: f32,
+    cutoff_enabled: f32,
     _pad3: f32,
 }
 
@@ -1021,8 +1021,8 @@ impl WgpuRenderer {
                         cull_enabled: if mesh.cull.enabled { 1.0 } else { 0.0 },
                         outline_cull_mode: cull_mode_code(mesh.cull.outline_mode),
                         outline_cull_enabled: if mesh.cull.enabled { 1.0 } else { 0.0 },
-                        _pad: 0.0,
-                        _pad2: 0.0,
+                        cutoff: mesh.cutoff.cutoff,
+                        cutoff_enabled: if mesh.cutoff.enabled { 1.0 } else { 0.0 },
                         _pad3: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,

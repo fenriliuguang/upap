@@ -1,17 +1,18 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    convert_vrm0_gi_equalization, convert_vrm0_shading, effective_outline_lighting_mix,
-    gi_lighting, light_color_attenuation, load_model, mtoon_shading, outline_cull_from_body,
-    outline_cull_from_univrm, outline_lighting_mix, outline_scaled_max_distance_scale,
-    parametric_rim, parse_cull_mode, parse_outline_color_mode, perturb_normal, raw_gi,
-    receive_shadow_factor, rim_lighting_mix, triangle_culled, triangle_front_facing,
-    vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
+    convert_vrm0_gi_equalization, convert_vrm0_shading, cutoff_discards,
+    effective_outline_lighting_mix, gi_lighting, light_color_attenuation, load_model,
+    mtoon_shading, outline_cull_from_body, outline_cull_from_univrm, outline_lighting_mix,
+    outline_scaled_max_distance_scale, parametric_rim, parse_cull_mode, parse_outline_color_mode,
+    perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix, triangle_culled,
+    triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
     write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
     write_demo_textured_vrm1_cull, write_demo_textured_vrm1_cull_double_sided,
-    write_demo_textured_vrm1_cull_front, write_demo_textured_vrm1_emission,
-    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
-    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
-    write_demo_textured_vrm1_light_color_attenuation,
+    write_demo_textured_vrm1_cull_front, write_demo_textured_vrm1_cutoff,
+    write_demo_textured_vrm1_cutoff_leftover, write_demo_textured_vrm1_cutoff_mask,
+    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
+    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
+    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
@@ -43,7 +44,9 @@ use upap_render::{
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_cull,
     write_demo_textured_vrm_cull_back, write_demo_textured_vrm_cull_front,
-    write_demo_textured_vrm_cull_off, write_demo_textured_vrm_emission,
+    write_demo_textured_vrm_cull_off, write_demo_textured_vrm_cutoff,
+    write_demo_textured_vrm_cutoff_cutout, write_demo_textured_vrm_cutoff_opaque,
+    write_demo_textured_vrm_cutoff_zero, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
     write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full,
     write_demo_textured_vrm_light_color_attenuation,
@@ -79,8 +82,8 @@ use upap_render::{
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
-    CullMode, MaterialCull, MaterialOutlineColorMode, MaterialOutlineLightingMix, OutlineColorMode,
-    OutlineWidthMode, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    CullMode, MaterialCull, MaterialCutoff, MaterialOutlineColorMode, MaterialOutlineLightingMix,
+    OutlineColorMode, OutlineWidthMode, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -510,6 +513,50 @@ fn fixture_vrm1_cull_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_cull_front_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-cull-front-{name}.vrm"));
     write_demo_textured_vrm1_cull_front(&path).unwrap();
+    path
+}
+
+fn fixture_cutoff_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-cutoff-{name}.vrm"));
+    write_demo_textured_vrm_cutoff(&path).unwrap();
+    path
+}
+
+fn fixture_cutoff_opaque_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-cutoff-opaque-{name}.vrm"));
+    write_demo_textured_vrm_cutoff_opaque(&path).unwrap();
+    path
+}
+
+fn fixture_cutoff_cutout_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-cutoff-cutout-{name}.vrm"));
+    write_demo_textured_vrm_cutoff_cutout(&path).unwrap();
+    path
+}
+
+fn fixture_cutoff_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-cutoff-zero-{name}.vrm"));
+    write_demo_textured_vrm_cutoff_zero(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_cutoff_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-cutoff-{name}.vrm"));
+    write_demo_textured_vrm1_cutoff(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_cutoff_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-cutoff-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_cutoff_leftover(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_cutoff_mask_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-cutoff-mask-{name}.vrm"));
+    write_demo_textured_vrm1_cutoff_mask(&path).unwrap();
     path
 }
 
@@ -1707,6 +1754,89 @@ fn outline_pixel_count(frame: &upap_render::Frame) -> usize {
             green > 180 && blue > 180 && green > red + 40 && blue > red + 40
         })
         .count()
+}
+
+#[test]
+fn cutoff_matches_mtoon_formula() {
+    let omitted = MaterialCutoff::default();
+    let cutout = MaterialCutoff {
+        cutoff: 0.5,
+        enabled: true,
+        vrm1: false,
+    };
+    assert!(!cutoff_discards(omitted, 0.25));
+    assert!(cutoff_discards(cutout, 0.25));
+    assert!(!cutoff_discards(cutout, 0.5));
+    assert!(!cutoff_discards(cutout, 0.75));
+}
+
+#[test]
+fn vrm_cutoff_changes_the_frame() {
+    let omitted = fixture_cutoff_path("draw");
+    let opaque = fixture_cutoff_opaque_path("draw");
+    let cutout = fixture_cutoff_cutout_path("draw");
+    let zero = fixture_cutoff_zero_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let opaque_model = load_model(&opaque).unwrap();
+    let cutout_model = load_model(&cutout).unwrap();
+    let zero_model = load_model(&zero).unwrap();
+    assert!(!omitted_model.material_cutoffs[0].enabled);
+    assert!(!opaque_model.material_cutoffs[0].enabled);
+    assert!(cutout_model.material_cutoffs[0].enabled);
+    assert!((cutout_model.material_cutoffs[0].cutoff - 0.5).abs() < 1e-5);
+    assert!(zero_model.material_cutoffs[0].enabled);
+    assert!(zero_model.material_cutoffs[0].cutoff.abs() < 1e-5);
+    assert!(omitted_model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group
+                .cutoff_binds
+                .iter()
+                .any(|bind| bind.material_index == 0)
+    }));
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut opaque_renderer = PuppetRenderer::from_model_path(&opaque).unwrap();
+    let mut cutout_renderer = PuppetRenderer::from_model_path(&cutout).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let opaque_frame =
+        opaque_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let cutout_frame =
+        cutout_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let smiled = omitted_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(omitted_frame.checksum(), opaque_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), cutout_frame.checksum());
+    assert_ne!(zero_frame.checksum(), cutout_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), smiled.checksum());
+}
+
+#[test]
+fn vrm1_cutoff_uses_mask_alpha_mode() {
+    let base = fixture_vrm1_cutoff_path("draw");
+    let leftover = fixture_vrm1_cutoff_leftover_path("draw");
+    let mask = fixture_vrm1_cutoff_mask_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    let mask_model = load_model(&mask).unwrap();
+    assert!(!base_model.material_cutoffs[0].enabled);
+    assert!(base_model.material_cutoffs[0].vrm1);
+    assert!(!leftover_model.material_cutoffs[0].enabled);
+    assert!(leftover_model.material_cutoffs[0].vrm1);
+    assert!(mask_model.material_cutoffs[0].enabled);
+    assert!(mask_model.material_cutoffs[0].vrm1);
+    assert!((mask_model.material_cutoffs[0].cutoff - 0.5).abs() < 1e-5);
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut mask_renderer = PuppetRenderer::from_model_path(&mask).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mask_frame = mask_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(base_frame.checksum(), leftover_frame.checksum());
+    assert_ne!(base_frame.checksum(), mask_frame.checksum());
 }
 
 #[test]

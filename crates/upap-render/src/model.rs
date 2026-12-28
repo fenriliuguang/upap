@@ -225,6 +225,29 @@ pub struct MaterialCullBind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialCutoff {
+    pub cutoff: f32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialCutoff {
+    fn default() -> Self {
+        Self {
+            cutoff: 0.5,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialCutoffBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialOutlineLightingMix {
     pub mix: f32,
     pub enabled: bool,
@@ -516,6 +539,7 @@ pub struct BlendGroup {
     pub outline_scaled_max_distance_binds: Vec<MaterialOutlineScaledMaxDistanceBind>,
     pub outline_color_mode_binds: Vec<MaterialOutlineColorModeBind>,
     pub cull_binds: Vec<MaterialCullBind>,
+    pub cutoff_binds: Vec<MaterialCutoffBind>,
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub gi_binds: Vec<MaterialGiBind>,
     pub receive_shadow_binds: Vec<MaterialReceiveShadowBind>,
@@ -558,6 +582,7 @@ pub struct ModelAsset {
     pub material_outline_scaled_max_distances: Vec<MaterialOutlineScaledMaxDistance>,
     pub material_outline_color_modes: Vec<MaterialOutlineColorMode>,
     pub material_culls: Vec<MaterialCull>,
+    pub material_cutoffs: Vec<MaterialCutoff>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
     pub material_receive_shadows: Vec<MaterialReceiveShadow>,
@@ -643,6 +668,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 normal_texture: mesh.normal_texture,
                 normal_scale: mesh.normal_scale,
                 cull: mesh.cull,
+                cutoff: mesh.cutoff,
             })
         })
         .collect()
@@ -667,6 +693,7 @@ pub struct DrawMesh {
     pub normal_texture: Option<usize>,
     pub normal_scale: f32,
     pub cull: MaterialCull,
+    pub cutoff: MaterialCutoff,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -715,6 +742,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_scaled_max_distances: material_outline_scaled_max_distances(&document),
         material_outline_color_modes: material_outline_color_modes(&document),
         material_culls: material_culls(&document),
+        material_cutoffs: material_cutoffs(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
         material_receive_shadows: material_receive_shadows(&document),
@@ -756,6 +784,7 @@ pub fn deform_model(
     let outline_scaled_max_distances = posed_material_outline_scaled_max_distances(model, &native);
     let outline_color_modes = posed_material_outline_color_modes(model, &native);
     let culls = posed_material_culls(model, &native);
+    let cutoffs = posed_material_cutoffs(model, &native);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
     let receive_shadows = posed_material_receive_shadows(model, &native);
@@ -895,6 +924,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| culls.get(index).copied())
                 .unwrap_or_default();
+            let cutoff = primitive
+                .material_index
+                .and_then(|index| cutoffs.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -985,6 +1018,7 @@ pub fn deform_model(
                 normal_texture,
                 normal_scale,
                 cull,
+                cutoff,
             }
         })
         .collect()
@@ -1192,6 +1226,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
             vrm0_outline_scaled_max_distance_binds(document, group);
         let outline_color_mode_binds = vrm0_outline_color_mode_binds(document, group);
         let cull_binds = vrm0_cull_binds(document, group);
+        let cutoff_binds = vrm0_cutoff_binds(document, group);
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let gi_binds = vrm0_gi_binds(document, group);
         let receive_shadow_binds = vrm0_receive_shadow_binds(document, group);
@@ -1214,6 +1249,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_scaled_max_distance_binds,
                 outline_color_mode_binds,
                 cull_binds,
+                cutoff_binds,
                 outline_lighting_mix_binds,
                 gi_binds,
                 receive_shadow_binds,
@@ -1278,6 +1314,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_scaled_max_distance_binds: Vec::new(),
                 outline_color_mode_binds: Vec::new(),
                 cull_binds: Vec::new(),
+                cutoff_binds: Vec::new(),
                 outline_lighting_mix_binds: Vec::new(),
                 gi_binds: Vec::new(),
                 receive_shadow_binds: Vec::new(),
@@ -1978,6 +2015,10 @@ pub fn outline_cull_from_univrm(mode: CullMode) -> CullMode {
         CullMode::Back => CullMode::Front,
         CullMode::Off | CullMode::Unspecified => mode,
     }
+}
+
+pub fn cutoff_discards(cutoff: MaterialCutoff, alpha: f32) -> bool {
+    cutoff.enabled && alpha < cutoff.cutoff.clamp(0.0, 1.0)
 }
 
 pub fn triangle_culled(cull: MaterialCull, outline: bool, front_facing: bool) -> bool {
@@ -2756,6 +2797,81 @@ fn vrm0_cull(item: &Value) -> Option<MaterialCull> {
     })
 }
 
+fn material_cutoffs(document: &gltf::Document) -> Vec<MaterialCutoff> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if vrm1
+                || material
+                    .extensions()
+                    .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                    .is_some()
+            {
+                // VRMC_materials_mtoon 1.0 uses glTF alphaMode / alphaCutoff.
+                if material.alpha_mode() == gltf::material::AlphaMode::Mask {
+                    return MaterialCutoff {
+                        cutoff: material.alpha_cutoff().unwrap_or(0.5),
+                        enabled: true,
+                        vrm1: true,
+                    };
+                }
+                return MaterialCutoff {
+                    vrm1: true,
+                    ..MaterialCutoff::default()
+                };
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(cutoff) = vrm0_cutoff(item) {
+                        return cutoff;
+                    }
+                }
+            }
+            MaterialCutoff {
+                vrm1,
+                ..MaterialCutoff::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm0_cutoff(item: &Value) -> Option<MaterialCutoff> {
+    let blend = item
+        .pointer("/floatProperties/_BlendMode")
+        .or_else(|| item.pointer("/floatProperties/BlendMode"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)?;
+    if blend.round() as i32 != 1 {
+        return None;
+    }
+    let cutoff = item
+        .pointer("/floatProperties/_Cutoff")
+        .or_else(|| item.pointer("/floatProperties/Cutoff"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)
+        .unwrap_or(0.5);
+    Some(MaterialCutoff {
+        cutoff,
+        enabled: true,
+        vrm1: false,
+    })
+}
+
 fn material_outline_lighting_mixes(document: &gltf::Document) -> Vec<MaterialOutlineLightingMix> {
     let vrm1 = document
         .extensions()
@@ -3396,6 +3512,39 @@ fn posed_material_culls(model: &ModelAsset, native: &BTreeMap<String, f32>) -> V
         }
     }
     culls
+}
+
+fn posed_material_cutoffs(
+    model: &ModelAsset,
+    native: &BTreeMap<String, f32>,
+) -> Vec<MaterialCutoff> {
+    let mut cutoffs = model.material_cutoffs.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.cutoff_binds {
+            let Some(slot) = cutoffs.get_mut(bind.material_index) else {
+                continue;
+            };
+            if slot.vrm1 {
+                continue;
+            }
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            slot.cutoff += (bind.target - slot.cutoff) * weight;
+        }
+    }
+    cutoffs
 }
 
 fn posed_material_outline_lighting_mixes(
@@ -4128,6 +4277,39 @@ fn is_cull_property(name: &str) -> bool {
         name,
         "_CullMode" | "CullMode" | "cullMode" | "_CullModeFactor"
     )
+}
+
+fn vrm0_cutoff_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialCutoffBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_cutoff_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialCutoffBind {
+            material_index,
+            target: raw,
+        });
+    }
+    binds
+}
+
+fn is_cutoff_property(name: &str) -> bool {
+    matches!(name, "_Cutoff" | "Cutoff" | "cutoff" | "_CutoffFactor")
 }
 
 fn vrm0_outline_lighting_mix_binds(

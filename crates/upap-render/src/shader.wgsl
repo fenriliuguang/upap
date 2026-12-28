@@ -48,8 +48,8 @@ struct MeshUniforms {
     cull_enabled: f32,
     outline_cull_mode: f32,
     outline_cull_enabled: f32,
-    _pad: f32,
-    _pad2: f32,
+    cutoff: f32,
+    cutoff_enabled: f32,
     _pad3: f32,
 };
 
@@ -145,6 +145,9 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
     let shade_mul = textureSample(shade_tex, albedo_samp, uv).rgb;
     let shade = input.shade * shade_mul;
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
+    if cutoff_discards(albedo.a) {
+        discard;
+    }
     var lit = albedo.rgb;
     var lighting = vec3<f32>(1.0);
     let received = receive_shadow_factor(input.world_pos, uv);
@@ -197,10 +200,15 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
         (parametric_rim + matcap_term) * rim_mul * rim_lighting,
         mesh_uniforms.rim_vrm1 > 0.5,
     );
+    let alpha = select(albedo.a, 1.0, mesh_uniforms.cutoff_enabled > 0.5);
     return vec4<f32>(
         lit + input.emission * emission_mul + rim_term,
-        albedo.a,
+        alpha,
     );
+}
+
+fn cutoff_discards(alpha: f32) -> bool {
+    return mesh_uniforms.cutoff_enabled > 0.5 && alpha < clamp(mesh_uniforms.cutoff, 0.0, 1.0);
 }
 
 fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32, light_attenuation: f32) -> f32 {
@@ -369,6 +377,9 @@ fn fs_outline(input: VertexOutput, @builtin(front_facing) front_facing: bool) ->
     let shade_mul = textureSample(shade_tex, albedo_samp, uv).rgb;
     let shade = input.shade * shade_mul;
     let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
+    if cutoff_discards(albedo.a) {
+        discard;
+    }
     var lit = albedo.rgb;
     var lighting = vec3<f32>(1.0);
     let received = receive_shadow_factor(input.world_pos, uv);
