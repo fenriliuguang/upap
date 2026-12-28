@@ -285,7 +285,7 @@ fn raster_triangle(
             let received =
                 sample_receive_shadow(receive_shadow, shadow_map, light_view_proj, world);
             let (lit, lighting) = if shading_params.enabled {
-                let mut shading = if shading_params.vrm0 {
+                let shading = if shading_params.vrm0 {
                     let texture_r = shading_grade_texture
                         .map(|texture| sample_shift_r(texture, uv))
                         .unwrap_or(1.0);
@@ -295,15 +295,15 @@ fn raster_triangle(
                         shading_params.shift,
                         shading_params.toony,
                         grade,
+                        received,
                     )
                 } else {
                     let (mut shift, toony) = shading_params.factors();
                     if let Some(texture) = shading_shift_texture {
                         shift += sample_shift_r(texture, uv) * shading_params.shift_scale;
                     }
-                    mtoon_shading(normal.dot(light), shift, toony)
+                    mtoon_shading(normal.dot(light), shift, toony) * received
                 };
-                shading *= received;
                 let lighting = Vec3::splat(shading);
                 let shade_term =
                     Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
@@ -498,7 +498,7 @@ fn raster_outline_triangle(
             let received =
                 sample_receive_shadow(receive_shadow, shadow_map, light_view_proj, world);
             let (lit, lighting) = if shading_params.enabled {
-                let mut shading = if shading_params.vrm0 {
+                let shading = if shading_params.vrm0 {
                     let texture_r = shading_grade_texture
                         .map(|texture| sample_shift_r(texture, uv))
                         .unwrap_or(1.0);
@@ -508,15 +508,15 @@ fn raster_outline_triangle(
                         shading_params.shift,
                         shading_params.toony,
                         grade,
+                        received,
                     )
                 } else {
                     let (mut shift, toony) = shading_params.factors();
                     if let Some(texture) = shading_shift_texture {
                         shift += sample_shift_r(texture, uv) * shading_params.shift_scale;
                     }
-                    mtoon_shading(normal.dot(light), shift, toony)
+                    mtoon_shading(normal.dot(light), shift, toony) * received
                 };
-                shading *= received;
                 let lighting = Vec3::splat(shading);
                 let shade_term =
                     Vec3::new(albedo.x * shade.x, albedo.y * shade.y, albedo.z * shade.z);
@@ -730,13 +730,27 @@ fn sample_receive_shadow(
     }
     let x = (projected.x as u32).min(SHADOW_MAP_SIZE - 1);
     let y = (projected.y as u32).min(SHADOW_MAP_SIZE - 1);
-    let stored = shadow_map[(y * SHADOW_MAP_SIZE + x) as usize];
-    let attenuation = if projected.z <= stored + SHADOW_BIAS {
-        1.0
-    } else {
-        0.0
-    };
-    receive_shadow_factor(receive_shadow.factor(), true, attenuation)
+    let mut lit = 0.0;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let sx = x as i32 + dx;
+            let sy = y as i32 + dy;
+            if sx < 0 || sy < 0 || sx >= SHADOW_MAP_SIZE as i32 || sy >= SHADOW_MAP_SIZE as i32 {
+                lit += 1.0;
+                continue;
+            }
+            let stored = shadow_map[(sy as u32 * SHADOW_MAP_SIZE + sx as u32) as usize];
+            if projected.z <= stored + SHADOW_BIAS {
+                lit += 1.0;
+            }
+        }
+    }
+    receive_shadow_factor(
+        receive_shadow.factor(),
+        true,
+        lit / 9.0,
+        receive_shadow.vrm1,
+    )
 }
 
 fn view_proj(width: u32, height: u32) -> glam::Mat4 {

@@ -1800,12 +1800,19 @@ pub fn light_view_proj(meshes: &[DrawMesh]) -> Mat4 {
     proj * view
 }
 
-pub fn receive_shadow_factor(rate: f32, enabled: bool, attenuation: f32) -> f32 {
+pub fn receive_shadow_factor(rate: f32, enabled: bool, attenuation: f32, vrm1: bool) -> f32 {
     if !enabled {
         return 1.0;
     }
+    let attenuation = attenuation.clamp(0.0, 1.0);
+    if vrm1 {
+        // VRMC_materials_mtoon 1.0 has no receive-shadow material field.
+        // Playback still receives cast shadows as renderer behavior.
+        return attenuation;
+    }
     let rate = rate.clamp(0.0, 1.0);
-    1.0 - rate * (1.0 - attenuation.clamp(0.0, 1.0))
+    let mixed = 1.0 - rate * (1.0 - attenuation);
+    attenuation * mixed
 }
 
 pub fn perturb_normal(
@@ -1878,8 +1885,15 @@ fn lighting_mix(lighting: [f32; 3], mix: f32) -> [f32; 3] {
     ]
 }
 
-pub fn vrm0_mtoon_shading(dot_nl: f32, shift: f32, toony: f32, grade: f32) -> f32 {
+pub fn vrm0_mtoon_shading(
+    dot_nl: f32,
+    shift: f32,
+    toony: f32,
+    grade: f32,
+    light_attenuation: f32,
+) -> f32 {
     let mut light = dot_nl * 0.5 + 0.5;
+    light *= light_attenuation.clamp(0.0, 1.0);
     light *= grade;
     light = light * 2.0 - 1.0;
     let min_threshold = shift;
@@ -2352,11 +2366,12 @@ fn material_receive_shadows(document: &gltf::Document) -> Vec<MaterialReceiveSha
     document
         .materials()
         .map(|material| {
-            if let Some(mtoon) = material
+            if material
                 .extensions()
                 .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                .is_some()
             {
-                return vrm1_receive_shadow(mtoon);
+                return vrm1_receive_shadow();
             }
             if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
                 for item in props {
@@ -2379,10 +2394,9 @@ fn material_receive_shadows(document: &gltf::Document) -> Vec<MaterialReceiveSha
         .collect()
 }
 
-fn vrm1_receive_shadow(mtoon: &Value) -> MaterialReceiveShadow {
-    let rate = mtoon.get("receiveShadowRate").and_then(Value::as_f64);
+fn vrm1_receive_shadow() -> MaterialReceiveShadow {
     MaterialReceiveShadow {
-        rate: rate.unwrap_or(1.0) as f32,
+        rate: 1.0,
         enabled: true,
         vrm1: true,
     }

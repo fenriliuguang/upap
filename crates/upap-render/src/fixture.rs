@@ -4977,8 +4977,14 @@ fn receive_shadow_glb(vrm1: bool, rate: Option<f32>) -> Vec<u8> {
     });
     if vrm1 {
         json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon"]);
-        let mut mtoon = json!({ "specVersion": "1.0" });
+        let mut mtoon = json!({
+            "specVersion": "1.0",
+            "shadingShiftFactor": 0.0,
+            "shadingToonyFactor": 0.9
+        });
         if let Some(receive_rate) = rate {
+            // VRMC_materials_mtoon 1.0 has no receive-shadow field. Keep a
+            // leftover key so tests can confirm playback ignores it.
             mtoon["receiveShadowRate"] = json!(receive_rate);
         }
         json["materials"][0]["extensions"] = json!({
@@ -4998,7 +5004,10 @@ fn receive_shadow_glb(vrm1: bool, rate: Option<f32>) -> Vec<u8> {
         });
     } else {
         json["extensionsUsed"] = json!(["VRM"]);
-        let mut floats = json!({});
+        let mut floats = json!({
+            "_ShadeShift": 0.0,
+            "_ShadeToony": 0.9
+        });
         if let Some(receive_rate) = rate {
             floats["_ReceiveShadowRate"] = json!(receive_rate);
         }

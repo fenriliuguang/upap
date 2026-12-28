@@ -1642,11 +1642,14 @@ fn vrm1_normal_map_changes_the_frame() {
 
 #[test]
 fn receive_shadow_factor_matches_mtoon_formula() {
-    assert!((receive_shadow_factor(1.0, false, 0.0) - 1.0).abs() < 1e-5);
-    assert!((receive_shadow_factor(1.0, true, 1.0) - 1.0).abs() < 1e-5);
-    assert!(receive_shadow_factor(1.0, true, 0.0).abs() < 1e-5);
-    assert!((receive_shadow_factor(0.5, true, 0.0) - 0.5).abs() < 1e-5);
-    assert!((receive_shadow_factor(0.0, true, 0.0) - 1.0).abs() < 1e-5);
+    assert!((receive_shadow_factor(1.0, false, 0.0, false) - 1.0).abs() < 1e-5);
+    assert!((receive_shadow_factor(1.0, true, 1.0, false) - 1.0).abs() < 1e-5);
+    assert!(receive_shadow_factor(1.0, true, 0.0, false).abs() < 1e-5);
+    assert!(receive_shadow_factor(0.5, true, 0.0, false).abs() < 1e-5);
+    assert!(receive_shadow_factor(0.0, true, 0.0, false).abs() < 1e-5);
+    assert!((receive_shadow_factor(0.0, true, 0.5, false) - 0.5).abs() < 1e-5);
+    assert!((receive_shadow_factor(1.0, true, 0.5, false) - 0.25).abs() < 1e-5);
+    assert!((receive_shadow_factor(0.0, true, 0.4, true) - 0.4).abs() < 1e-5);
 }
 
 #[test]
@@ -1679,20 +1682,26 @@ fn vrm_receive_shadow_changes_the_frame() {
 
 #[test]
 fn vrm1_receive_shadow_changes_the_frame() {
-    let omitted = fixture_vrm1_receive_shadow_path("draw");
-    let zero = fixture_vrm1_receive_shadow_zero_path("draw");
-    let omitted_model = load_model(&omitted).unwrap();
-    let zero_model = load_model(&zero).unwrap();
-    assert!(omitted_model.material_receive_shadows[0].enabled);
-    assert!((omitted_model.material_receive_shadows[0].rate - 1.0).abs() < 1e-5);
-    assert!(zero_model.material_receive_shadows[0].enabled);
-    assert!(zero_model.material_receive_shadows[0].rate.abs() < 1e-5);
-    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
-    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
-    let omitted_frame =
-        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
-    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
-    assert_ne!(omitted_frame.checksum(), zero_frame.checksum());
+    let vrm0_omitted = fixture_receive_shadow_path("draw");
+    let vrm1 = fixture_vrm1_receive_shadow_path("draw");
+    let ignored = fixture_vrm1_receive_shadow_zero_path("draw");
+    let vrm0_model = load_model(&vrm0_omitted).unwrap();
+    let vrm1_model = load_model(&vrm1).unwrap();
+    let ignored_model = load_model(&ignored).unwrap();
+    assert!(!vrm0_model.material_receive_shadows[0].enabled);
+    assert!(vrm1_model.material_receive_shadows[0].enabled);
+    assert!(vrm1_model.material_receive_shadows[0].vrm1);
+    assert!(ignored_model.material_receive_shadows[0].enabled);
+    assert!(ignored_model.material_receive_shadows[0].vrm1);
+    let mut vrm0_renderer = PuppetRenderer::from_model_path(&vrm0_omitted).unwrap();
+    let mut vrm1_renderer = PuppetRenderer::from_model_path(&vrm1).unwrap();
+    let mut ignored_renderer = PuppetRenderer::from_model_path(&ignored).unwrap();
+    let vrm0_frame = vrm0_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let vrm1_frame = vrm1_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let ignored_frame =
+        ignored_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(vrm0_frame.checksum(), vrm1_frame.checksum());
+    assert_eq!(vrm1_frame.checksum(), ignored_frame.checksum());
 }
 
 #[test]
@@ -1980,7 +1989,14 @@ fn vrm0_shading_conversion_matches_univrm_defaults() {
     assert!((vrm0_shading_grade_factor(1.0, 1.0) - 1.0).abs() < 1e-5);
     assert!((vrm0_shading_grade_factor(0.0, 1.0) - 0.0).abs() < 1e-5);
     assert!((vrm0_shading_grade_factor(128.0 / 255.0, 1.0) - 128.0 / 255.0).abs() < 1e-5);
-    assert!(vrm0_mtoon_shading(0.75, -0.5, 0.0, 1.0) > vrm0_mtoon_shading(0.75, -0.5, 0.0, 0.5));
+    assert!(
+        vrm0_mtoon_shading(0.75, -0.5, 0.0, 1.0, 1.0)
+            > vrm0_mtoon_shading(0.75, -0.5, 0.0, 0.5, 1.0)
+    );
+    assert!(
+        vrm0_mtoon_shading(0.75, -0.5, 0.0, 1.0, 1.0)
+            > vrm0_mtoon_shading(0.75, -0.5, 0.0, 1.0, 0.0)
+    );
 }
 
 #[test]

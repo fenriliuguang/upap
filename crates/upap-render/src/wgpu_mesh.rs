@@ -62,7 +62,7 @@ struct MeshUniforms {
     normal_enabled: f32,
     receive_shadow_rate: f32,
     receive_shadow_enabled: f32,
-    _pad0: f32,
+    receive_shadow_vrm1: f32,
     _pad1: f32,
     _pad2: f32,
 }
@@ -982,7 +982,7 @@ impl WgpuRenderer {
                         normal_enabled,
                         receive_shadow_rate,
                         receive_shadow_enabled,
-                        _pad0: 0.0,
+                        receive_shadow_vrm1: if mesh.receive_shadow.vrm1 { 1.0 } else { 0.0 },
                         _pad1: 0.0,
                         _pad2: 0.0,
                     }),

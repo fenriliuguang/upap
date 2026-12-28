@@ -76,7 +76,7 @@
 
 0.34.0 补上 VRM 法线贴图缺口：贴图回放已经能用顶点法线和 morph 法线做光照，但忽略切线空间凹凸贴图。渲染器现在会读取 VRM 0.x 的 `_BumpMap` / `_BumpScale`，以及 glTF / VRM 1.0 的 `normalTexture` / `normalTexture.scale`；网格没有 `TANGENT` 时会按位置和 UV 计算切线，再在光照、GI、边缘光和 matcap 之前扰动着色法线。未声明该贴图的材质仍使用原来的几何法线。缩放为 0 时，贴图法线仍朝向几何表面。VRM 0.x 表情也可以绑定 `_BumpScale`。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
-0.35.0 补上 VRM 接收阴影缺口：贴图回放已经能给表面做直接光照，但不会接收投射阴影。渲染器现在会按当前网格生成方向光阴影图，再读取 VRM 0.x 的 `_ReceiveShadowRate` 以及 VRM 1.0 的 `receiveShadowRate`，并把 `lerp(1, shadowAttenuation, rate)` 乘到直接光照项上。未声明 `_ReceiveShadowRate` 的 VRM 0.x 材质仍使用原来的光照，不接收阴影。未声明 `receiveShadowRate` 的 VRM 1.0 MToon 材质使用规范默认值 1.0。VRM 0.x 表情也可以绑定 `_ReceiveShadowRate`。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+0.35.0 补上 VRM 接收阴影缺口：贴图回放已经能给表面做直接光照，但不会接收投射阴影。渲染器现在会按当前网格生成方向光阴影图。VRM 0.x 读取 `_ReceiveShadowRate`，并按 UniVRM 公式 `shadowAttenuation * lerp(1, shadowAttenuation, rate)` 在 shading grade 和 toon 斜坡之前乘到 `[0,1]` 光照强度上。未声明 `_ReceiveShadowRate` 的 VRM 0.x 材质仍使用原来的光照，不接收阴影。VRM 0.x 表情也可以绑定 `_ReceiveShadowRate`。`VRMC_materials_mtoon` 1.0 没有接收阴影材质字段，因此 VRM 1.0 MToon 回放把接收投射阴影作为渲染器行为，并忽略残留的 `receiveShadowRate` 键。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 ## v1 范围外
 
