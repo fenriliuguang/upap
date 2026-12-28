@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use upap_render::{
     DrawMesh, DrawVertex, MaterialBlend, MaterialCull, MaterialCutoff, MaterialGi,
     MaterialLightColorAttenuation, MaterialOutlineLightingMix, MaterialReceiveShadow,
-    MaterialRimShape, MaterialShading, MaterialUvAnimation, TextureImage,
+    MaterialRenderQueue, MaterialRimShape, MaterialShading, MaterialUvAnimation, TextureImage,
 };
 
 #[derive(Debug, Clone)]
@@ -183,6 +183,7 @@ impl CubismModel {
                 cull: MaterialCull::default(),
                 cutoff: MaterialCutoff::default(),
                 blend: MaterialBlend::default(),
+                render_queue: MaterialRenderQueue::default(),
             });
         }
         if meshes.is_empty() {

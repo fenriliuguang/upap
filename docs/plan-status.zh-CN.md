@@ -1,8 +1,8 @@
 # UPAP v1 计划状态
 
-这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/c85d7022-db3e-48f9-8c63-bdcef8bbe9a0
+这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/8760908b-3219-4992-9ba2-6e5b722aff67
 
-状态对应参考实现 **0.42.0**。协议版本仍为 **UPAP v1**。
+状态对应参考实现 **0.43.0**。协议版本仍为 **UPAP v1**。
 
 ## 阶段状态
 
@@ -12,7 +12,7 @@
 | P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、动作/通道语义、可重叠说话标志、带 seq/clock 的 JSON 流、可选流确认、`puppet.changed`、`localMotion`、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
 | P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、边听边说、附和打断、流序号与时钟、更换形象、localMotion、分层仲裁、viseme、会话规则与互斥组冲突 | — |
 | P3 Live2D 适配器 | 已完成 | 参数/表情映射、口型、降级、`model3.json` / `cdi3.json` 检查、`CubismSink`、JSON sidecar、可选的用户自备 Cubism Core 运行时与贴图回放 | Cubism Core 本身仍留在仓库外，因为它单独授权且不可再分发 |
-| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、二值表情、表情覆盖 | — |
+| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、二值表情、表情覆盖 | — |
 | P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧、动作语义、重叠说话，以及会发出 `puppet.changed` 的演示换肤。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
 | P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、带动作/通道目录的 `capability_tools` | — |
 
@@ -89,6 +89,8 @@
 0.41.0 补上 VRM 裁剪阈值缺口：贴图回放已经会采样底色 alpha，但忽略 `_Cutoff`。渲染器现在会在 VRM 0.x `_BlendMode` 为 Cutout 时应用裁剪阈值。底色 alpha 低于 `_Cutoff` 的片段会被丢弃。未使用 Cutout 的材质仍使用原来的绘制，即使材质里存了 `_Cutoff`。VRM 0.x 表情也可以绑定 `_Cutoff`。VRM 1.0 使用 glTF 的 `alphaMode` `MASK` 与 `alphaCutoff`，未声明时默认 0.5。残留的 MToon `cutoff` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.42.0 补上 VRM 混合模式缺口：贴图回放已经会采样底色 alpha，但忽略 Transparent 的 `_BlendMode`。渲染器现在会在 VRM 0.x `_BlendMode` 为 Transparent 或 TransparentWithZWrite 时应用混合。透明片段按底色 alpha 与帧缓冲混合。Transparent 不写深度。TransparentWithZWrite 仍写深度。不透明网格先画，透明网格后画。未使用 Transparent 的材质仍使用原来的绘制。VRM 0.x 表情也可以绑定 `_BlendMode`。VRM 1.0 使用 glTF 的 `alphaMode` `BLEND`，`transparentWithZWrite` 对应 TransparentWithZWrite。残留的 MToon `blendMode` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+
+0.43.0 补上 VRM 渲染队列缺口：0.42.0 已经先画不透明网格再画透明网格，但同一通道内仍按原来的网格顺序绘制。渲染器现在会读取 VRM 0.x 的 `renderQueue` 以及 VRM 1.0 的 `renderQueueOffsetNumber`，再在同一通道内按队列从低到高绘制。VRM 0.x 的 `-1` 视为未声明。VRM 1.0 的 `renderQueueOffsetNumber` 只在 `alphaMode` 为 `BLEND` 时生效：TransparentWithZWrite 限制在 `0..=9`，Transparent 限制在 `-9..=0`。OPAQUE 与 MASK 的偏移保持 0。默认队列为 Opaque 2000、MASK/Cutout 2450、TransparentWithZWrite 2501、Transparent 3000。VRM 1.0 的 `MASK` 对应 Cutout。未声明该项的材质仍保持原来的绘制顺序。残留的 MToon `renderQueue` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.40.0 补上 VRM 裁剪模式缺口：贴图回放已经能画出每个三角形的两面，但忽略 `_CullMode`。渲染器现在会读取 VRM 0.x 的 `_CullMode`。Off 绘制双面。Front 剔除正面。Back 剔除背面。描边外壳保持原绕序，因此 Off/Back 仍保留朝向相机的描边。若声明 UniVRM 的 `_OutlineCullMode`，会按该外壳重映射。未声明 `_CullMode` 的材质仍使用原来的双面绘制。VRM 0.x 表情也可以绑定 `_CullMode`。`VRMC_materials_mtoon` 1.0 没有裁剪模式字段，因此残留的 `cullMode` 键会被忽略。VRM 1.0 的 `doubleSided` 对应 Cull Off。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 

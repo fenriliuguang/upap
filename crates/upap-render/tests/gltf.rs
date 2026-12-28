@@ -1,21 +1,22 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    blend_is_transparent, convert_vrm0_gi_equalization, convert_vrm0_shading, cutoff_discards,
-    effective_outline_lighting_mix, gi_lighting, light_color_attenuation, load_model,
-    mtoon_shading, outline_cull_from_body, outline_cull_from_univrm, outline_lighting_mix,
-    outline_scaled_max_distance_scale, parametric_rim, parse_blend_mode, parse_cull_mode,
-    parse_outline_color_mode, perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix,
-    triangle_culled, triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
-    vrm0_shading_grade_factor, write_demo_textured_vrm, write_demo_textured_vrm1,
-    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
-    write_demo_textured_vrm1_blend_alpha, write_demo_textured_vrm1_blend_leftover,
-    write_demo_textured_vrm1_blend_zwrite, write_demo_textured_vrm1_cull,
-    write_demo_textured_vrm1_cull_double_sided, write_demo_textured_vrm1_cull_front,
-    write_demo_textured_vrm1_cutoff, write_demo_textured_vrm1_cutoff_leftover,
-    write_demo_textured_vrm1_cutoff_mask, write_demo_textured_vrm1_cutoff_shadow_mask,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
-    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
-    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
+    blend_is_transparent, clamp_render_queue_offset, convert_vrm0_gi_equalization,
+    convert_vrm0_shading, cutoff_discards, default_render_queue, effective_outline_lighting_mix,
+    gi_lighting, light_color_attenuation, load_model, mtoon_shading, outline_cull_from_body,
+    outline_cull_from_univrm, outline_lighting_mix, outline_scaled_max_distance_scale,
+    parametric_rim, parse_blend_mode, parse_cull_mode, parse_outline_color_mode, perturb_normal,
+    raw_gi, receive_shadow_factor, rim_lighting_mix, triangle_culled, triangle_front_facing,
+    vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
+    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
+    write_demo_textured_vrm1_blend, write_demo_textured_vrm1_blend_alpha,
+    write_demo_textured_vrm1_blend_leftover, write_demo_textured_vrm1_blend_zwrite,
+    write_demo_textured_vrm1_cull, write_demo_textured_vrm1_cull_double_sided,
+    write_demo_textured_vrm1_cull_front, write_demo_textured_vrm1_cutoff,
+    write_demo_textured_vrm1_cutoff_leftover, write_demo_textured_vrm1_cutoff_mask,
+    write_demo_textured_vrm1_cutoff_shadow_mask, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
+    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
+    write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
@@ -32,7 +33,9 @@ use upap_render::{
     write_demo_textured_vrm1_outline_width_multiply_zero,
     write_demo_textured_vrm1_outline_width_thick, write_demo_textured_vrm1_override,
     write_demo_textured_vrm1_receive_shadow, write_demo_textured_vrm1_receive_shadow_multiply_zero,
-    write_demo_textured_vrm1_receive_shadow_zero, write_demo_textured_vrm1_rim,
+    write_demo_textured_vrm1_receive_shadow_zero, write_demo_textured_vrm1_render_queue,
+    write_demo_textured_vrm1_render_queue_later, write_demo_textured_vrm1_render_queue_leftover,
+    write_demo_textured_vrm1_render_queue_zero, write_demo_textured_vrm1_rim,
     write_demo_textured_vrm1_rim_lighting_mix, write_demo_textured_vrm1_rim_lighting_mix_full,
     write_demo_textured_vrm1_rim_lighting_mix_zero, write_demo_textured_vrm1_rim_multiply,
     write_demo_textured_vrm1_rim_multiply_zero, write_demo_textured_vrm1_rim_shape,
@@ -77,22 +80,23 @@ use upap_render::{
     write_demo_textured_vrm_outline_width, write_demo_textured_vrm_outline_width_multiply,
     write_demo_textured_vrm_outline_width_multiply_zero, write_demo_textured_vrm_receive_shadow,
     write_demo_textured_vrm_receive_shadow_full, write_demo_textured_vrm_receive_shadow_multiply,
-    write_demo_textured_vrm_receive_shadow_multiply_zero, write_demo_textured_vrm_rim,
-    write_demo_textured_vrm_rim_lighting_mix, write_demo_textured_vrm_rim_lighting_mix_full,
-    write_demo_textured_vrm_rim_multiply, write_demo_textured_vrm_rim_multiply_zero,
-    write_demo_textured_vrm_rim_shape, write_demo_textured_vrm_rim_shape_lifted,
-    write_demo_textured_vrm_rim_shape_sharp, write_demo_textured_vrm_shade,
-    write_demo_textured_vrm_shade_multiply, write_demo_textured_vrm_shade_multiply_zero,
-    write_demo_textured_vrm_shading, write_demo_textured_vrm_shading_base,
-    write_demo_textured_vrm_shading_shift_texture,
+    write_demo_textured_vrm_receive_shadow_multiply_zero, write_demo_textured_vrm_render_queue,
+    write_demo_textured_vrm_render_queue_default, write_demo_textured_vrm_render_queue_later,
+    write_demo_textured_vrm_rim, write_demo_textured_vrm_rim_lighting_mix,
+    write_demo_textured_vrm_rim_lighting_mix_full, write_demo_textured_vrm_rim_multiply,
+    write_demo_textured_vrm_rim_multiply_zero, write_demo_textured_vrm_rim_shape,
+    write_demo_textured_vrm_rim_shape_lifted, write_demo_textured_vrm_rim_shape_sharp,
+    write_demo_textured_vrm_shade, write_demo_textured_vrm_shade_multiply,
+    write_demo_textured_vrm_shade_multiply_zero, write_demo_textured_vrm_shading,
+    write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
     write_demo_textured_vrm_shading_shift_texture_mid,
     write_demo_textured_vrm_shading_shift_texture_zero, write_demo_textured_vrm_shading_shifted,
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
     BlendMode, CullMode, MaterialBlend, MaterialCull, MaterialCutoff, MaterialOutlineColorMode,
-    MaterialOutlineLightingMix, OutlineColorMode, OutlineWidthMode, PuppetRenderer, RenderKind,
-    DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode, OutlineWidthMode,
+    PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -597,6 +601,58 @@ fn fixture_vrm1_blend_leftover_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_blend_alpha_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-blend-alpha-{name}.vrm"));
     write_demo_textured_vrm1_blend_alpha(&path).unwrap();
+    path
+}
+
+fn fixture_render_queue_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-render-queue-{name}.vrm"));
+    write_demo_textured_vrm_render_queue(&path).unwrap();
+    path
+}
+
+fn fixture_render_queue_default_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-render-queue-default-{name}.vrm"
+    ));
+    write_demo_textured_vrm_render_queue_default(&path).unwrap();
+    path
+}
+
+fn fixture_render_queue_later_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-render-queue-later-{name}.vrm"));
+    write_demo_textured_vrm_render_queue_later(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_render_queue_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-render-queue-{name}.vrm"));
+    write_demo_textured_vrm1_render_queue(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_render_queue_zero_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-render-queue-zero-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_render_queue_zero(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_render_queue_later_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-render-queue-later-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_render_queue_later(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_render_queue_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-render-queue-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_render_queue_leftover(&path).unwrap();
     path
 }
 
@@ -2154,6 +2210,152 @@ fn vrm1_blend_uses_gltf_alpha_mode() {
 }
 
 #[test]
+fn render_queue_matches_mtoon_defaults() {
+    assert_eq!(
+        default_render_queue(MaterialBlend {
+            mode: BlendMode::Opaque,
+            value: 0.0,
+            enabled: false,
+            zwrite: true,
+            vrm1: false,
+        }),
+        2000
+    );
+    assert_eq!(
+        default_render_queue(MaterialBlend {
+            mode: BlendMode::Cutout,
+            value: 1.0,
+            enabled: false,
+            zwrite: true,
+            vrm1: false,
+        }),
+        2450
+    );
+    assert_eq!(
+        default_render_queue(MaterialBlend {
+            mode: BlendMode::TransparentWithZWrite,
+            value: 3.0,
+            enabled: true,
+            zwrite: true,
+            vrm1: false,
+        }),
+        2501
+    );
+    assert_eq!(
+        default_render_queue(MaterialBlend {
+            mode: BlendMode::Transparent,
+            value: 2.0,
+            enabled: true,
+            zwrite: false,
+            vrm1: false,
+        }),
+        3000
+    );
+    let transparent = MaterialBlend {
+        mode: BlendMode::Transparent,
+        value: 2.0,
+        enabled: true,
+        zwrite: false,
+        vrm1: true,
+    };
+    let zwrite = MaterialBlend {
+        mode: BlendMode::TransparentWithZWrite,
+        value: 3.0,
+        enabled: true,
+        zwrite: true,
+        vrm1: true,
+    };
+    let opaque = MaterialBlend {
+        mode: BlendMode::Opaque,
+        value: 0.0,
+        enabled: false,
+        zwrite: true,
+        vrm1: true,
+    };
+    assert_eq!(clamp_render_queue_offset(20, transparent), 0);
+    assert_eq!(clamp_render_queue_offset(-20, transparent), -9);
+    assert_eq!(clamp_render_queue_offset(20, zwrite), 9);
+    assert_eq!(clamp_render_queue_offset(-1, zwrite), 0);
+    assert_eq!(clamp_render_queue_offset(4, opaque), 0);
+    assert!(!MaterialRenderQueue::default().enabled);
+}
+
+#[test]
+fn vrm_render_queue_changes_the_frame() {
+    let omitted = fixture_render_queue_path("draw");
+    let default_queue = fixture_render_queue_default_path("draw");
+    let later = fixture_render_queue_later_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let default_model = load_model(&default_queue).unwrap();
+    let later_model = load_model(&later).unwrap();
+    assert!(!omitted_model.material_render_queues[0].enabled);
+    assert!(default_model.material_render_queues[0].enabled);
+    assert_eq!(default_model.material_render_queues[0].queue, 3000);
+    assert!(later_model.material_render_queues[0].enabled);
+    assert_eq!(later_model.material_render_queues[0].queue, 3001);
+    assert_eq!(later_model.material_render_queues[1].queue, 3000);
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut default_renderer = PuppetRenderer::from_model_path(&default_queue).unwrap();
+    let mut later_renderer = PuppetRenderer::from_model_path(&later).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let default_frame =
+        default_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let later_frame = later_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(omitted_frame.checksum(), default_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), later_frame.checksum());
+    let omitted_center = frame_center_rgb(&omitted_frame);
+    let later_center = frame_center_rgb(&later_frame);
+    assert!(
+        later_center.0 > omitted_center.0 + 8,
+        "later Face queue {later_center:?} should keep more of the front color than default order {omitted_center:?}"
+    );
+}
+
+#[test]
+fn vrm1_render_queue_uses_offset() {
+    let omitted = fixture_vrm1_render_queue_path("draw");
+    let zero = fixture_vrm1_render_queue_zero_path("draw");
+    let later = fixture_vrm1_render_queue_later_path("draw");
+    let leftover = fixture_vrm1_render_queue_leftover_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let zero_model = load_model(&zero).unwrap();
+    let later_model = load_model(&later).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(!omitted_model.material_render_queues[0].enabled);
+    assert!(omitted_model.material_render_queues[0].vrm1);
+    assert_eq!(omitted_model.material_render_queues[0].queue, 3000);
+    assert!(zero_model.material_render_queues[0].enabled);
+    assert_eq!(zero_model.material_render_queues[0].offset, 0);
+    assert_eq!(zero_model.material_render_queues[0].queue, 3000);
+    assert!(later_model.material_render_queues[1].enabled);
+    assert_eq!(later_model.material_render_queues[1].offset, -1);
+    assert_eq!(later_model.material_render_queues[1].queue, 2999);
+    assert_eq!(later_model.material_render_queues[0].queue, 3000);
+    assert!(!leftover_model.material_render_queues[0].enabled);
+    assert_eq!(leftover_model.material_render_queues[0].queue, 3000);
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut zero_renderer = PuppetRenderer::from_model_path(&zero).unwrap();
+    let mut later_renderer = PuppetRenderer::from_model_path(&later).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let later_frame = later_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(omitted_frame.checksum(), zero_frame.checksum());
+    assert_eq!(omitted_frame.checksum(), leftover_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), later_frame.checksum());
+    let omitted_center = frame_center_rgb(&omitted_frame);
+    let later_center = frame_center_rgb(&later_frame);
+    assert!(
+        later_center.0 > omitted_center.0 + 8,
+        "VRM 1.0 later Face offset {later_center:?} should keep more of the front color than default order {omitted_center:?}"
+    );
+}
+
+#[test]
 fn vrm1_cutoff_uses_mask_alpha_mode() {
     let base = fixture_vrm1_cutoff_path("draw");
     let leftover = fixture_vrm1_cutoff_leftover_path("draw");
@@ -2168,6 +2370,9 @@ fn vrm1_cutoff_uses_mask_alpha_mode() {
     assert!(mask_model.material_cutoffs[0].enabled);
     assert!(mask_model.material_cutoffs[0].vrm1);
     assert!((mask_model.material_cutoffs[0].cutoff - 0.5).abs() < 1e-5);
+    assert_eq!(mask_model.material_blends[0].mode, BlendMode::Cutout);
+    assert_eq!(mask_model.material_render_queues[0].queue, 2450);
+    assert_eq!(default_render_queue(mask_model.material_blends[0]), 2450);
     let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
     let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
     let mut mask_renderer = PuppetRenderer::from_model_path(&mask).unwrap();

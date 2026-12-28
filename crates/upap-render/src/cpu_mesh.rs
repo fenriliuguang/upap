@@ -1,6 +1,6 @@
 use crate::model::{
-    animate_uv, apply_direct_light_color, blend_in_pass, blend_is_transparent, cutoff_discards,
-    gi_lighting, light_color_attenuation, light_direction, light_view_proj, mtoon_shading,
+    animate_uv, apply_direct_light_color, blend_is_transparent, cutoff_discards, gi_lighting,
+    light_color_attenuation, light_direction, light_view_proj, mtoon_shading, ordered_pass_meshes,
     outline_lighting_mix, outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor,
     rim_lighting_mix, triangle_culled, triangle_front_facing, vrm0_mtoon_shading,
     vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, MaterialBlend, MaterialCutoff,
@@ -25,10 +25,7 @@ pub fn render_meshes(
     let shadow_map = build_shadow_map(meshes, textures, light_vp, time);
     let outlines = outline_meshes(meshes);
     for blend_pass in 0..3 {
-        for mesh in &outlines {
-            if !blend_in_pass(mesh.blend, blend_pass) {
-                continue;
-            }
+        for mesh in ordered_pass_meshes(&outlines, blend_pass) {
             let texture = mesh.texture.and_then(|index| textures.get(index));
             let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
             let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
@@ -99,10 +96,7 @@ pub fn render_meshes(
                 );
             }
         }
-        for mesh in meshes {
-            if !blend_in_pass(mesh.blend, blend_pass) {
-                continue;
-            }
+        for mesh in ordered_pass_meshes(meshes, blend_pass) {
             let texture = mesh.texture.and_then(|index| textures.get(index));
             let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
             let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
