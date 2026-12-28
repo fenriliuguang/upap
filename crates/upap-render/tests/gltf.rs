@@ -36,6 +36,8 @@ use upap_render::{
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_metallic_roughness,
+    write_demo_textured_vrm1_metallic_roughness_factors,
+    write_demo_textured_vrm1_metallic_roughness_factors_rough,
     write_demo_textured_vrm1_metallic_roughness_leftover,
     write_demo_textured_vrm1_metallic_roughness_omitted,
     write_demo_textured_vrm1_metallic_roughness_rough, write_demo_textured_vrm1_normal,
@@ -102,6 +104,8 @@ use upap_render::{
     write_demo_textured_vrm_look_range_omitted, write_demo_textured_vrm_matcap,
     write_demo_textured_vrm_matcap_texture, write_demo_textured_vrm_matcap_texture_zero,
     write_demo_textured_vrm_material, write_demo_textured_vrm_metallic_roughness,
+    write_demo_textured_vrm_metallic_roughness_factors,
+    write_demo_textured_vrm_metallic_roughness_factors_rough,
     write_demo_textured_vrm_metallic_roughness_leftover,
     write_demo_textured_vrm_metallic_roughness_omitted,
     write_demo_textured_vrm_metallic_roughness_rough, write_demo_textured_vrm_normal,
@@ -4946,6 +4950,78 @@ fn vrm_metallic_roughness_texture_adds_a_highlight_on_the_textured_frame() {
     assert_ne!(shiny_frame.checksum(), omitted_frame.checksum());
     assert_eq!(rough_frame.checksum(), omitted_frame.checksum());
     assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm_metallic_roughness_factors_add_a_highlight_without_a_texture() {
+    let omitted = fixture_metallic_roughness_path("factors-omitted", |path| {
+        write_demo_textured_vrm_metallic_roughness_omitted(path)
+    });
+    let factors = fixture_metallic_roughness_path("factors", |path| {
+        write_demo_textured_vrm_metallic_roughness_factors(path)
+    });
+    let rough = fixture_metallic_roughness_path("factors-rough", |path| {
+        write_demo_textured_vrm_metallic_roughness_factors_rough(path)
+    });
+    let omitted_model = load_model(&omitted).unwrap();
+    let factors_model = load_model(&factors).unwrap();
+    let rough_model = load_model(&rough).unwrap();
+    assert!(!omitted_model.material_metallic_roughnesses[0].enabled());
+    assert!(factors_model.material_metallic_roughnesses[0].enabled());
+    assert!(factors_model.material_metallic_roughnesses[0]
+        .texture
+        .is_none());
+    assert!(factors_model.material_metallic_roughnesses[0].factors_declared);
+    assert!((factors_model.material_metallic_roughnesses[0].metallic_factor - 1.0).abs() < 1e-6);
+    assert!((factors_model.material_metallic_roughnesses[0].roughness_factor - 0.0).abs() < 1e-6);
+    assert!(rough_model.material_metallic_roughnesses[0].enabled());
+    assert!(rough_model.material_metallic_roughnesses[0]
+        .texture
+        .is_none());
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut factors_renderer = PuppetRenderer::from_model_path(&factors).unwrap();
+    let mut rough_renderer = PuppetRenderer::from_model_path(&rough).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let factors_frame =
+        factors_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let rough_frame = rough_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(factors_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(rough_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm1_metallic_roughness_factors_add_a_highlight_without_a_texture() {
+    let omitted = fixture_metallic_roughness_path("vrm1-factors-omitted", |path| {
+        write_demo_textured_vrm1_metallic_roughness_omitted(path)
+    });
+    let factors = fixture_metallic_roughness_path("vrm1-factors", |path| {
+        write_demo_textured_vrm1_metallic_roughness_factors(path)
+    });
+    let rough = fixture_metallic_roughness_path("vrm1-factors-rough", |path| {
+        write_demo_textured_vrm1_metallic_roughness_factors_rough(path)
+    });
+    let omitted_model = load_model(&omitted).unwrap();
+    let factors_model = load_model(&factors).unwrap();
+    let rough_model = load_model(&rough).unwrap();
+    assert!(!omitted_model.material_metallic_roughnesses[0].enabled());
+    assert!(factors_model.material_metallic_roughnesses[0].enabled());
+    assert!(factors_model.material_metallic_roughnesses[0]
+        .texture
+        .is_none());
+    assert!(rough_model.material_metallic_roughnesses[0].enabled());
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut factors_renderer = PuppetRenderer::from_model_path(&factors).unwrap();
+    let mut rough_renderer = PuppetRenderer::from_model_path(&rough).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let factors_frame =
+        factors_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let rough_frame = rough_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(factors_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(rough_frame.checksum(), omitted_frame.checksum());
 }
 
 #[test]

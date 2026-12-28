@@ -21,8 +21,9 @@
 //! VRM 1.0 node constraints, VRM look-at range maps, VRM
 //! first-person camera offsets, glTF sampler wrap/filter,
 //! KHR_materials_unlit / VRM 0.x Unlit shaders, glTF COLOR_0
-//! vertex colors, glTF occlusionTexture, and glTF
-//! metallicRoughnessTexture,
+//! vertex colors, glTF occlusionTexture, glTF
+//! metallicRoughnessTexture, and glTF metallicFactor /
+//! roughnessFactor,
 //! applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
@@ -64,6 +65,8 @@ pub use fixture::{
     demo_textured_vrm1_look_range_omitted_glb, demo_textured_vrm1_look_range_zero_glb,
     demo_textured_vrm1_matcap_glb, demo_textured_vrm1_matcap_texture_glb,
     demo_textured_vrm1_matcap_texture_zero_glb, demo_textured_vrm1_material_glb,
+    demo_textured_vrm1_metallic_roughness_factors_glb,
+    demo_textured_vrm1_metallic_roughness_factors_rough_glb,
     demo_textured_vrm1_metallic_roughness_glb, demo_textured_vrm1_metallic_roughness_leftover_glb,
     demo_textured_vrm1_metallic_roughness_omitted_glb,
     demo_textured_vrm1_metallic_roughness_rough_glb, demo_textured_vrm1_normal_glb,
@@ -124,8 +127,9 @@ pub use fixture::{
     demo_textured_vrm_look_range_glb, demo_textured_vrm_look_range_leftover_glb,
     demo_textured_vrm_look_range_omitted_glb, demo_textured_vrm_matcap_glb,
     demo_textured_vrm_matcap_texture_glb, demo_textured_vrm_matcap_texture_zero_glb,
-    demo_textured_vrm_material_glb, demo_textured_vrm_metallic_roughness_glb,
-    demo_textured_vrm_metallic_roughness_leftover_glb,
+    demo_textured_vrm_material_glb, demo_textured_vrm_metallic_roughness_factors_glb,
+    demo_textured_vrm_metallic_roughness_factors_rough_glb,
+    demo_textured_vrm_metallic_roughness_glb, demo_textured_vrm_metallic_roughness_leftover_glb,
     demo_textured_vrm_metallic_roughness_omitted_glb,
     demo_textured_vrm_metallic_roughness_rough_glb, demo_textured_vrm_normal_glb,
     demo_textured_vrm_normal_map_full_glb, demo_textured_vrm_normal_map_glb,
@@ -186,6 +190,8 @@ pub use fixture::{
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
     write_demo_textured_vrm1_metallic_roughness,
+    write_demo_textured_vrm1_metallic_roughness_factors,
+    write_demo_textured_vrm1_metallic_roughness_factors_rough,
     write_demo_textured_vrm1_metallic_roughness_leftover,
     write_demo_textured_vrm1_metallic_roughness_omitted,
     write_demo_textured_vrm1_metallic_roughness_rough, write_demo_textured_vrm1_normal,
@@ -252,6 +258,8 @@ pub use fixture::{
     write_demo_textured_vrm_look_range_omitted, write_demo_textured_vrm_matcap,
     write_demo_textured_vrm_matcap_texture, write_demo_textured_vrm_matcap_texture_zero,
     write_demo_textured_vrm_material, write_demo_textured_vrm_metallic_roughness,
+    write_demo_textured_vrm_metallic_roughness_factors,
+    write_demo_textured_vrm_metallic_roughness_factors_rough,
     write_demo_textured_vrm_metallic_roughness_leftover,
     write_demo_textured_vrm_metallic_roughness_omitted,
     write_demo_textured_vrm_metallic_roughness_rough, write_demo_textured_vrm_normal,

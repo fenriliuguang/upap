@@ -9916,6 +9916,8 @@ enum MetallicRoughnessFixture {
     Shiny,
     Rough,
     Leftover,
+    Factors,
+    FactorsRough,
 }
 
 pub fn demo_textured_vrm_metallic_roughness_omitted_glb() -> Vec<u8> {
@@ -9934,6 +9936,14 @@ pub fn demo_textured_vrm_metallic_roughness_leftover_glb() -> Vec<u8> {
     demo_textured_metallic_roughness_glb(false, MetallicRoughnessFixture::Leftover)
 }
 
+pub fn demo_textured_vrm_metallic_roughness_factors_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(false, MetallicRoughnessFixture::Factors)
+}
+
+pub fn demo_textured_vrm_metallic_roughness_factors_rough_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(false, MetallicRoughnessFixture::FactorsRough)
+}
+
 pub fn demo_textured_vrm1_metallic_roughness_omitted_glb() -> Vec<u8> {
     demo_textured_metallic_roughness_glb(true, MetallicRoughnessFixture::Omitted)
 }
@@ -9948,6 +9958,14 @@ pub fn demo_textured_vrm1_metallic_roughness_rough_glb() -> Vec<u8> {
 
 pub fn demo_textured_vrm1_metallic_roughness_leftover_glb() -> Vec<u8> {
     demo_textured_metallic_roughness_glb(true, MetallicRoughnessFixture::Leftover)
+}
+
+pub fn demo_textured_vrm1_metallic_roughness_factors_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(true, MetallicRoughnessFixture::Factors)
+}
+
+pub fn demo_textured_vrm1_metallic_roughness_factors_rough_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(true, MetallicRoughnessFixture::FactorsRough)
 }
 
 pub fn write_demo_textured_vrm_metallic_roughness_omitted(
@@ -9975,6 +9993,23 @@ pub fn write_demo_textured_vrm_metallic_roughness_leftover(
         .map_err(|err| err.to_string())
 }
 
+pub fn write_demo_textured_vrm_metallic_roughness_factors(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_metallic_roughness_factors_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_metallic_roughness_factors_rough(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(
+        path,
+        demo_textured_vrm_metallic_roughness_factors_rough_glb(),
+    )
+    .map_err(|err| err.to_string())
+}
+
 pub fn write_demo_textured_vrm1_metallic_roughness_omitted(
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
@@ -9998,6 +10033,23 @@ pub fn write_demo_textured_vrm1_metallic_roughness_leftover(
 ) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm1_metallic_roughness_leftover_glb())
         .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_metallic_roughness_factors(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_metallic_roughness_factors_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_metallic_roughness_factors_rough(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(
+        path,
+        demo_textured_vrm1_metallic_roughness_factors_rough_glb(),
+    )
+    .map_err(|err| err.to_string())
 }
 
 fn demo_textured_metallic_roughness_glb(vrm1: bool, kind: MetallicRoughnessFixture) -> Vec<u8> {
@@ -10051,10 +10103,17 @@ fn demo_textured_metallic_roughness_glb(vrm1: bool, kind: MetallicRoughnessFixtu
         }));
     }
 
-    let (metallic, roughness) = if matches!(kind, MetallicRoughnessFixture::Shiny) {
-        (1.0, 0.0)
-    } else {
-        (0.0, 1.0)
+    let declare_factors = matches!(
+        kind,
+        MetallicRoughnessFixture::Shiny
+            | MetallicRoughnessFixture::Rough
+            | MetallicRoughnessFixture::Factors
+            | MetallicRoughnessFixture::FactorsRough
+    );
+    let (metallic, roughness) = match kind {
+        MetallicRoughnessFixture::Shiny | MetallicRoughnessFixture::Factors => (1.0, 0.0),
+        MetallicRoughnessFixture::FactorsRough => (1.0, 1.0),
+        _ => (0.0, 1.0),
     };
     let mut json = json!({
         "asset": { "version": "2.0", "generator": "upap-render-fixture-metallic-roughness" },
@@ -10073,9 +10132,7 @@ fn demo_textured_metallic_roughness_glb(vrm1: bool, kind: MetallicRoughnessFixtu
             "name": "FaceMat",
             "pbrMetallicRoughness": {
                 "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
-                "baseColorTexture": { "index": 0 },
-                "metallicFactor": metallic,
-                "roughnessFactor": roughness
+                "baseColorTexture": { "index": 0 }
             }
         }],
         "textures": textures,
@@ -10089,6 +10146,10 @@ fn demo_textured_metallic_roughness_glb(vrm1: bool, kind: MetallicRoughnessFixtu
         "bufferViews": buffer_views,
         "buffers": [{ "byteLength": bin.len() }]
     });
+    if declare_factors {
+        json["materials"][0]["pbrMetallicRoughness"]["metallicFactor"] = json!(metallic);
+        json["materials"][0]["pbrMetallicRoughness"]["roughnessFactor"] = json!(roughness);
+    }
     if with_map {
         json["materials"][0]["pbrMetallicRoughness"]["metallicRoughnessTexture"] =
             json!({ "index": 1 });
