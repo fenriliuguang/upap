@@ -806,6 +806,70 @@ pub fn write_demo_textured_vrm1_cutoff_shadow_mask(path: impl AsRef<Path>) -> Re
     std::fs::write(path, demo_textured_vrm1_cutoff_shadow_mask_glb()).map_err(|err| err.to_string())
 }
 
+pub fn demo_textured_vrm_blend_glb() -> Vec<u8> {
+    blend_glb(false, None, false, false)
+}
+
+pub fn demo_textured_vrm_blend_opaque_glb() -> Vec<u8> {
+    blend_glb(false, Some(0.0), false, false)
+}
+
+pub fn demo_textured_vrm_blend_transparent_glb() -> Vec<u8> {
+    blend_glb(false, Some(2.0), false, false)
+}
+
+pub fn demo_textured_vrm_blend_zwrite_glb() -> Vec<u8> {
+    blend_glb(false, Some(3.0), false, false)
+}
+
+pub fn demo_textured_vrm1_blend_glb() -> Vec<u8> {
+    blend_glb(true, None, false, false)
+}
+
+pub fn demo_textured_vrm1_blend_leftover_glb() -> Vec<u8> {
+    blend_glb(true, Some(2.0), false, false)
+}
+
+pub fn demo_textured_vrm1_blend_alpha_glb() -> Vec<u8> {
+    blend_glb(true, None, true, false)
+}
+
+pub fn demo_textured_vrm1_blend_zwrite_glb() -> Vec<u8> {
+    blend_glb(true, None, true, true)
+}
+
+pub fn write_demo_textured_vrm_blend(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_blend_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_blend_opaque(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_blend_opaque_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_blend_transparent(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_blend_transparent_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_blend_zwrite(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_blend_zwrite_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_blend(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_blend_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_blend_leftover(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_blend_leftover_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_blend_alpha(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_blend_alpha_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_blend_zwrite(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_blend_zwrite_glb()).map_err(|err| err.to_string())
+}
+
 pub fn demo_textured_vrm_outline_lighting_mix_glb() -> Vec<u8> {
     outline_lighting_mix_glb(false, None)
 }
@@ -3398,6 +3462,206 @@ fn cutoff_glb(vrm1: bool, blend_mode: Option<f32>, cutoff: Option<f32>, mask: bo
     pack_glb(&json.to_string(), &bin)
 }
 
+fn blend_glb(vrm1: bool, blend_mode: Option<f32>, blend: bool, zwrite: bool) -> Vec<u8> {
+    let front_png = blend_front_png();
+    let back_png = blend_back_png();
+    let mut bin = Vec::new();
+    let front_pos: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.18],
+        [0.7, 0.9, 0.18],
+        [-0.7, -0.9, 0.18],
+        [0.7, -0.9, 0.18],
+    ];
+    let back_pos: [[f32; 3]; 4] = [
+        [-0.85, 0.95, 0.0],
+        [0.85, 0.95, 0.0],
+        [-0.85, -0.95, 0.0],
+        [0.85, -0.95, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let morph_a: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [-0.08, -0.28, 0.0],
+        [0.08, -0.28, 0.0],
+    ];
+    let morph_blink: [[f32; 3]; 4] = [
+        [0.0, -0.18, 0.0],
+        [0.0, -0.18, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+    ];
+
+    let front_pos_offset = push_f32s(&mut bin, front_pos.iter().flatten().copied());
+    let back_pos_offset = push_f32s(&mut bin, back_pos.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    let morph_a_offset = push_f32s(&mut bin, morph_a.iter().flatten().copied());
+    let morph_blink_offset = push_f32s(&mut bin, morph_blink.iter().flatten().copied());
+    pad4(&mut bin);
+    let front_png_offset = bin.len();
+    bin.extend_from_slice(&front_png);
+    pad4(&mut bin);
+    let back_png_offset = bin.len();
+    bin.extend_from_slice(&back_png);
+    pad4(&mut bin);
+
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-blend" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [
+            { "name": "Root", "children": [1, 2] },
+            { "mesh": 0, "name": "Face" },
+            { "mesh": 1, "name": "Back" }
+        ],
+        "meshes": [
+            {
+                "name": "Face",
+                "weights": [0.0, 0.0],
+                "extras": { "targetNames": ["A", "Blink_L"] },
+                "primitives": [{
+                    "attributes": { "POSITION": 0, "NORMAL": 2, "TEXCOORD_0": 3 },
+                    "indices": 4,
+                    "material": 0,
+                    "targets": [{ "POSITION": 5 }, { "POSITION": 6 }]
+                }]
+            },
+            {
+                "name": "Back",
+                "primitives": [{
+                    "attributes": { "POSITION": 1, "NORMAL": 2, "TEXCOORD_0": 3 },
+                    "indices": 4,
+                    "material": 1
+                }]
+            }
+        ],
+        "materials": [
+            {
+                "name": "FaceMat",
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 0 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            },
+            {
+                "name": "BackMat",
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 1 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            }
+        ],
+        "textures": [{ "source": 0 }, { "source": 1 }],
+        "images": [
+            { "bufferView": 7, "mimeType": "image/png" },
+            { "bufferView": 8, "mimeType": "image/png" }
+        ],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.18], "max": [0.7, 0.9, 0.18] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR" },
+            { "bufferView": 5, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 6, "componentType": 5126, "count": 4, "type": "VEC3" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": front_pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": back_pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": morph_a_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": morph_blink_offset, "byteLength": 48 },
+            { "buffer": 0, "byteOffset": front_png_offset, "byteLength": front_png.len() },
+            { "buffer": 0, "byteOffset": back_png_offset, "byteLength": back_png.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    if blend {
+        json["materials"][0]["alphaMode"] = json!("BLEND");
+    }
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon"]);
+        let mut face_mtoon = json!({
+            "specVersion": "1.0"
+        });
+        if let Some(value) = blend_mode {
+            // VRMC_materials_mtoon 1.0 has no blendMode field.
+            face_mtoon["blendMode"] = json!(value);
+        }
+        if zwrite {
+            face_mtoon["transparentWithZWrite"] = json!(true);
+        }
+        json["materials"][0]["extensions"] = json!({
+            "VRMC_materials_mtoon": face_mtoon
+        });
+        json["materials"][1]["extensions"] = json!({
+            "VRMC_materials_mtoon": { "specVersion": "1.0" }
+        });
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 Blend" },
+                "expressions": {
+                    "preset": {
+                        "aa": { "morphTargetBinds": [{ "node": 1, "index": 0, "weight": 1.0 }] },
+                        "blinkLeft": { "morphTargetBinds": [{ "node": 1, "index": 1, "weight": 1.0 }] }
+                    }
+                }
+            }
+        });
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        let mut face_floats = json!({});
+        if let Some(value) = blend_mode {
+            face_floats["_BlendMode"] = json!(value);
+        }
+        json["extensions"] = json!({
+            "VRM": {
+                "meta": { "title": "Demo Textured VRM Blend" },
+                "materialProperties": [
+                    {
+                        "name": "FaceMat",
+                        "shader": "VRM/MToon",
+                        "floatProperties": face_floats
+                    },
+                    {
+                        "name": "BackMat",
+                        "shader": "VRM/MToon",
+                        "floatProperties": { "_BlendMode": 0.0 }
+                    }
+                ],
+                "blendShapeMaster": {
+                    "blendShapeGroups": [
+                        { "name": "A", "presetName": "a", "binds": [{ "mesh": 0, "index": 0, "weight": 100 }] },
+                        { "name": "Blink_L", "presetName": "blink_l", "binds": [{ "mesh": 0, "index": 1, "weight": 100 }] },
+                        {
+                            "name": "happy",
+                            "presetName": "joy",
+                            "binds": [],
+                            "materialValues": [{
+                                "materialName": "FaceMat",
+                                "propertyName": "_BlendMode",
+                                "targetValue": [2.0]
+                            }]
+                        }
+                    ]
+                }
+            }
+        });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
 fn cutoff_shadow_glb(vrm1: bool, cutout: bool, mask: bool) -> Vec<u8> {
     let receiver_png = face_png();
     let occluder_png = cutoff_clear_png();
@@ -5262,6 +5526,24 @@ fn cutoff_clear_png() -> Vec<u8> {
     image
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
         .expect("encode cutoff shadow fixture png");
+    png
+}
+
+fn blend_front_png() -> Vec<u8> {
+    let image = RgbaImage::from_pixel(8, 8, Rgba([232, 196, 168, 128]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode blend front fixture png");
+    png
+}
+
+fn blend_back_png() -> Vec<u8> {
+    let image = RgbaImage::from_pixel(8, 8, Rgba([36, 168, 92, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode blend back fixture png");
     png
 }
 

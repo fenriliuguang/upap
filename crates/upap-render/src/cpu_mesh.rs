@@ -1,10 +1,10 @@
 use crate::model::{
-    animate_uv, apply_direct_light_color, cutoff_discards, gi_lighting, light_color_attenuation,
-    light_direction, light_view_proj, mtoon_shading, outline_lighting_mix, outline_meshes,
-    parametric_rim, perturb_normal, receive_shadow_factor, rim_lighting_mix, triangle_culled,
-    triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
-    DrawMesh, MaterialCutoff, MaterialLightColorAttenuation, ModelAsset, TextureImage, SHADOW_BIAS,
-    SHADOW_MAP_SIZE,
+    animate_uv, apply_direct_light_color, blend_is_transparent, cutoff_discards, gi_lighting,
+    light_color_attenuation, light_direction, light_view_proj, mtoon_shading, outline_lighting_mix,
+    outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor, rim_lighting_mix,
+    triangle_culled, triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
+    vrm0_shading_grade_factor, DrawMesh, MaterialBlend, MaterialCutoff,
+    MaterialLightColorAttenuation, ModelAsset, TextureImage, SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -23,143 +23,154 @@ pub fn render_meshes(
     let camera = Vec3::new(0.0, 0.12, 2.6);
     let light_vp = light_view_proj(meshes);
     let shadow_map = build_shadow_map(meshes, textures, light_vp, time);
-    for mesh in outline_meshes(meshes) {
-        let texture = mesh.texture.and_then(|index| textures.get(index));
-        let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
-        let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
-        let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
-        let emission_texture = mesh.emission_texture.and_then(|index| textures.get(index));
-        let shading_shift_texture = mesh
-            .shading
-            .shift_texture
-            .and_then(|index| textures.get(index));
-        let shading_grade_texture = mesh
-            .shading
-            .grade_texture
-            .and_then(|index| textures.get(index));
-        let uv_mask_texture = mesh
-            .uv_animation
-            .mask_texture
-            .and_then(|index| textures.get(index));
-        let normal_texture = mesh.normal_texture.and_then(|index| textures.get(index));
-        let receive_shadow_texture = mesh
-            .receive_shadow
-            .texture
-            .and_then(|index| textures.get(index));
-        for triangle in mesh.indices.chunks_exact(3) {
-            let a = &mesh.vertices[triangle[0] as usize];
-            let b = &mesh.vertices[triangle[1] as usize];
-            let c = &mesh.vertices[triangle[2] as usize];
-            if triangle_culled(
-                mesh.cull,
-                true,
-                triangle_front_facing(a.position, b.position, c.position, camera.to_array()),
-            ) {
+    let outlines = outline_meshes(meshes);
+    for transparent_pass in [false, true] {
+        for mesh in &outlines {
+            if blend_is_transparent(mesh.blend) != transparent_pass {
                 continue;
             }
-            raster_outline_triangle(
-                &mut OutlineRasterCtx {
-                    frame: &mut frame,
-                    depth: &mut depth,
-                    view_proj,
-                    light,
-                    camera,
-                    texture,
-                    shade_texture,
-                    rim_texture,
-                    matcap_texture,
-                    emission_texture,
-                    shading_shift_texture,
-                    shading_grade_texture,
-                    uv_animation: mesh.uv_animation,
-                    uv_mask_texture,
-                    shading: mesh.shading,
-                    rim_shape: mesh.rim_shape,
-                    outline_lighting_mix: mesh.outline_lighting_mix,
-                    gi: mesh.gi,
-                    receive_shadow: mesh.receive_shadow,
-                    receive_shadow_texture,
-                    light_color_attenuation: mesh.light_color_attenuation,
-                    shadow_map: &shadow_map,
-                    light_view_proj: light_vp,
-                    normal_texture,
-                    normal_scale: mesh.normal_scale,
-                    cutoff: mesh.cutoff,
-                    time,
-                },
-                a,
-                b,
-                c,
-            );
+            let texture = mesh.texture.and_then(|index| textures.get(index));
+            let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
+            let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
+            let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
+            let emission_texture = mesh.emission_texture.and_then(|index| textures.get(index));
+            let shading_shift_texture = mesh
+                .shading
+                .shift_texture
+                .and_then(|index| textures.get(index));
+            let shading_grade_texture = mesh
+                .shading
+                .grade_texture
+                .and_then(|index| textures.get(index));
+            let uv_mask_texture = mesh
+                .uv_animation
+                .mask_texture
+                .and_then(|index| textures.get(index));
+            let normal_texture = mesh.normal_texture.and_then(|index| textures.get(index));
+            let receive_shadow_texture = mesh
+                .receive_shadow
+                .texture
+                .and_then(|index| textures.get(index));
+            for triangle in mesh.indices.chunks_exact(3) {
+                let a = &mesh.vertices[triangle[0] as usize];
+                let b = &mesh.vertices[triangle[1] as usize];
+                let c = &mesh.vertices[triangle[2] as usize];
+                if triangle_culled(
+                    mesh.cull,
+                    true,
+                    triangle_front_facing(a.position, b.position, c.position, camera.to_array()),
+                ) {
+                    continue;
+                }
+                raster_outline_triangle(
+                    &mut OutlineRasterCtx {
+                        frame: &mut frame,
+                        depth: &mut depth,
+                        view_proj,
+                        light,
+                        camera,
+                        texture,
+                        shade_texture,
+                        rim_texture,
+                        matcap_texture,
+                        emission_texture,
+                        shading_shift_texture,
+                        shading_grade_texture,
+                        uv_animation: mesh.uv_animation,
+                        uv_mask_texture,
+                        shading: mesh.shading,
+                        rim_shape: mesh.rim_shape,
+                        outline_lighting_mix: mesh.outline_lighting_mix,
+                        gi: mesh.gi,
+                        receive_shadow: mesh.receive_shadow,
+                        receive_shadow_texture,
+                        light_color_attenuation: mesh.light_color_attenuation,
+                        shadow_map: &shadow_map,
+                        light_view_proj: light_vp,
+                        normal_texture,
+                        normal_scale: mesh.normal_scale,
+                        cutoff: mesh.cutoff,
+                        blend: mesh.blend,
+                        time,
+                    },
+                    a,
+                    b,
+                    c,
+                );
+            }
         }
-    }
-    for mesh in meshes {
-        let texture = mesh.texture.and_then(|index| textures.get(index));
-        let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
-        let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
-        let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
-        let emission_texture = mesh.emission_texture.and_then(|index| textures.get(index));
-        let shading_shift_texture = mesh
-            .shading
-            .shift_texture
-            .and_then(|index| textures.get(index));
-        let shading_grade_texture = mesh
-            .shading
-            .grade_texture
-            .and_then(|index| textures.get(index));
-        let uv_mask_texture = mesh
-            .uv_animation
-            .mask_texture
-            .and_then(|index| textures.get(index));
-        let normal_texture = mesh.normal_texture.and_then(|index| textures.get(index));
-        let receive_shadow_texture = mesh
-            .receive_shadow
-            .texture
-            .and_then(|index| textures.get(index));
-        for triangle in mesh.indices.chunks_exact(3) {
-            let a = &mesh.vertices[triangle[0] as usize];
-            let b = &mesh.vertices[triangle[1] as usize];
-            let c = &mesh.vertices[triangle[2] as usize];
-            if triangle_culled(
-                mesh.cull,
-                false,
-                triangle_front_facing(a.position, b.position, c.position, camera.to_array()),
-            ) {
+        for mesh in meshes {
+            if blend_is_transparent(mesh.blend) != transparent_pass {
                 continue;
             }
-            raster_triangle(
-                &mut RasterCtx {
-                    frame: &mut frame,
-                    depth: &mut depth,
-                    view_proj,
-                    light,
-                    camera,
-                    texture,
-                    shade_texture,
-                    rim_texture,
-                    matcap_texture,
-                    emission_texture,
-                    shading_shift_texture,
-                    shading_grade_texture,
-                    uv_animation: mesh.uv_animation,
-                    uv_mask_texture,
-                    shading: mesh.shading,
-                    rim_shape: mesh.rim_shape,
-                    gi: mesh.gi,
-                    receive_shadow: mesh.receive_shadow,
-                    receive_shadow_texture,
-                    light_color_attenuation: mesh.light_color_attenuation,
-                    shadow_map: &shadow_map,
-                    light_view_proj: light_vp,
-                    normal_texture,
-                    normal_scale: mesh.normal_scale,
-                    cutoff: mesh.cutoff,
-                    time,
-                },
-                a,
-                b,
-                c,
-            );
+            let texture = mesh.texture.and_then(|index| textures.get(index));
+            let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
+            let rim_texture = mesh.rim_texture.and_then(|index| textures.get(index));
+            let matcap_texture = mesh.matcap_texture.and_then(|index| textures.get(index));
+            let emission_texture = mesh.emission_texture.and_then(|index| textures.get(index));
+            let shading_shift_texture = mesh
+                .shading
+                .shift_texture
+                .and_then(|index| textures.get(index));
+            let shading_grade_texture = mesh
+                .shading
+                .grade_texture
+                .and_then(|index| textures.get(index));
+            let uv_mask_texture = mesh
+                .uv_animation
+                .mask_texture
+                .and_then(|index| textures.get(index));
+            let normal_texture = mesh.normal_texture.and_then(|index| textures.get(index));
+            let receive_shadow_texture = mesh
+                .receive_shadow
+                .texture
+                .and_then(|index| textures.get(index));
+            for triangle in mesh.indices.chunks_exact(3) {
+                let a = &mesh.vertices[triangle[0] as usize];
+                let b = &mesh.vertices[triangle[1] as usize];
+                let c = &mesh.vertices[triangle[2] as usize];
+                if triangle_culled(
+                    mesh.cull,
+                    false,
+                    triangle_front_facing(a.position, b.position, c.position, camera.to_array()),
+                ) {
+                    continue;
+                }
+                raster_triangle(
+                    &mut RasterCtx {
+                        frame: &mut frame,
+                        depth: &mut depth,
+                        view_proj,
+                        light,
+                        camera,
+                        texture,
+                        shade_texture,
+                        rim_texture,
+                        matcap_texture,
+                        emission_texture,
+                        shading_shift_texture,
+                        shading_grade_texture,
+                        uv_animation: mesh.uv_animation,
+                        uv_mask_texture,
+                        shading: mesh.shading,
+                        rim_shape: mesh.rim_shape,
+                        gi: mesh.gi,
+                        receive_shadow: mesh.receive_shadow,
+                        receive_shadow_texture,
+                        light_color_attenuation: mesh.light_color_attenuation,
+                        shadow_map: &shadow_map,
+                        light_view_proj: light_vp,
+                        normal_texture,
+                        normal_scale: mesh.normal_scale,
+                        cutoff: mesh.cutoff,
+                        blend: mesh.blend,
+                        time,
+                    },
+                    a,
+                    b,
+                    c,
+                );
+            }
         }
     }
     frame
@@ -201,6 +212,7 @@ struct RasterCtx<'a> {
     normal_texture: Option<&'a TextureImage>,
     normal_scale: f32,
     cutoff: MaterialCutoff,
+    blend: MaterialBlend,
     time: f32,
 }
 
@@ -235,6 +247,7 @@ fn raster_triangle(
     let normal_texture = ctx.normal_texture;
     let normal_scale = ctx.normal_scale;
     let cutoff = ctx.cutoff;
+    let blend = ctx.blend;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -291,7 +304,9 @@ fn raster_triangle(
             if z >= depth[index] {
                 continue;
             }
-            depth[index] = z;
+            if !blend_is_transparent(blend) || blend.zwrite {
+                depth[index] = z;
+            }
             let geometric = (Vec3::from_array(a.normal) * b0
                 + Vec3::from_array(b.normal) * b1
                 + Vec3::from_array(c.normal) * b2)
@@ -393,11 +408,16 @@ fn raster_triangle(
             } else {
                 parametric_rim * rim_mul * rim_light + matcap_term
             };
-            frame.pixels[index] = rgb(
+            let shaded = [
                 ((lit.x + emission.x + rim_term.x) * 255.0).clamp(0.0, 255.0) as u8,
                 ((lit.y + emission.y + rim_term.y) * 255.0).clamp(0.0, 255.0) as u8,
                 ((lit.z + emission.z + rim_term.z) * 255.0).clamp(0.0, 255.0) as u8,
-            );
+            ];
+            frame.pixels[index] = if blend_is_transparent(blend) {
+                blend_pixel(frame.pixels[index], shaded, albedo.w)
+            } else {
+                rgb(shaded[0], shaded[1], shaded[2])
+            };
         }
     }
 }
@@ -429,6 +449,7 @@ struct OutlineRasterCtx<'a> {
     normal_texture: Option<&'a TextureImage>,
     normal_scale: f32,
     cutoff: MaterialCutoff,
+    blend: MaterialBlend,
     time: f32,
 }
 
@@ -464,6 +485,7 @@ fn raster_outline_triangle(
     let normal_texture = ctx.normal_texture;
     let normal_scale = ctx.normal_scale;
     let cutoff = ctx.cutoff;
+    let blend = ctx.blend;
     let time = ctx.time;
     let pa = project(view_proj, a.position, frame.width, frame.height);
     let pb = project(view_proj, b.position, frame.width, frame.height);
@@ -520,7 +542,9 @@ fn raster_outline_triangle(
             if z >= depth[index] {
                 continue;
             }
-            depth[index] = z;
+            if !blend_is_transparent(blend) || blend.zwrite {
+                depth[index] = z;
+            }
             let outline = Vec3::from_array(a.outline) * b0
                 + Vec3::from_array(b.outline) * b1
                 + Vec3::from_array(c.outline) * b2;
@@ -624,11 +648,16 @@ fn raster_outline_triangle(
             }
             let outline_light =
                 Vec3::from_array(outline_lighting_mix(surface.to_array(), mix.factor()));
-            frame.pixels[index] = rgb(
+            let shaded = [
                 (outline.x * outline_light.x * 255.0).clamp(0.0, 255.0) as u8,
                 (outline.y * outline_light.y * 255.0).clamp(0.0, 255.0) as u8,
                 (outline.z * outline_light.z * 255.0).clamp(0.0, 255.0) as u8,
-            );
+            ];
+            frame.pixels[index] = if blend_is_transparent(blend) {
+                blend_pixel(frame.pixels[index], shaded, albedo.w)
+            } else {
+                rgb(shaded[0], shaded[1], shaded[2])
+            };
         }
     }
 }
@@ -747,6 +776,9 @@ fn build_shadow_map(
     let size = SHADOW_MAP_SIZE;
     let mut depth = vec![f32::INFINITY; (size * size) as usize];
     for mesh in meshes {
+        if blend_is_transparent(mesh.blend) && !mesh.blend.zwrite {
+            continue;
+        }
         let texture = mesh.texture.and_then(|index| textures.get(index));
         let uv_mask_texture = mesh
             .uv_animation
@@ -882,4 +914,23 @@ fn edge(a: Vec3, b: Vec3, x: f32, y: f32) -> f32 {
 
 fn rgb(r: u8, g: u8, b: u8) -> u32 {
     (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
+}
+
+fn blend_pixel(dst: u32, src: [u8; 3], alpha: f32) -> u32 {
+    let alpha = alpha.clamp(0.0, 1.0);
+    let inv = 1.0 - alpha;
+    let dst_r = ((dst >> 16) & 0xff) as f32;
+    let dst_g = ((dst >> 8) & 0xff) as f32;
+    let dst_b = (dst & 0xff) as f32;
+    rgb(
+        (src[0] as f32 * alpha + dst_r * inv)
+            .round()
+            .clamp(0.0, 255.0) as u8,
+        (src[1] as f32 * alpha + dst_g * inv)
+            .round()
+            .clamp(0.0, 255.0) as u8,
+        (src[2] as f32 * alpha + dst_b * inv)
+            .round()
+            .clamp(0.0, 255.0) as u8,
+    )
 }

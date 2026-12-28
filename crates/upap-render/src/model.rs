@@ -247,6 +247,43 @@ pub struct MaterialCutoffBind {
     pub target: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BlendMode {
+    #[default]
+    Unspecified,
+    Opaque,
+    Cutout,
+    Transparent,
+    TransparentWithZWrite,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialBlend {
+    pub mode: BlendMode,
+    pub value: f32,
+    pub enabled: bool,
+    pub zwrite: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialBlend {
+    fn default() -> Self {
+        Self {
+            mode: BlendMode::Unspecified,
+            value: 0.0,
+            enabled: false,
+            zwrite: true,
+            vrm1: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialBlendBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialOutlineLightingMix {
     pub mix: f32,
@@ -540,6 +577,7 @@ pub struct BlendGroup {
     pub outline_color_mode_binds: Vec<MaterialOutlineColorModeBind>,
     pub cull_binds: Vec<MaterialCullBind>,
     pub cutoff_binds: Vec<MaterialCutoffBind>,
+    pub blend_binds: Vec<MaterialBlendBind>,
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub gi_binds: Vec<MaterialGiBind>,
     pub receive_shadow_binds: Vec<MaterialReceiveShadowBind>,
@@ -583,6 +621,7 @@ pub struct ModelAsset {
     pub material_outline_color_modes: Vec<MaterialOutlineColorMode>,
     pub material_culls: Vec<MaterialCull>,
     pub material_cutoffs: Vec<MaterialCutoff>,
+    pub material_blends: Vec<MaterialBlend>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
     pub material_receive_shadows: Vec<MaterialReceiveShadow>,
@@ -669,6 +708,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 normal_scale: mesh.normal_scale,
                 cull: mesh.cull,
                 cutoff: mesh.cutoff,
+                blend: mesh.blend,
             })
         })
         .collect()
@@ -694,6 +734,7 @@ pub struct DrawMesh {
     pub normal_scale: f32,
     pub cull: MaterialCull,
     pub cutoff: MaterialCutoff,
+    pub blend: MaterialBlend,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -743,6 +784,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_color_modes: material_outline_color_modes(&document),
         material_culls: material_culls(&document),
         material_cutoffs: material_cutoffs(&document),
+        material_blends: material_blends(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
         material_receive_shadows: material_receive_shadows(&document),
@@ -785,6 +827,7 @@ pub fn deform_model(
     let outline_color_modes = posed_material_outline_color_modes(model, &native);
     let culls = posed_material_culls(model, &native);
     let cutoffs = posed_material_cutoffs(model, &native);
+    let blends = posed_material_blends(model, &native);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
     let receive_shadows = posed_material_receive_shadows(model, &native);
@@ -928,6 +971,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| cutoffs.get(index).copied())
                 .unwrap_or_default();
+            let blend = primitive
+                .material_index
+                .and_then(|index| blends.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -1019,6 +1066,7 @@ pub fn deform_model(
                 normal_scale,
                 cull,
                 cutoff,
+                blend,
             }
         })
         .collect()
@@ -1227,6 +1275,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let outline_color_mode_binds = vrm0_outline_color_mode_binds(document, group);
         let cull_binds = vrm0_cull_binds(document, group);
         let cutoff_binds = vrm0_cutoff_binds(document, group);
+        let blend_binds = vrm0_blend_binds(document, group);
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let gi_binds = vrm0_gi_binds(document, group);
         let receive_shadow_binds = vrm0_receive_shadow_binds(document, group);
@@ -1250,6 +1299,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_color_mode_binds,
                 cull_binds,
                 cutoff_binds,
+                blend_binds,
                 outline_lighting_mix_binds,
                 gi_binds,
                 receive_shadow_binds,
@@ -1315,6 +1365,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_color_mode_binds: Vec::new(),
                 cull_binds: Vec::new(),
                 cutoff_binds: Vec::new(),
+                blend_binds: Vec::new(),
                 outline_lighting_mix_binds: Vec::new(),
                 gi_binds: Vec::new(),
                 receive_shadow_binds: Vec::new(),
@@ -2872,6 +2923,113 @@ fn vrm0_cutoff(item: &Value) -> Option<MaterialCutoff> {
     })
 }
 
+fn material_blends(document: &gltf::Document) -> Vec<MaterialBlend> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if vrm1
+                || material
+                    .extensions()
+                    .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                    .is_some()
+            {
+                // VRMC_materials_mtoon 1.0 uses glTF alphaMode. Leftover blendMode keys are ignored.
+                if material.alpha_mode() == gltf::material::AlphaMode::Blend {
+                    let zwrite = material
+                        .extensions()
+                        .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                        .and_then(|mtoon| mtoon.get("transparentWithZWrite"))
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    return MaterialBlend {
+                        mode: if zwrite {
+                            BlendMode::TransparentWithZWrite
+                        } else {
+                            BlendMode::Transparent
+                        },
+                        value: if zwrite { 3.0 } else { 2.0 },
+                        enabled: true,
+                        zwrite,
+                        vrm1: true,
+                    };
+                }
+                return MaterialBlend {
+                    vrm1: true,
+                    ..MaterialBlend::default()
+                };
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(blend) = vrm0_blend(item) {
+                        return blend;
+                    }
+                }
+            }
+            MaterialBlend {
+                vrm1,
+                ..MaterialBlend::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm0_blend(item: &Value) -> Option<MaterialBlend> {
+    let value = item
+        .pointer("/floatProperties/_BlendMode")
+        .or_else(|| item.pointer("/floatProperties/BlendMode"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)?;
+    Some(material_blend_from_value(value, false))
+}
+
+fn material_blend_from_value(value: f32, vrm1: bool) -> MaterialBlend {
+    let mode = parse_blend_mode(value);
+    let enabled = matches!(
+        mode,
+        BlendMode::Transparent | BlendMode::TransparentWithZWrite
+    );
+    MaterialBlend {
+        mode,
+        value,
+        enabled,
+        zwrite: !matches!(mode, BlendMode::Transparent),
+        vrm1,
+    }
+}
+
+pub fn parse_blend_mode(value: f32) -> BlendMode {
+    match value.round() as i32 {
+        1 => BlendMode::Cutout,
+        2 => BlendMode::Transparent,
+        3 => BlendMode::TransparentWithZWrite,
+        0 => BlendMode::Opaque,
+        _ => BlendMode::Opaque,
+    }
+}
+
+pub fn blend_is_transparent(blend: MaterialBlend) -> bool {
+    blend.enabled
+        && matches!(
+            blend.mode,
+            BlendMode::Transparent | BlendMode::TransparentWithZWrite
+        )
+}
+
 fn material_outline_lighting_mixes(document: &gltf::Document) -> Vec<MaterialOutlineLightingMix> {
     let vrm1 = document
         .extensions()
@@ -3546,6 +3704,34 @@ fn posed_material_cutoffs(
         }
     }
     cutoffs
+}
+
+fn posed_material_blends(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<MaterialBlend> {
+    let mut blends = model.material_blends.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.blend_binds {
+            let Some(slot) = blends.get_mut(bind.material_index) else {
+                continue;
+            };
+            if slot.vrm1 {
+                continue;
+            }
+            slot.value += (bind.target - slot.value) * weight;
+            *slot = material_blend_from_value(slot.value, false);
+        }
+    }
+    blends
 }
 
 fn posed_material_outline_lighting_mixes(
@@ -4311,6 +4497,42 @@ fn vrm0_cutoff_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialCu
 
 fn is_cutoff_property(name: &str) -> bool {
     matches!(name, "_Cutoff" | "Cutoff" | "cutoff" | "_CutoffFactor")
+}
+
+fn vrm0_blend_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialBlendBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_blend_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialBlendBind {
+            material_index,
+            target: raw,
+        });
+    }
+    binds
+}
+
+fn is_blend_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_BlendMode" | "BlendMode" | "blendMode" | "_BlendModeFactor"
+    )
 }
 
 fn vrm0_outline_lighting_mix_binds(

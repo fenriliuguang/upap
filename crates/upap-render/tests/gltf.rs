@@ -1,19 +1,21 @@
 use std::collections::BTreeMap;
 use upap_render::{
-    convert_vrm0_gi_equalization, convert_vrm0_shading, cutoff_discards,
+    blend_is_transparent, convert_vrm0_gi_equalization, convert_vrm0_shading, cutoff_discards,
     effective_outline_lighting_mix, gi_lighting, light_color_attenuation, load_model,
     mtoon_shading, outline_cull_from_body, outline_cull_from_univrm, outline_lighting_mix,
-    outline_scaled_max_distance_scale, parametric_rim, parse_cull_mode, parse_outline_color_mode,
-    perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix, triangle_culled,
-    triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
-    write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
-    write_demo_textured_vrm1_cull, write_demo_textured_vrm1_cull_double_sided,
-    write_demo_textured_vrm1_cull_front, write_demo_textured_vrm1_cutoff,
-    write_demo_textured_vrm1_cutoff_leftover, write_demo_textured_vrm1_cutoff_mask,
-    write_demo_textured_vrm1_cutoff_shadow_mask, write_demo_textured_vrm1_emission,
-    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
-    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
-    write_demo_textured_vrm1_light_color_attenuation,
+    outline_scaled_max_distance_scale, parametric_rim, parse_blend_mode, parse_cull_mode,
+    parse_outline_color_mode, perturb_normal, raw_gi, receive_shadow_factor, rim_lighting_mix,
+    triangle_culled, triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
+    vrm0_shading_grade_factor, write_demo_textured_vrm, write_demo_textured_vrm1,
+    write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
+    write_demo_textured_vrm1_blend_alpha, write_demo_textured_vrm1_blend_leftover,
+    write_demo_textured_vrm1_blend_zwrite, write_demo_textured_vrm1_cull,
+    write_demo_textured_vrm1_cull_double_sided, write_demo_textured_vrm1_cull_front,
+    write_demo_textured_vrm1_cutoff, write_demo_textured_vrm1_cutoff_leftover,
+    write_demo_textured_vrm1_cutoff_mask, write_demo_textured_vrm1_cutoff_shadow_mask,
+    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
+    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
+    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
@@ -43,7 +45,9 @@ use upap_render::{
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
     write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
-    write_demo_textured_vrm_binary, write_demo_textured_vrm_cull,
+    write_demo_textured_vrm_binary, write_demo_textured_vrm_blend,
+    write_demo_textured_vrm_blend_opaque, write_demo_textured_vrm_blend_transparent,
+    write_demo_textured_vrm_blend_zwrite, write_demo_textured_vrm_cull,
     write_demo_textured_vrm_cull_back, write_demo_textured_vrm_cull_front,
     write_demo_textured_vrm_cull_off, write_demo_textured_vrm_cutoff,
     write_demo_textured_vrm_cutoff_cutout, write_demo_textured_vrm_cutoff_opaque,
@@ -84,8 +88,9 @@ use upap_render::{
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
-    CullMode, MaterialCull, MaterialCutoff, MaterialOutlineColorMode, MaterialOutlineLightingMix,
-    OutlineColorMode, OutlineWidthMode, PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    BlendMode, CullMode, MaterialBlend, MaterialCull, MaterialCutoff, MaterialOutlineColorMode,
+    MaterialOutlineLightingMix, OutlineColorMode, OutlineWidthMode, PuppetRenderer, RenderKind,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -515,6 +520,57 @@ fn fixture_vrm1_cull_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_cull_front_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-cull-front-{name}.vrm"));
     write_demo_textured_vrm1_cull_front(&path).unwrap();
+    path
+}
+
+fn fixture_blend_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-blend-{name}.vrm"));
+    write_demo_textured_vrm_blend(&path).unwrap();
+    path
+}
+
+fn fixture_blend_opaque_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-blend-opaque-{name}.vrm"));
+    write_demo_textured_vrm_blend_opaque(&path).unwrap();
+    path
+}
+
+fn fixture_blend_transparent_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-blend-transparent-{name}.vrm"));
+    write_demo_textured_vrm_blend_transparent(&path).unwrap();
+    path
+}
+
+fn fixture_blend_zwrite_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-blend-zwrite-{name}.vrm"));
+    write_demo_textured_vrm_blend_zwrite(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_blend_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-blend-{name}.vrm"));
+    write_demo_textured_vrm1_blend(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_blend_leftover_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-blend-leftover-{name}.vrm"));
+    write_demo_textured_vrm1_blend_leftover(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_blend_alpha_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-blend-alpha-{name}.vrm"));
+    write_demo_textured_vrm1_blend_alpha(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_blend_zwrite_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-blend-zwrite-{name}.vrm"));
+    write_demo_textured_vrm1_blend_zwrite(&path).unwrap();
     path
 }
 
@@ -1881,6 +1937,116 @@ fn vrm_cutoff_skips_shadow_casters() {
     assert_eq!(fully_shadowed_pixels(&mask_frame), 0);
     assert_ne!(opaque_frame.checksum(), cutout_frame.checksum());
     assert_ne!(opaque_frame.checksum(), mask_frame.checksum());
+}
+
+#[test]
+fn blend_matches_mtoon_modes() {
+    assert_eq!(parse_blend_mode(0.0), BlendMode::Opaque);
+    assert_eq!(parse_blend_mode(1.0), BlendMode::Cutout);
+    assert_eq!(parse_blend_mode(2.0), BlendMode::Transparent);
+    assert_eq!(parse_blend_mode(3.0), BlendMode::TransparentWithZWrite);
+    assert!(!blend_is_transparent(MaterialBlend::default()));
+    assert!(blend_is_transparent(MaterialBlend {
+        mode: BlendMode::Transparent,
+        value: 2.0,
+        enabled: true,
+        zwrite: false,
+        vrm1: false,
+    }));
+}
+
+#[test]
+fn vrm_blend_changes_the_frame() {
+    let omitted = fixture_blend_path("draw");
+    let opaque = fixture_blend_opaque_path("draw");
+    let transparent = fixture_blend_transparent_path("draw");
+    let zwrite = fixture_blend_zwrite_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let opaque_model = load_model(&opaque).unwrap();
+    let transparent_model = load_model(&transparent).unwrap();
+    let zwrite_model = load_model(&zwrite).unwrap();
+    assert!(!omitted_model.material_blends[0].enabled);
+    assert!(!opaque_model.material_blends[0].enabled);
+    assert_eq!(opaque_model.material_blends[0].mode, BlendMode::Opaque);
+    assert!(transparent_model.material_blends[0].enabled);
+    assert_eq!(
+        transparent_model.material_blends[0].mode,
+        BlendMode::Transparent
+    );
+    assert!(!transparent_model.material_blends[0].zwrite);
+    assert!(zwrite_model.material_blends[0].enabled);
+    assert_eq!(
+        zwrite_model.material_blends[0].mode,
+        BlendMode::TransparentWithZWrite
+    );
+    assert!(zwrite_model.material_blends[0].zwrite);
+    assert!(transparent_model.groups.iter().any(|group| {
+        group.names.iter().any(|name| name == "happy")
+            && group
+                .blend_binds
+                .iter()
+                .any(|bind| bind.material_index == 0)
+    }));
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut opaque_renderer = PuppetRenderer::from_model_path(&opaque).unwrap();
+    let mut transparent_renderer = PuppetRenderer::from_model_path(&transparent).unwrap();
+    let mut zwrite_renderer = PuppetRenderer::from_model_path(&zwrite).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let opaque_frame =
+        opaque_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let transparent_frame =
+        transparent_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zwrite_frame =
+        zwrite_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mut happy = BTreeMap::new();
+    happy.insert("happy".into(), 1.0);
+    let omitted_smiled = omitted_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let opaque_smiled = opaque_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let transparent_smiled =
+        transparent_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(omitted_frame.checksum(), opaque_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), transparent_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), zwrite_frame.checksum());
+    assert_ne!(omitted_frame.checksum(), omitted_smiled.checksum());
+    assert_ne!(opaque_frame.checksum(), opaque_smiled.checksum());
+    assert_eq!(transparent_frame.checksum(), transparent_smiled.checksum());
+}
+
+#[test]
+fn vrm1_blend_uses_gltf_alpha_mode() {
+    let base = fixture_vrm1_blend_path("draw");
+    let leftover = fixture_vrm1_blend_leftover_path("draw");
+    let alpha = fixture_vrm1_blend_alpha_path("draw");
+    let zwrite = fixture_vrm1_blend_zwrite_path("draw");
+    let base_model = load_model(&base).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    let alpha_model = load_model(&alpha).unwrap();
+    let zwrite_model = load_model(&zwrite).unwrap();
+    assert!(!base_model.material_blends[0].enabled);
+    assert!(base_model.material_blends[0].vrm1);
+    assert!(!leftover_model.material_blends[0].enabled);
+    assert!(leftover_model.material_blends[0].vrm1);
+    assert!(alpha_model.material_blends[0].enabled);
+    assert_eq!(alpha_model.material_blends[0].mode, BlendMode::Transparent);
+    assert!(zwrite_model.material_blends[0].enabled);
+    assert_eq!(
+        zwrite_model.material_blends[0].mode,
+        BlendMode::TransparentWithZWrite
+    );
+    let mut base_renderer = PuppetRenderer::from_model_path(&base).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut alpha_renderer = PuppetRenderer::from_model_path(&alpha).unwrap();
+    let mut zwrite_renderer = PuppetRenderer::from_model_path(&zwrite).unwrap();
+    let base_frame = base_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let alpha_frame = alpha_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let zwrite_frame =
+        zwrite_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(base_frame.checksum(), leftover_frame.checksum());
+    assert_ne!(base_frame.checksum(), alpha_frame.checksum());
+    assert_ne!(base_frame.checksum(), zwrite_frame.checksum());
 }
 
 #[test]
