@@ -286,6 +286,34 @@ pub fn shader_is_unlit(shader: &str) -> bool {
     shader.to_ascii_lowercase().contains("unlit")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialOcclusion {
+    pub texture: Option<usize>,
+    pub strength: f32,
+}
+
+impl Default for MaterialOcclusion {
+    fn default() -> Self {
+        Self {
+            texture: None,
+            strength: 1.0,
+        }
+    }
+}
+
+impl MaterialOcclusion {
+    pub fn enabled(self) -> bool {
+        self.texture.is_some()
+    }
+}
+
+/// glTF occlusion: `1 + strength * (sampled.r - 1)`. Strength defaults to 1.
+pub fn occlusion_factor(sampled: f32, strength: f32) -> f32 {
+    let sampled = sampled.clamp(0.0, 1.0);
+    let strength = strength.clamp(0.0, 1.0);
+    1.0 + strength * (sampled - 1.0)
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialCullBind {
     pub material_index: usize,
@@ -846,6 +874,7 @@ pub struct ModelAsset {
     pub material_outline_color_modes: Vec<MaterialOutlineColorMode>,
     pub material_culls: Vec<MaterialCull>,
     pub material_unlits: Vec<MaterialUnlit>,
+    pub material_occlusions: Vec<MaterialOcclusion>,
     pub material_cutoffs: Vec<MaterialCutoff>,
     pub material_blends: Vec<MaterialBlend>,
     pub material_render_queues: Vec<MaterialRenderQueue>,
@@ -939,6 +968,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 normal_scale: mesh.normal_scale,
                 cull: mesh.cull,
                 unlit: mesh.unlit,
+                occlusion: mesh.occlusion,
                 cutoff: mesh.cutoff,
                 blend: mesh.blend,
                 render_queue: mesh.render_queue,
@@ -967,6 +997,7 @@ pub struct DrawMesh {
     pub normal_scale: f32,
     pub cull: MaterialCull,
     pub unlit: MaterialUnlit,
+    pub occlusion: MaterialOcclusion,
     pub cutoff: MaterialCutoff,
     pub blend: MaterialBlend,
     pub render_queue: MaterialRenderQueue,
@@ -1024,6 +1055,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_color_modes: material_outline_color_modes(&document),
         material_culls: material_culls(&document),
         material_unlits: material_unlits(&document),
+        material_occlusions: material_occlusions(&document),
         material_cutoffs: material_cutoffs(&document),
         material_blends: material_blends(&document),
         material_render_queues: material_render_queues(&document),
@@ -1236,6 +1268,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| model.material_unlits.get(index).copied())
                 .unwrap_or_default();
+            let occlusion = primitive
+                .material_index
+                .and_then(|index| model.material_occlusions.get(index).copied())
+                .unwrap_or_default();
             let cutoff = primitive
                 .material_index
                 .and_then(|index| cutoffs.get(index).copied())
@@ -1349,6 +1385,7 @@ pub fn deform_model(
                 normal_scale,
                 cull,
                 unlit,
+                occlusion,
                 cutoff,
                 blend,
                 render_queue,
@@ -3197,6 +3234,24 @@ fn material_unlits(document: &gltf::Document) -> Vec<MaterialUnlit> {
             MaterialUnlit {
                 enabled: false,
                 vrm1: false,
+            }
+        })
+        .collect()
+}
+
+fn material_occlusions(document: &gltf::Document) -> Vec<MaterialOcclusion> {
+    // glTF occlusionTexture is a material field. VRM 0.x leftover _OcclusionMap
+    // keys and VRM 1.0 leftover MToon occlusion keys are ignored.
+    document
+        .materials()
+        .map(|material| {
+            if let Some(info) = material.occlusion_texture() {
+                MaterialOcclusion {
+                    texture: Some(info.texture().source().index()),
+                    strength: info.strength(),
+                }
+            } else {
+                MaterialOcclusion::default()
             }
         })
         .collect()
