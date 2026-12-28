@@ -7678,6 +7678,18 @@ pub fn demo_textured_vrm_spring_collider_glb() -> Vec<u8> {
     spring_glb(false, SpringFixture::Collider)
 }
 
+pub fn demo_textured_vrm_spring_center_glb() -> Vec<u8> {
+    spring_glb(false, SpringFixture::Center)
+}
+
+pub fn demo_textured_vrm_spring_head_glb() -> Vec<u8> {
+    spring_glb(false, SpringFixture::HeadWorld)
+}
+
+pub fn demo_textured_vrm_spring_branch_glb() -> Vec<u8> {
+    spring_branch_glb()
+}
+
 pub fn demo_textured_vrm1_spring_glb() -> Vec<u8> {
     spring_glb(true, SpringFixture::Gravity)
 }
@@ -7694,6 +7706,14 @@ pub fn demo_textured_vrm1_spring_collider_glb() -> Vec<u8> {
     spring_glb(true, SpringFixture::Collider)
 }
 
+pub fn demo_textured_vrm1_spring_center_glb() -> Vec<u8> {
+    spring_glb(true, SpringFixture::Center)
+}
+
+pub fn demo_textured_vrm1_spring_head_glb() -> Vec<u8> {
+    spring_glb(true, SpringFixture::HeadWorld)
+}
+
 pub fn write_demo_textured_vrm_spring(path: impl AsRef<Path>) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm_spring_glb()).map_err(|err| err.to_string())
 }
@@ -7704,6 +7724,18 @@ pub fn write_demo_textured_vrm_spring_omitted(path: impl AsRef<Path>) -> Result<
 
 pub fn write_demo_textured_vrm_spring_collider(path: impl AsRef<Path>) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm_spring_collider_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_spring_center(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_spring_center_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_spring_head(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_spring_head_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_spring_branch(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_spring_branch_glb()).map_err(|err| err.to_string())
 }
 
 pub fn write_demo_textured_vrm1_spring(path: impl AsRef<Path>) -> Result<(), String> {
@@ -7722,12 +7754,22 @@ pub fn write_demo_textured_vrm1_spring_collider(path: impl AsRef<Path>) -> Resul
     std::fs::write(path, demo_textured_vrm1_spring_collider_glb()).map_err(|err| err.to_string())
 }
 
+pub fn write_demo_textured_vrm1_spring_center(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_spring_center_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_spring_head(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_spring_head_glb()).map_err(|err| err.to_string())
+}
+
 #[derive(Clone, Copy)]
 enum SpringFixture {
     Gravity,
     Omitted,
     Leftover,
     Collider,
+    Center,
+    HeadWorld,
 }
 
 fn spring_glb(vrm1: bool, kind: SpringFixture) -> Vec<u8> {
@@ -7773,6 +7815,7 @@ fn spring_glb(vrm1: bool, kind: SpringFixture) -> Vec<u8> {
     pad4(&mut bin);
 
     let collider = matches!(kind, SpringFixture::Collider);
+    let headed = matches!(kind, SpringFixture::Center | SpringFixture::HeadWorld);
     let mut json = json!({
         "asset": { "version": "2.0", "generator": "upap-render-fixture-spring" },
         "scene": 0,
@@ -7870,6 +7913,16 @@ fn spring_glb(vrm1: bool, kind: SpringFixture) -> Vec<u8> {
             { "name": "Collider", "translation": [0.86, 0.18, 0.0] }
         ]);
     }
+    if headed {
+        json["nodes"] = json!([
+            { "name": "Root", "children": [1, 4, 5] },
+            { "name": "Head", "children": [2] },
+            { "name": "HairRoot", "children": [3], "translation": [0.28, 0.53, 0.0] },
+            { "name": "HairTip", "translation": [0.58, 0.0, 0.0] },
+            { "mesh": 0, "name": "Face" },
+            { "mesh": 1, "name": "Hair", "skin": 0 }
+        ]);
+    }
     if vrm1 {
         json["extensionsUsed"] = json!(if matches!(
             kind,
@@ -7886,12 +7939,19 @@ fn spring_glb(vrm1: bool, kind: SpringFixture) -> Vec<u8> {
                 "humanoid": { "humanBones": { "head": { "node": 1 } } }
             }
         });
-        if matches!(kind, SpringFixture::Gravity | SpringFixture::Collider) {
-            json["extensions"]["VRMC_springBone"] = vrm1_spring_ext(collider);
+        if matches!(
+            kind,
+            SpringFixture::Gravity
+                | SpringFixture::Collider
+                | SpringFixture::Center
+                | SpringFixture::HeadWorld
+        ) {
+            json["extensions"]["VRMC_springBone"] =
+                vrm1_spring_ext(collider, matches!(kind, SpringFixture::Center));
         }
         if matches!(kind, SpringFixture::Leftover) {
             json["extensions"]["VRM"] = json!({
-                "secondaryAnimation": vrm0_spring_ext(false)
+                "secondaryAnimation": vrm0_spring_ext(false, false)
             });
         }
     } else {
@@ -7901,15 +7961,22 @@ fn spring_glb(vrm1: bool, kind: SpringFixture) -> Vec<u8> {
             "meta": { "title": "SpringFixture" },
             "humanoid": { "humanBones": [{ "bone": "head", "node": 1 }] }
         });
-        if matches!(kind, SpringFixture::Gravity | SpringFixture::Collider) {
-            vrm["secondaryAnimation"] = vrm0_spring_ext(collider);
+        if matches!(
+            kind,
+            SpringFixture::Gravity
+                | SpringFixture::Collider
+                | SpringFixture::Center
+                | SpringFixture::HeadWorld
+        ) {
+            vrm["secondaryAnimation"] =
+                vrm0_spring_ext(collider, matches!(kind, SpringFixture::Center));
         }
         json["extensions"] = json!({ "VRM": vrm });
     }
     pack_glb(&json.to_string(), &bin)
 }
 
-fn vrm0_spring_ext(collider: bool) -> serde_json::Value {
+fn vrm0_spring_ext(collider: bool, center: bool) -> serde_json::Value {
     let collider_groups = if collider {
         json!([{
             "node": 6,
@@ -7925,7 +7992,7 @@ fn vrm0_spring_ext(collider: bool) -> serde_json::Value {
             "gravityPower": 1.2,
             "gravityDir": { "x": 0.0, "y": -1.0, "z": 0.0 },
             "dragForce": 0.35,
-            "center": -1,
+            "center": if center { 1 } else { -1 },
             "hitRadius": 0.03,
             "bones": [2],
             "colliderGroups": if collider { json!([0]) } else { json!([]) }
@@ -7934,7 +8001,7 @@ fn vrm0_spring_ext(collider: bool) -> serde_json::Value {
     })
 }
 
-fn vrm1_spring_ext(collider: bool) -> serde_json::Value {
+fn vrm1_spring_ext(collider: bool, center: bool) -> serde_json::Value {
     let mut spring = json!({
         "specVersion": "1.0",
         "springs": [{
@@ -7960,6 +8027,9 @@ fn vrm1_spring_ext(collider: bool) -> serde_json::Value {
             "colliderGroups": if collider { json!([0]) } else { json!([]) }
         }]
     });
+    if center {
+        spring["springs"][0]["center"] = json!(1);
+    }
     if collider {
         spring["colliders"] = json!([{
             "node": 6,
@@ -7971,6 +8041,197 @@ fn vrm1_spring_ext(collider: bool) -> serde_json::Value {
         spring["colliderGroups"] = json!([]);
     }
     spring
+}
+
+fn spring_branch_glb() -> Vec<u8> {
+    let face_png = spring_face_png();
+    let hair_png = spring_hair_png();
+    let mut bin = Vec::new();
+    let face_pos: [[f32; 3]; 4] = [
+        [-0.55, 0.85, 0.0],
+        [0.55, 0.85, 0.0],
+        [-0.55, -0.85, 0.0],
+        [0.55, -0.85, 0.0],
+    ];
+    let hair_pos: [[f32; 3]; 8] = [
+        [0.52, 0.40, 0.14],
+        [0.78, 0.40, 0.14],
+        [0.52, 0.18, 0.14],
+        [0.78, 0.18, 0.14],
+        [0.52, 0.86, 0.14],
+        [0.78, 0.86, 0.14],
+        [0.52, 0.64, 0.14],
+        [0.78, 0.64, 0.14],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 8];
+    let uvs = [
+        [0.0, 0.0],
+        [1.0, 0.0],
+        [0.0, 1.0],
+        [1.0, 1.0],
+        [0.0, 0.0],
+        [1.0, 0.0],
+        [0.0, 1.0],
+        [1.0, 1.0],
+    ];
+    let indices: [u16; 12] = [0, 2, 1, 1, 2, 3, 4, 6, 5, 5, 6, 7];
+    let hair_joints: [[u16; 4]; 8] = [
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [1, 0, 0, 0],
+        [1, 0, 0, 0],
+        [1, 0, 0, 0],
+        [1, 0, 0, 0],
+    ];
+    let weights: [[f32; 4]; 8] = [[1.0, 0.0, 0.0, 0.0]; 8];
+    let inverse_bind: [f32; 32] = [
+        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.60, -0.31, 0.0, 1.0, 1.0,
+        0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.60, -0.75, 0.0, 1.0,
+    ];
+
+    let face_pos_offset = push_f32s(&mut bin, face_pos.iter().flatten().copied());
+    let hair_pos_offset = push_f32s(&mut bin, hair_pos.iter().flatten().copied());
+    let face_nrm_offset = push_f32s(&mut bin, [[0.0, 0.0, 1.0]; 4].iter().flatten().copied());
+    let hair_nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let face_uv_offset = push_f32s(
+        &mut bin,
+        [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+            .iter()
+            .flatten()
+            .copied(),
+    );
+    let hair_uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let face_idx_offset = push_u16s(&mut bin, [0, 2, 1, 1, 2, 3]);
+    let hair_idx_offset = push_u16s(&mut bin, indices);
+    let joints_offset = push_u16s(&mut bin, hair_joints.iter().flatten().copied());
+    let weights_offset = push_f32s(&mut bin, weights.iter().flatten().copied());
+    let ibm_offset = push_f32s(&mut bin, inverse_bind);
+    pad4(&mut bin);
+    let face_png_offset = bin.len();
+    bin.extend_from_slice(&face_png);
+    pad4(&mut bin);
+    let hair_png_offset = bin.len();
+    bin.extend_from_slice(&hair_png);
+    pad4(&mut bin);
+
+    let json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-spring-branch" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [
+            { "name": "Root", "children": [1, 2, 5, 6] },
+            { "name": "Head" },
+            { "name": "HairRoot", "children": [3, 4], "translation": [0.28, 0.53, 0.0] },
+            { "name": "Left", "translation": [0.32, -0.22, 0.0] },
+            { "name": "Right", "translation": [0.32, 0.22, 0.0] },
+            { "mesh": 0, "name": "Face" },
+            { "mesh": 1, "name": "Hair", "skin": 0 }
+        ],
+        "meshes": [
+            {
+                "name": "Face",
+                "primitives": [{
+                    "attributes": { "POSITION": 0, "NORMAL": 2, "TEXCOORD_0": 4 },
+                    "indices": 6,
+                    "material": 0
+                }]
+            },
+            {
+                "name": "Hair",
+                "primitives": [{
+                    "attributes": {
+                        "POSITION": 1,
+                        "NORMAL": 3,
+                        "TEXCOORD_0": 5,
+                        "JOINTS_0": 8,
+                        "WEIGHTS_0": 9
+                    },
+                    "indices": 7,
+                    "material": 1
+                }]
+            }
+        ],
+        "skins": [{ "joints": [3, 4], "inverseBindMatrices": 10 }],
+        "materials": [
+            {
+                "name": "FaceMat",
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 0 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            },
+            {
+                "name": "HairMat",
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 1 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            }
+        ],
+        "textures": [{ "source": 0 }, { "source": 1 }],
+        "images": [
+            { "mimeType": "image/png", "bufferView": 11 },
+            { "mimeType": "image/png", "bufferView": 12 }
+        ],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "max": [0.55, 0.85, 0.0], "min": [-0.55, -0.85, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 8, "type": "VEC3", "max": [0.78, 0.86, 0.14], "min": [0.52, 0.18, 0.14] },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 3, "componentType": 5126, "count": 8, "type": "VEC3" },
+            { "bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 5, "componentType": 5126, "count": 8, "type": "VEC2" },
+            { "bufferView": 6, "componentType": 5123, "count": 6, "type": "SCALAR" },
+            { "bufferView": 7, "componentType": 5123, "count": 12, "type": "SCALAR" },
+            { "bufferView": 8, "componentType": 5123, "count": 8, "type": "VEC4" },
+            { "bufferView": 9, "componentType": 5126, "count": 8, "type": "VEC4" },
+            { "bufferView": 10, "componentType": 5126, "count": 2, "type": "MAT4" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": face_pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": hair_pos_offset, "byteLength": 96, "target": 34962 },
+            { "buffer": 0, "byteOffset": face_nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": hair_nrm_offset, "byteLength": 96, "target": 34962 },
+            { "buffer": 0, "byteOffset": face_uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": hair_uv_offset, "byteLength": 64, "target": 34962 },
+            { "buffer": 0, "byteOffset": face_idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": hair_idx_offset, "byteLength": 24, "target": 34963 },
+            { "buffer": 0, "byteOffset": joints_offset, "byteLength": 64, "target": 34962 },
+            { "buffer": 0, "byteOffset": weights_offset, "byteLength": 128, "target": 34962 },
+            { "buffer": 0, "byteOffset": ibm_offset, "byteLength": 128 },
+            { "buffer": 0, "byteOffset": face_png_offset, "byteLength": face_png.len() },
+            { "buffer": 0, "byteOffset": hair_png_offset, "byteLength": hair_png.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }],
+        "extensionsUsed": ["VRM"],
+        "extensions": {
+            "VRM": {
+                "exporterVersion": "upap",
+                "meta": { "title": "SpringBranchFixture" },
+                "humanoid": { "humanBones": [{ "bone": "head", "node": 1 }] },
+                "secondaryAnimation": {
+                    "boneGroups": [{
+                        "comment": "branch",
+                        "stiffiness": 0.08,
+                        "gravityPower": 1.2,
+                        "gravityDir": { "x": 0.0, "y": -1.0, "z": 0.0 },
+                        "dragForce": 0.35,
+                        "center": -1,
+                        "hitRadius": 0.03,
+                        "bones": [2],
+                        "colliderGroups": []
+                    }],
+                    "colliderGroups": []
+                }
+            }
+        }
+    });
+    pack_glb(&json.to_string(), &bin)
 }
 
 fn spring_face_png() -> Vec<u8> {

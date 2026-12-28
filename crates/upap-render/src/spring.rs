@@ -164,15 +164,47 @@ impl SpringSim {
             .collect()
     }
 
+    pub fn model_world_tails(
+        &mut self,
+        model: &crate::model::ModelAsset,
+        time: f32,
+    ) -> Vec<[f32; 3]> {
+        let globals = self.posed_globals(
+            &model.nodes,
+            &model.head,
+            [0.0, 0.0, 0.0],
+            &model.springs,
+            time,
+        );
+        let mut tails = Vec::new();
+        let mut index = 0;
+        for chain in &model.springs.chains {
+            let center = center_matrix(chain, &globals);
+            for _ in &chain.joints {
+                if let Some(state) = self.joints.get(index) {
+                    tails.push(tail_to_world(state.current_tail, center).to_array());
+                }
+                index += 1;
+            }
+        }
+        tails
+    }
+
     fn initialize(&mut self, nodes: &[NodePose], globals: &[Mat4], rig: &SpringRig) {
         let mut index = 0;
         for chain in &rig.chains {
+            let center = center_matrix(chain, globals);
             for (joint_index, joint) in chain.joints.iter().enumerate() {
-                let (tail, length, axis) =
-                    rest_tail(nodes, globals, joint.node, chain_tail(chain, joint_index));
+                let (tail, length, axis) = rest_tail(
+                    nodes,
+                    globals,
+                    joint.node,
+                    chain_tail(rig, chain, joint_index),
+                );
                 if let Some(state) = self.joints.get_mut(index) {
-                    state.current_tail = tail;
-                    state.prev_tail = tail;
+                    let stored = tail_to_center(tail, center);
+                    state.current_tail = stored;
+                    state.prev_tail = stored;
                     state.length = length;
                     state.bone_axis = axis;
                     state.initialized = true;
@@ -184,11 +216,19 @@ impl SpringSim {
 
     fn apply_rotations(&self, nodes: &[NodePose], locals: &mut [Mat4], rig: &SpringRig) {
         let mut index = 0;
+        let globals = globals_from_locals(nodes, locals);
         for chain in &rig.chains {
+            let center = center_matrix(chain, &globals);
             for joint in &chain.joints {
                 if let Some(state) = self.joints.get(index) {
                     if state.initialized {
-                        apply_tail_rotation(nodes, locals, joint.node, state);
+                        apply_tail_rotation(
+                            nodes,
+                            locals,
+                            joint.node,
+                            state,
+                            tail_to_world(state.current_tail, center),
+                        );
                     }
                 }
                 index += 1;
@@ -209,6 +249,9 @@ impl SpringSim {
                     index += 1;
                     continue;
                 }
+                let center = center_matrix(chain, &globals);
+                let current_world = tail_to_world(state.current_tail, center);
+                let prev_world = tail_to_world(state.prev_tail, center);
                 let head = world_origin(&globals, joint.node);
                 let parent_rot = parent_rotation(nodes, &globals, joint.node);
                 let rest_local = nodes
@@ -217,10 +260,10 @@ impl SpringSim {
                     .unwrap_or(Mat4::IDENTITY);
                 let (_, rest_rot, _) = rest_local.to_scale_rotation_translation();
                 let stiffness_dir = (parent_rot * rest_rot * state.bone_axis).normalize_or_zero();
-                let inertia = (state.current_tail - state.prev_tail) * (1.0 - joint.drag_force);
+                let inertia = (current_world - prev_world) * (1.0 - joint.drag_force);
                 let stiffness = stiffness_dir * joint.stiffness * dt;
                 let gravity = Vec3::from_array(joint.gravity_dir) * joint.gravity_power * dt;
-                let mut next_tail = state.current_tail + inertia + stiffness + gravity;
+                let mut next_tail = current_world + inertia + stiffness + gravity;
                 let offset = next_tail - head;
                 if offset.length_squared() > 1e-10 {
                     next_tail = head + offset.normalize() * state.length;
@@ -232,9 +275,9 @@ impl SpringSim {
                 if offset.length_squared() > 1e-10 {
                     next_tail = head + offset.normalize() * state.length;
                 }
-                state.prev_tail = state.current_tail;
-                state.current_tail = next_tail;
-                apply_tail_rotation(nodes, locals, joint.node, state);
+                state.prev_tail = tail_to_center(current_world, center);
+                state.current_tail = tail_to_center(next_tail, center);
+                apply_tail_rotation(nodes, locals, joint.node, state, next_tail);
                 globals = globals_from_locals(nodes, locals);
                 index += 1;
             }
@@ -518,12 +561,32 @@ fn pose_local(
     }
 }
 
-fn chain_tail(chain: &SpringChain, joint_index: usize) -> Option<usize> {
+fn chain_tail(rig: &SpringRig, chain: &SpringChain, joint_index: usize) -> Option<usize> {
+    if !rig.vrm1 {
+        // UniVRM 0.x uses the first child, or a 7cm leaf tail when there is none.
+        return None;
+    }
     if let Some(next) = chain.joints.get(joint_index + 1) {
         Some(next.node)
     } else {
         chain.tail
     }
+}
+
+fn center_matrix(chain: &SpringChain, globals: &[Mat4]) -> Option<Mat4> {
+    chain.center.and_then(|node| globals.get(node).copied())
+}
+
+fn tail_to_world(tail: Vec3, center: Option<Mat4>) -> Vec3 {
+    center
+        .map(|matrix| matrix.transform_point3(tail))
+        .unwrap_or(tail)
+}
+
+fn tail_to_center(tail: Vec3, center: Option<Mat4>) -> Vec3 {
+    center
+        .map(|matrix| matrix.inverse().transform_point3(tail))
+        .unwrap_or(tail)
 }
 
 fn rest_tail(
@@ -567,10 +630,16 @@ fn rest_tail(
     (tail, length, bone_axis)
 }
 
-fn apply_tail_rotation(nodes: &[NodePose], locals: &mut [Mat4], node: usize, state: &JointState) {
+fn apply_tail_rotation(
+    nodes: &[NodePose],
+    locals: &mut [Mat4],
+    node: usize,
+    state: &JointState,
+    world_tail: Vec3,
+) {
     let globals = globals_from_locals(nodes, locals);
     let head = world_origin(&globals, node);
-    let desired = (state.current_tail - head).normalize_or_zero();
+    let desired = (world_tail - head).normalize_or_zero();
     if desired.length_squared() < 1e-8 {
         return;
     }
