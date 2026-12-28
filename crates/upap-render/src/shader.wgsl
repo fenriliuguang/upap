@@ -50,7 +50,15 @@ struct MeshUniforms {
     outline_cull_enabled: f32,
     cutoff: f32,
     cutoff_enabled: f32,
+    blend_enabled: f32,
+    blend_zwrite: f32,
     _pad3: f32,
+    _pad4: f32,
+    _pad5: f32,
+    _pad6: f32,
+    _pad7: f32,
+    _pad8: f32,
+    _pad9: f32,
 };
 
 @group(0) @binding(9) var<uniform> mesh_uniforms: MeshUniforms;
@@ -200,7 +208,7 @@ fn fs_main(input: VertexOutput, @builtin(front_facing) front_facing: bool) -> @l
         (parametric_rim + matcap_term) * rim_mul * rim_lighting,
         mesh_uniforms.rim_vrm1 > 0.5,
     );
-    let alpha = select(albedo.a, 1.0, mesh_uniforms.cutoff_enabled > 0.5);
+    let alpha = select(1.0, albedo.a, mesh_uniforms.blend_enabled > 0.5);
     return vec4<f32>(
         lit + input.emission * emission_mul + rim_term,
         alpha,
@@ -438,7 +446,8 @@ fn fs_outline(input: VertexOutput, @builtin(front_facing) front_facing: bool) ->
         mesh_uniforms.outline_lighting_mix_enabled > 0.5,
     );
     let outline_lighting = mix(vec3<f32>(1.0), surface, outline_mix);
-    return vec4<f32>(mesh_uniforms.outline_color * outline_lighting, 1.0);
+    let alpha = select(1.0, albedo.a, mesh_uniforms.blend_enabled > 0.5);
+    return vec4<f32>(mesh_uniforms.outline_color * outline_lighting, alpha);
 }
 
 @vertex
