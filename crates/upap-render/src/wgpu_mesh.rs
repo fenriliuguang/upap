@@ -1,4 +1,6 @@
-use crate::model::{light_view_proj, outline_meshes, DrawMesh, TextureImage, SHADOW_MAP_SIZE};
+use crate::model::{
+    light_view_proj, outline_meshes, CullMode, DrawMesh, TextureImage, SHADOW_MAP_SIZE,
+};
 use crate::raster::Frame;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
@@ -56,6 +58,7 @@ struct MeshUniforms {
     outline_lighting_mix_enabled: f32,
     outline_vrm1: f32,
     outline_color: [f32; 3],
+    _outline_color_pad: f32,
     gi_equalization: f32,
     gi_enabled: f32,
     normal_scale: f32,
@@ -65,6 +68,13 @@ struct MeshUniforms {
     receive_shadow_vrm1: f32,
     light_color_attenuation: f32,
     light_color_attenuation_enabled: f32,
+    cull_mode: f32,
+    cull_enabled: f32,
+    outline_cull_mode: f32,
+    outline_cull_enabled: f32,
+    _pad: f32,
+    _pad2: f32,
+    _pad3: f32,
 }
 
 pub struct WgpuRenderer {
@@ -997,6 +1007,7 @@ impl WgpuRenderer {
                             .first()
                             .map(|vertex| vertex.outline)
                             .unwrap_or([0.0, 0.0, 0.0]),
+                        _outline_color_pad: 0.0,
                         gi_equalization,
                         gi_enabled,
                         normal_scale: mesh.normal_scale,
@@ -1006,6 +1017,13 @@ impl WgpuRenderer {
                         receive_shadow_vrm1: if mesh.receive_shadow.vrm1 { 1.0 } else { 0.0 },
                         light_color_attenuation,
                         light_color_attenuation_enabled,
+                        cull_mode: cull_mode_code(mesh.cull.mode),
+                        cull_enabled: if mesh.cull.enabled { 1.0 } else { 0.0 },
+                        outline_cull_mode: cull_mode_code(mesh.cull.outline_mode),
+                        outline_cull_enabled: if mesh.cull.enabled { 1.0 } else { 0.0 },
+                        _pad: 0.0,
+                        _pad2: 0.0,
+                        _pad3: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
                 });
@@ -1149,6 +1167,15 @@ fn upload_texture(
     );
     GpuTexture {
         view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+    }
+}
+
+fn cull_mode_code(mode: CullMode) -> f32 {
+    match mode {
+        CullMode::Off => 0.0,
+        CullMode::Front => 1.0,
+        CullMode::Back => 2.0,
+        CullMode::Unspecified => 0.0,
     }
 }
 

@@ -1,9 +1,10 @@
 use crate::model::{
     animate_uv, apply_direct_light_color, gi_lighting, light_color_attenuation, light_direction,
     light_view_proj, mtoon_shading, outline_lighting_mix, outline_meshes, parametric_rim,
-    perturb_normal, receive_shadow_factor, rim_lighting_mix, vrm0_mtoon_shading,
-    vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, MaterialLightColorAttenuation,
-    ModelAsset, TextureImage, SHADOW_BIAS, SHADOW_MAP_SIZE,
+    perturb_normal, receive_shadow_factor, rim_lighting_mix, triangle_culled,
+    triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
+    DrawMesh, MaterialLightColorAttenuation, ModelAsset, TextureImage, SHADOW_BIAS,
+    SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -49,6 +50,13 @@ pub fn render_meshes(
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
             let c = &mesh.vertices[triangle[2] as usize];
+            if triangle_culled(
+                mesh.cull,
+                true,
+                triangle_front_facing(a.position, b.position, c.position, camera.to_array()),
+            ) {
+                continue;
+            }
             raster_outline_triangle(
                 &mut OutlineRasterCtx {
                     frame: &mut frame,
@@ -111,6 +119,13 @@ pub fn render_meshes(
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
             let c = &mesh.vertices[triangle[2] as usize];
+            if triangle_culled(
+                mesh.cull,
+                false,
+                triangle_front_facing(a.position, b.position, c.position, camera.to_array()),
+            ) {
+                continue;
+            }
             raster_triangle(
                 &mut RasterCtx {
                     frame: &mut frame,

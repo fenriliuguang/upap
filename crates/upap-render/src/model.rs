@@ -188,6 +188,42 @@ pub struct MaterialOutlineColorModeBind {
     pub target: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CullMode {
+    #[default]
+    Unspecified,
+    Off,
+    Front,
+    Back,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialCull {
+    pub mode: CullMode,
+    pub outline_mode: CullMode,
+    pub value: f32,
+    pub enabled: bool,
+    pub vrm1: bool,
+}
+
+impl Default for MaterialCull {
+    fn default() -> Self {
+        Self {
+            mode: CullMode::Unspecified,
+            outline_mode: CullMode::Unspecified,
+            value: 0.0,
+            enabled: false,
+            vrm1: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterialCullBind {
+    pub material_index: usize,
+    pub target: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialOutlineLightingMix {
     pub mix: f32,
@@ -479,6 +515,7 @@ pub struct BlendGroup {
     pub outline_width_binds: Vec<MaterialOutlineWidthBind>,
     pub outline_scaled_max_distance_binds: Vec<MaterialOutlineScaledMaxDistanceBind>,
     pub outline_color_mode_binds: Vec<MaterialOutlineColorModeBind>,
+    pub cull_binds: Vec<MaterialCullBind>,
     pub outline_lighting_mix_binds: Vec<MaterialOutlineLightingMixBind>,
     pub gi_binds: Vec<MaterialGiBind>,
     pub receive_shadow_binds: Vec<MaterialReceiveShadowBind>,
@@ -520,6 +557,7 @@ pub struct ModelAsset {
     pub material_outline_width_textures: Vec<Option<usize>>,
     pub material_outline_scaled_max_distances: Vec<MaterialOutlineScaledMaxDistance>,
     pub material_outline_color_modes: Vec<MaterialOutlineColorMode>,
+    pub material_culls: Vec<MaterialCull>,
     pub material_outline_lighting_mixes: Vec<MaterialOutlineLightingMix>,
     pub material_gis: Vec<MaterialGi>,
     pub material_receive_shadows: Vec<MaterialReceiveShadow>,
@@ -604,6 +642,7 @@ pub fn outline_meshes(meshes: &[DrawMesh]) -> Vec<DrawMesh> {
                 light_color_attenuation: mesh.light_color_attenuation,
                 normal_texture: mesh.normal_texture,
                 normal_scale: mesh.normal_scale,
+                cull: mesh.cull,
             })
         })
         .collect()
@@ -627,6 +666,7 @@ pub struct DrawMesh {
     pub light_color_attenuation: MaterialLightColorAttenuation,
     pub normal_texture: Option<usize>,
     pub normal_scale: f32,
+    pub cull: MaterialCull,
 }
 
 pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
@@ -674,6 +714,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_outline_width_textures: material_outline_width_textures(&document),
         material_outline_scaled_max_distances: material_outline_scaled_max_distances(&document),
         material_outline_color_modes: material_outline_color_modes(&document),
+        material_culls: material_culls(&document),
         material_outline_lighting_mixes: material_outline_lighting_mixes(&document),
         material_gis: material_gis(&document),
         material_receive_shadows: material_receive_shadows(&document),
@@ -714,6 +755,7 @@ pub fn deform_model(
     let outline_widths = posed_material_outline_widths(model, &native);
     let outline_scaled_max_distances = posed_material_outline_scaled_max_distances(model, &native);
     let outline_color_modes = posed_material_outline_color_modes(model, &native);
+    let culls = posed_material_culls(model, &native);
     let outline_lighting_mixes = posed_material_outline_lighting_mixes(model, &native);
     let gis = posed_material_gis(model, &native);
     let receive_shadows = posed_material_receive_shadows(model, &native);
@@ -849,6 +891,10 @@ pub fn deform_model(
                 .material_index
                 .and_then(|index| normal_scales.get(index).copied())
                 .unwrap_or(1.0);
+            let cull = primitive
+                .material_index
+                .and_then(|index| culls.get(index).copied())
+                .unwrap_or_default();
             let (uv_scale, uv_offset) = primitive
                 .material_index
                 .and_then(|index| uv_xforms.get(index).copied())
@@ -938,6 +984,7 @@ pub fn deform_model(
                 light_color_attenuation,
                 normal_texture,
                 normal_scale,
+                cull,
             }
         })
         .collect()
@@ -1144,6 +1191,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
         let outline_scaled_max_distance_binds =
             vrm0_outline_scaled_max_distance_binds(document, group);
         let outline_color_mode_binds = vrm0_outline_color_mode_binds(document, group);
+        let cull_binds = vrm0_cull_binds(document, group);
         let outline_lighting_mix_binds = vrm0_outline_lighting_mix_binds(document, group);
         let gi_binds = vrm0_gi_binds(document, group);
         let receive_shadow_binds = vrm0_receive_shadow_binds(document, group);
@@ -1165,6 +1213,7 @@ fn collect_vrm0_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_width_binds,
                 outline_scaled_max_distance_binds,
                 outline_color_mode_binds,
+                cull_binds,
                 outline_lighting_mix_binds,
                 gi_binds,
                 receive_shadow_binds,
@@ -1228,6 +1277,7 @@ fn collect_vrm1_groups(document: &gltf::Document, vrm: &Value, out: &mut Vec<Ble
                 outline_width_binds: Vec::new(),
                 outline_scaled_max_distance_binds: Vec::new(),
                 outline_color_mode_binds: Vec::new(),
+                cull_binds: Vec::new(),
                 outline_lighting_mix_binds: Vec::new(),
                 gi_binds: Vec::new(),
                 receive_shadow_binds: Vec::new(),
@@ -1905,6 +1955,55 @@ pub fn parse_outline_color_mode(value: f32) -> OutlineColorMode {
     }
 }
 
+pub fn parse_cull_mode(value: f32) -> CullMode {
+    if value < 0.5 {
+        CullMode::Off
+    } else if value < 1.5 {
+        CullMode::Front
+    } else {
+        CullMode::Back
+    }
+}
+
+pub fn outline_cull_from_body(mode: CullMode) -> CullMode {
+    // This renderer expands the outline hull without reversing winding, so the
+    // visible silhouette keeps the same facing as the body. UniVRM's inverted
+    // Front outline cull would drop those camera-facing outline triangles.
+    mode
+}
+
+pub fn outline_cull_from_univrm(mode: CullMode) -> CullMode {
+    match mode {
+        CullMode::Front => CullMode::Back,
+        CullMode::Back => CullMode::Front,
+        CullMode::Off | CullMode::Unspecified => mode,
+    }
+}
+
+pub fn triangle_culled(cull: MaterialCull, outline: bool, front_facing: bool) -> bool {
+    if !cull.enabled {
+        return false;
+    }
+    let mode = if outline {
+        cull.outline_mode
+    } else {
+        cull.mode
+    };
+    match mode {
+        CullMode::Unspecified | CullMode::Off => false,
+        CullMode::Front => front_facing,
+        CullMode::Back => !front_facing,
+    }
+}
+
+pub fn triangle_front_facing(a: [f32; 3], b: [f32; 3], c: [f32; 3], camera: [f32; 3]) -> bool {
+    let pa = Vec3::from_array(a);
+    let pb = Vec3::from_array(b);
+    let pc = Vec3::from_array(c);
+    let normal = (pb - pa).cross(pc - pa);
+    normal.dot(Vec3::from_array(camera) - pa) > 0.0
+}
+
 pub fn effective_outline_lighting_mix(
     color_mode: MaterialOutlineColorMode,
     mix: MaterialOutlineLightingMix,
@@ -2579,6 +2678,84 @@ fn vrm0_outline_color_mode_keyword(item: &Value) -> Option<f32> {
     }
 }
 
+fn material_culls(document: &gltf::Document) -> Vec<MaterialCull> {
+    let vrm1 = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRMC_vrm"))
+        .is_some();
+    let vrm0_props = document
+        .extensions()
+        .and_then(|extensions| extensions.get("VRM"))
+        .and_then(|vrm| vrm.get("materialProperties"))
+        .and_then(Value::as_array);
+    document
+        .materials()
+        .map(|material| {
+            if vrm1
+                || material
+                    .extensions()
+                    .and_then(|extensions| extensions.get("VRMC_materials_mtoon"))
+                    .is_some()
+            {
+                // VRMC_materials_mtoon 1.0 dropped _CullMode. glTF doubleSided
+                // maps onto Cull Off; omitted doubleSided keeps previous drawing.
+                if material.double_sided() {
+                    return MaterialCull {
+                        mode: CullMode::Off,
+                        outline_mode: CullMode::Off,
+                        value: 0.0,
+                        enabled: true,
+                        vrm1: true,
+                    };
+                }
+                return MaterialCull {
+                    vrm1: true,
+                    ..MaterialCull::default()
+                };
+            }
+            if let (Some(props), Some(name)) = (vrm0_props, material.name()) {
+                for item in props {
+                    let Some(item_name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if !item_name.eq_ignore_ascii_case(name) {
+                        continue;
+                    }
+                    if let Some(cull) = vrm0_cull(item) {
+                        return cull;
+                    }
+                }
+            }
+            MaterialCull {
+                vrm1,
+                ..MaterialCull::default()
+            }
+        })
+        .collect()
+}
+
+fn vrm0_cull(item: &Value) -> Option<MaterialCull> {
+    let value = item
+        .pointer("/floatProperties/_CullMode")
+        .or_else(|| item.pointer("/floatProperties/CullMode"))
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)?;
+    let mode = parse_cull_mode(value);
+    let outline_mode = item
+        .pointer("/floatProperties/_OutlineCullMode")
+        .or_else(|| item.pointer("/floatProperties/OutlineCullMode"))
+        .and_then(Value::as_f64)
+        .map(|value| outline_cull_from_univrm(parse_cull_mode(value as f32)))
+        .unwrap_or_else(|| outline_cull_from_body(mode));
+    Some(MaterialCull {
+        mode,
+        outline_mode,
+        value,
+        enabled: true,
+        vrm1: false,
+    })
+}
+
 fn material_outline_lighting_mixes(document: &gltf::Document) -> Vec<MaterialOutlineLightingMix> {
     let vrm1 = document
         .extensions()
@@ -3187,6 +3364,38 @@ fn posed_material_outline_color_modes(
         }
     }
     modes
+}
+
+fn posed_material_culls(model: &ModelAsset, native: &BTreeMap<String, f32>) -> Vec<MaterialCull> {
+    let mut culls = model.material_culls.clone();
+    for group in &model.groups {
+        let Some(weight) = group
+            .names
+            .iter()
+            .find_map(|name| lookup_native(native, name))
+        else {
+            continue;
+        };
+        let weight = weight.clamp(0.0, 1.0);
+        if weight <= 0.0 {
+            continue;
+        }
+        for bind in &group.cull_binds {
+            let Some(slot) = culls.get_mut(bind.material_index) else {
+                continue;
+            };
+            if slot.vrm1 {
+                continue;
+            }
+            if !slot.enabled {
+                slot.enabled = true;
+            }
+            slot.value += (bind.target - slot.value) * weight;
+            slot.mode = parse_cull_mode(slot.value);
+            slot.outline_mode = outline_cull_from_body(slot.mode);
+        }
+    }
+    culls
 }
 
 fn posed_material_outline_lighting_mixes(
@@ -3882,6 +4091,42 @@ fn is_outline_color_mode_property(name: &str) -> bool {
     matches!(
         name,
         "_OutlineColorMode" | "OutlineColorMode" | "outlineColorMode" | "_OutlineColorModeFactor"
+    )
+}
+
+fn vrm0_cull_binds(document: &gltf::Document, group: &Value) -> Vec<MaterialCullBind> {
+    let Some(items) = group.get("materialValues").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut binds = Vec::new();
+    for item in items {
+        let Some(property) = item.get("propertyName").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_cull_property(property) {
+            continue;
+        }
+        let Some(name) = item.get("materialName").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(material_index) = material_index_by_name(document, name) else {
+            continue;
+        };
+        let Some(raw) = scalar_from_value(item.get("targetValue")) else {
+            continue;
+        };
+        binds.push(MaterialCullBind {
+            material_index,
+            target: raw,
+        });
+    }
+    binds
+}
+
+fn is_cull_property(name: &str) -> bool {
+    matches!(
+        name,
+        "_CullMode" | "CullMode" | "cullMode" | "_CullModeFactor"
     )
 }
 
