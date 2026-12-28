@@ -326,10 +326,14 @@ fn raster_triangle(
                 a.uv3[0] * b0 + b.uv3[0] * b1 + c.uv3[0] * b2,
                 a.uv3[1] * b0 + b.uv3[1] * b1 + c.uv3[1] * b2,
             ];
+            let uv4 = [
+                a.uv4[0] * b0 + b.uv4[0] * b1 + c.uv4[0] * b2,
+                a.uv4[1] * b0 + b.uv4[1] * b1 + c.uv4[1] * b2,
+            ];
             let mask = if uv_mask_texture.is_some() {
                 sample_mask_channel(
                     uv_mask_texture,
-                    texture_sample_uv(uv, uv1, uv2, uv3, xforms.uv_mask),
+                    texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.uv_mask),
                     uv_animation.mask_blue,
                 )
             } else {
@@ -339,11 +343,14 @@ fn raster_triangle(
             let uv1 = animate_uv(uv1, uv_animation, time, mask);
             let uv2 = animate_uv(uv2, uv_animation, time, mask);
             let uv3 = animate_uv(uv3, uv_animation, time, mask);
+            let uv4 = animate_uv(uv4, uv_animation, time, mask);
             let color = Vec4::from_array(a.color) * b0
                 + Vec4::from_array(b.color) * b1
                 + Vec4::from_array(c.color) * b2;
-            let albedo =
-                sample(texture, texture_sample_uv(uv, uv1, uv2, uv3, xforms.albedo)) * color;
+            let albedo = sample(
+                texture,
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.albedo),
+            ) * color;
             if cutoff_discards(cutoff, albedo.w) {
                 continue;
             }
@@ -362,12 +369,12 @@ fn raster_triangle(
                 geometric,
                 tangent,
                 normal_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.normal),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.normal),
                 normal_scale,
             );
             let emission_mul = sample(
                 emission_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.emission),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.emission),
             );
             let emission = (Vec3::from_array(a.emission) * b0
                 + Vec3::from_array(b.emission) * b1
@@ -375,7 +382,7 @@ fn raster_triangle(
                 * Vec3::new(emission_mul.x, emission_mul.y, emission_mul.z);
             let shade_mul = sample(
                 shade_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.shade),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.shade),
             );
             let shade = (Vec3::from_array(a.shade) * b0
                 + Vec3::from_array(b.shade) * b1
@@ -383,7 +390,7 @@ fn raster_triangle(
                 * Vec3::new(shade_mul.x, shade_mul.y, shade_mul.z);
             let rim_mul = sample(
                 rim_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.rim),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.rim),
             );
             let rim = Vec3::from_array(a.rim) * b0
                 + Vec3::from_array(b.rim) * b1
@@ -416,7 +423,7 @@ fn raster_triangle(
                 shadow_map,
                 light_view_proj,
                 world,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.receive_shadow),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.receive_shadow),
             );
             let (lit, lighting) = if shading_params.enabled {
                 let shading = if shading_params.vrm0 {
@@ -424,7 +431,7 @@ fn raster_triangle(
                         .map(|texture| {
                             sample_shift_r(
                                 texture,
-                                texture_sample_uv(uv, uv1, uv2, uv3, xforms.shading),
+                                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.shading),
                             )
                         })
                         .unwrap_or(1.0);
@@ -441,7 +448,7 @@ fn raster_triangle(
                     if let Some(texture) = shading_shift_texture {
                         shift += sample_shift_r(
                             texture,
-                            texture_sample_uv(uv, uv1, uv2, uv3, xforms.shading),
+                            texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.shading),
                         ) * shading_params.shift_scale;
                     }
                     mtoon_shading(normal.dot(light), shift, toony) * received
@@ -471,7 +478,7 @@ fn raster_triangle(
             let occluded = sample_occlusion(
                 occlusion,
                 occlusion_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.occlusion),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.occlusion),
             );
             let lit = apply_gi(lit, albedo, normal, gi, color_attenuation, occluded);
             let view = (camera - world).normalize_or_zero();
@@ -479,7 +486,7 @@ fn raster_triangle(
                 + Vec3::from_array(sample_metallic_roughness(
                     metallic_roughness,
                     metallic_roughness_texture,
-                    texture_sample_uv(uv, uv1, uv2, uv3, xforms.metallic_roughness),
+                    texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.metallic_roughness),
                     albedo,
                     (normal, light, view, received),
                 ));
@@ -642,10 +649,14 @@ fn raster_outline_triangle(
                 a.uv3[0] * b0 + b.uv3[0] * b1 + c.uv3[0] * b2,
                 a.uv3[1] * b0 + b.uv3[1] * b1 + c.uv3[1] * b2,
             ];
+            let uv4 = [
+                a.uv4[0] * b0 + b.uv4[0] * b1 + c.uv4[0] * b2,
+                a.uv4[1] * b0 + b.uv4[1] * b1 + c.uv4[1] * b2,
+            ];
             let mask = if uv_mask_texture.is_some() {
                 sample_mask_channel(
                     uv_mask_texture,
-                    texture_sample_uv(uv, uv1, uv2, uv3, xforms.uv_mask),
+                    texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.uv_mask),
                     uv_animation.mask_blue,
                 )
             } else {
@@ -655,11 +666,14 @@ fn raster_outline_triangle(
             let uv1 = animate_uv(uv1, uv_animation, time, mask);
             let uv2 = animate_uv(uv2, uv_animation, time, mask);
             let uv3 = animate_uv(uv3, uv_animation, time, mask);
+            let uv4 = animate_uv(uv4, uv_animation, time, mask);
             let color = Vec4::from_array(a.color) * b0
                 + Vec4::from_array(b.color) * b1
                 + Vec4::from_array(c.color) * b2;
-            let albedo =
-                sample(texture, texture_sample_uv(uv, uv1, uv2, uv3, xforms.albedo)) * color;
+            let albedo = sample(
+                texture,
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.albedo),
+            ) * color;
             if cutoff_discards(cutoff, albedo.w) {
                 continue;
             }
@@ -681,12 +695,12 @@ fn raster_outline_triangle(
                 geometric,
                 tangent,
                 normal_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.normal),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.normal),
                 normal_scale,
             );
             let emission_mul = sample(
                 emission_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.emission),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.emission),
             );
             let emission = (Vec3::from_array(a.emission) * b0
                 + Vec3::from_array(b.emission) * b1
@@ -694,7 +708,7 @@ fn raster_outline_triangle(
                 * Vec3::new(emission_mul.x, emission_mul.y, emission_mul.z);
             let shade_mul = sample(
                 shade_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.shade),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.shade),
             );
             let shade = (Vec3::from_array(a.shade) * b0
                 + Vec3::from_array(b.shade) * b1
@@ -702,7 +716,7 @@ fn raster_outline_triangle(
                 * Vec3::new(shade_mul.x, shade_mul.y, shade_mul.z);
             let rim_mul = sample(
                 rim_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.rim),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.rim),
             );
             let rim = Vec3::from_array(a.rim) * b0
                 + Vec3::from_array(b.rim) * b1
@@ -719,7 +733,7 @@ fn raster_outline_triangle(
                 shadow_map,
                 light_view_proj,
                 world,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.receive_shadow),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.receive_shadow),
             );
             let (lit, lighting) = if shading_params.enabled {
                 let shading = if shading_params.vrm0 {
@@ -727,7 +741,7 @@ fn raster_outline_triangle(
                         .map(|texture| {
                             sample_shift_r(
                                 texture,
-                                texture_sample_uv(uv, uv1, uv2, uv3, xforms.shading),
+                                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.shading),
                             )
                         })
                         .unwrap_or(1.0);
@@ -744,7 +758,7 @@ fn raster_outline_triangle(
                     if let Some(texture) = shading_shift_texture {
                         shift += sample_shift_r(
                             texture,
-                            texture_sample_uv(uv, uv1, uv2, uv3, xforms.shading),
+                            texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.shading),
                         ) * shading_params.shift_scale;
                     }
                     mtoon_shading(normal.dot(light), shift, toony) * received
@@ -774,7 +788,7 @@ fn raster_outline_triangle(
             let occluded = sample_occlusion(
                 occlusion,
                 occlusion_texture,
-                texture_sample_uv(uv, uv1, uv2, uv3, xforms.occlusion),
+                texture_sample_uv(uv, uv1, uv2, uv3, uv4, xforms.occlusion),
             );
             let lit = apply_gi(lit, albedo, normal, gi, color_attenuation, occluded);
             let mut surface = lit;
@@ -1020,10 +1034,21 @@ fn build_shadow_map(
                         a.uv3[0] * b0 + b.uv3[0] * b1 + c.uv3[0] * b2,
                         a.uv3[1] * b0 + b.uv3[1] * b1 + c.uv3[1] * b2,
                     ];
+                    let uv4 = [
+                        a.uv4[0] * b0 + b.uv4[0] * b1 + c.uv4[0] * b2,
+                        a.uv4[1] * b0 + b.uv4[1] * b1 + c.uv4[1] * b2,
+                    ];
                     let mask = if uv_mask_texture.is_some() {
                         sample_mask_channel(
                             uv_mask_texture,
-                            texture_sample_uv(uv, uv1, uv2, uv3, mesh.texture_transforms.uv_mask),
+                            texture_sample_uv(
+                                uv,
+                                uv1,
+                                uv2,
+                                uv3,
+                                uv4,
+                                mesh.texture_transforms.uv_mask,
+                            ),
                             mesh.uv_animation.mask_blue,
                         )
                     } else {
@@ -1033,12 +1058,13 @@ fn build_shadow_map(
                     let uv1 = animate_uv(uv1, mesh.uv_animation, time, mask);
                     let uv2 = animate_uv(uv2, mesh.uv_animation, time, mask);
                     let uv3 = animate_uv(uv3, mesh.uv_animation, time, mask);
+                    let uv4 = animate_uv(uv4, mesh.uv_animation, time, mask);
                     let color = Vec4::from_array(a.color) * b0
                         + Vec4::from_array(b.color) * b1
                         + Vec4::from_array(c.color) * b2;
                     let albedo = sample(
                         texture,
-                        texture_sample_uv(uv, uv1, uv2, uv3, mesh.texture_transforms.albedo),
+                        texture_sample_uv(uv, uv1, uv2, uv3, uv4, mesh.texture_transforms.albedo),
                     ) * color;
                     if cutoff_discards(mesh.cutoff, albedo.w) {
                         continue;
