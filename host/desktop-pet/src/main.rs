@@ -12,7 +12,7 @@ use upap_adapter_live2d::{CubismSnapshot, Live2dPuppet};
 use upap_adapter_vrm::VrmPuppet;
 use upap_cubism::{resolve_core_path, CubismModel};
 use upap_proto::Source;
-use upap_render::{Frame, PuppetRenderer, DEFAULT_HEIGHT, DEFAULT_WIDTH};
+use upap_render::{Frame, PuppetRenderer, ViewMode, DEFAULT_HEIGHT, DEFAULT_WIDTH};
 use upap_runtime::PuppetBackend;
 use upap_sdk::Client;
 
@@ -47,6 +47,8 @@ struct Args {
     vrm: Option<std::path::PathBuf>,
     #[arg(long)]
     live2d: Option<std::path::PathBuf>,
+    #[arg(long, default_value_t = false)]
+    first_person: bool,
 }
 
 #[derive(Clone, Debug, ValueEnum)]
@@ -109,6 +111,7 @@ async fn main() -> Result<()> {
         args.vrm.as_deref(),
         args.live2d.as_deref(),
         args.cubism_core.as_deref(),
+        args.first_person,
     );
     println!("renderer={}", scene.renderer.kind().as_str());
     if scene.cubism.is_some() {
@@ -260,15 +263,19 @@ fn make_scene(
     vrm: Option<&Path>,
     live2d: Option<&Path>,
     cubism_core: Option<&Path>,
+    first_person: bool,
 ) -> HostScene {
     if backend == "vrm" {
         if let Some(path) = vrm {
             match PuppetRenderer::from_model_path(path) {
-                Ok(renderer) => {
+                Ok(mut renderer) => {
+                    if first_person {
+                        renderer.set_view(ViewMode::FirstPerson);
+                    }
                     return HostScene {
                         renderer,
                         cubism: None,
-                    }
+                    };
                 }
                 Err(err) => {
                     tracing::warn!("textured VRM load failed, using software face: {err}");

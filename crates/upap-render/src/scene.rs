@@ -1,5 +1,5 @@
 use crate::cpu_mesh::render_model_cpu;
-use crate::model::{deform_model, load_model, DrawMesh, ModelAsset, TextureImage};
+use crate::model::{deform_model, load_model, DrawMesh, ModelAsset, TextureImage, ViewMode};
 use crate::pose::pose_from_native;
 use crate::raster::{render_face, Frame};
 use crate::wgpu_mesh::WgpuRenderer;
@@ -30,6 +30,7 @@ pub struct PuppetRenderer {
     wgpu: Option<WgpuRenderer>,
     kind: RenderKind,
     started_at: Instant,
+    view: ViewMode,
 }
 
 impl PuppetRenderer {
@@ -40,6 +41,7 @@ impl PuppetRenderer {
             wgpu: None,
             kind: RenderKind::SoftwareFace,
             started_at: Instant::now(),
+            view: ViewMode::ThirdPerson,
         }
     }
 
@@ -56,6 +58,7 @@ impl PuppetRenderer {
             wgpu,
             kind,
             started_at: Instant::now(),
+            view: ViewMode::ThirdPerson,
         }
     }
 
@@ -73,7 +76,16 @@ impl PuppetRenderer {
             wgpu,
             kind,
             started_at: Instant::now(),
+            view: ViewMode::ThirdPerson,
         })
+    }
+
+    pub fn set_view(&mut self, view: ViewMode) {
+        self.view = view;
+    }
+
+    pub fn view(&self) -> ViewMode {
+        self.view
     }
 
     pub fn kind(&self) -> RenderKind {
@@ -112,7 +124,9 @@ impl PuppetRenderer {
         let Some(model) = &self.model else {
             return render_face(&pose, width, height);
         };
-        let meshes = deform_model(model, native, pose.yaw, pose.pitch, pose.roll, time);
+        let meshes = deform_model(
+            model, native, pose.yaw, pose.pitch, pose.roll, time, self.view,
+        );
         if let Some(wgpu) = &self.wgpu {
             if let Ok(frame) = wgpu.render(&meshes, width, height, time) {
                 return frame;

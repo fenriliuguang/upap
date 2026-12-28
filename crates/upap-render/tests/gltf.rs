@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 use upap_render::{
     blend_is_transparent, clamp_render_queue_offset, convert_vrm0_gi_equalization,
     convert_vrm0_shading, cutoff_discards, default_render_queue, effective_outline_lighting_mix,
-    gi_lighting, light_color_attenuation, load_model, mtoon_shading, outline_cull_from_body,
-    outline_cull_from_univrm, outline_lighting_mix, outline_scaled_max_distance_scale,
-    parametric_rim, parse_blend_mode, parse_cull_mode, parse_outline_color_mode, perturb_normal,
-    raw_gi, receive_shadow_factor, rim_lighting_mix, triangle_culled, triangle_front_facing,
+    first_person_flag, first_person_mesh_drawn, gi_lighting, light_color_attenuation, load_model,
+    mtoon_shading, outline_cull_from_body, outline_cull_from_univrm, outline_lighting_mix,
+    outline_scaled_max_distance_scale, parametric_rim, parse_blend_mode, parse_cull_mode,
+    parse_first_person_flag, parse_outline_color_mode, perturb_normal, raw_gi,
+    receive_shadow_factor, rim_lighting_mix, triangle_culled, triangle_front_facing,
     vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
     write_demo_textured_vrm, write_demo_textured_vrm1, write_demo_textured_vrm1_binary,
     write_demo_textured_vrm1_blend, write_demo_textured_vrm1_blend_alpha,
@@ -15,8 +16,11 @@ use upap_render::{
     write_demo_textured_vrm1_cutoff_leftover, write_demo_textured_vrm1_cutoff_mask,
     write_demo_textured_vrm1_cutoff_shadow_mask, write_demo_textured_vrm1_emission,
     write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
-    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
-    write_demo_textured_vrm1_light_color_attenuation,
+    write_demo_textured_vrm1_first_person, write_demo_textured_vrm1_first_person_auto,
+    write_demo_textured_vrm1_first_person_first_only,
+    write_demo_textured_vrm1_first_person_leftover,
+    write_demo_textured_vrm1_first_person_third_only, write_demo_textured_vrm1_gi,
+    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
@@ -59,8 +63,10 @@ use upap_render::{
     write_demo_textured_vrm_cutoff_shadow_cutout, write_demo_textured_vrm_cutoff_shadow_opaque,
     write_demo_textured_vrm_cutoff_zero, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
-    write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full,
-    write_demo_textured_vrm_light_color_attenuation,
+    write_demo_textured_vrm_first_person, write_demo_textured_vrm_first_person_auto,
+    write_demo_textured_vrm_first_person_first_only,
+    write_demo_textured_vrm_first_person_third_only, write_demo_textured_vrm_gi,
+    write_demo_textured_vrm_gi_full, write_demo_textured_vrm_light_color_attenuation,
     write_demo_textured_vrm_light_color_attenuation_full,
     write_demo_textured_vrm_light_color_attenuation_zero, write_demo_textured_vrm_look,
     write_demo_textured_vrm_matcap, write_demo_textured_vrm_matcap_texture,
@@ -94,9 +100,9 @@ use upap_render::{
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
-    BlendMode, CullMode, MaterialBlend, MaterialCull, MaterialCutoff, MaterialOutlineColorMode,
-    MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode, OutlineWidthMode,
-    PuppetRenderer, RenderKind, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    BlendMode, CullMode, FirstPersonFlag, MaterialBlend, MaterialCull, MaterialCutoff,
+    MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode,
+    OutlineWidthMode, PuppetRenderer, RenderKind, ViewMode, DEFAULT_HEIGHT, DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -653,6 +659,74 @@ fn fixture_vrm1_render_queue_leftover_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-render-queue-leftover-{name}.vrm"
     ));
     write_demo_textured_vrm1_render_queue_leftover(&path).unwrap();
+    path
+}
+
+fn fixture_first_person_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-first-person-{name}.vrm"));
+    write_demo_textured_vrm_first_person(&path).unwrap();
+    path
+}
+
+fn fixture_first_person_third_only_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-first-person-third-only-{name}.vrm"
+    ));
+    write_demo_textured_vrm_first_person_third_only(&path).unwrap();
+    path
+}
+
+fn fixture_first_person_first_only_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-first-person-first-only-{name}.vrm"
+    ));
+    write_demo_textured_vrm_first_person_first_only(&path).unwrap();
+    path
+}
+
+fn fixture_first_person_auto_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-first-person-auto-{name}.vrm"));
+    write_demo_textured_vrm_first_person_auto(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_first_person_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-first-person-{name}.vrm"));
+    write_demo_textured_vrm1_first_person(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_first_person_third_only_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-first-person-third-only-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_first_person_third_only(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_first_person_first_only_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-first-person-first-only-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_first_person_first_only(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_first_person_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-first-person-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_first_person_leftover(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_first_person_auto_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-first-person-auto-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_first_person_auto(&path).unwrap();
     path
 }
 
@@ -2353,6 +2427,149 @@ fn vrm1_render_queue_uses_offset() {
         later_center.0 > omitted_center.0 + 8,
         "VRM 1.0 later Face offset {later_center:?} should keep more of the front color than default order {omitted_center:?}"
     );
+}
+
+#[test]
+fn first_person_flags_match_vrm_names() {
+    assert_eq!(parse_first_person_flag("Auto"), FirstPersonFlag::Auto);
+    assert_eq!(parse_first_person_flag("both"), FirstPersonFlag::Both);
+    assert_eq!(
+        parse_first_person_flag("ThirdPersonOnly"),
+        FirstPersonFlag::ThirdPersonOnly
+    );
+    assert_eq!(
+        parse_first_person_flag("firstPersonOnly"),
+        FirstPersonFlag::FirstPersonOnly
+    );
+    assert!(first_person_mesh_drawn(
+        FirstPersonFlag::ThirdPersonOnly,
+        ViewMode::ThirdPerson
+    ));
+    assert!(!first_person_mesh_drawn(
+        FirstPersonFlag::ThirdPersonOnly,
+        ViewMode::FirstPerson
+    ));
+    assert!(!first_person_mesh_drawn(
+        FirstPersonFlag::FirstPersonOnly,
+        ViewMode::ThirdPerson
+    ));
+    assert!(first_person_mesh_drawn(
+        FirstPersonFlag::FirstPersonOnly,
+        ViewMode::FirstPerson
+    ));
+}
+
+#[test]
+fn vrm_first_person_changes_the_frame() {
+    let omitted = fixture_first_person_path("draw");
+    let third_only = fixture_first_person_third_only_path("draw");
+    let first_only = fixture_first_person_first_only_path("draw");
+    let auto = fixture_first_person_auto_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let third_model = load_model(&third_only).unwrap();
+    let first_model = load_model(&first_only).unwrap();
+    let auto_model = load_model(&auto).unwrap();
+    assert!(!omitted_model.first_person.declared);
+    assert_eq!(
+        first_person_flag(&omitted_model, &omitted_model.primitives[0]),
+        FirstPersonFlag::Auto
+    );
+    assert_eq!(
+        first_person_flag(&third_model, &third_model.primitives[0]),
+        FirstPersonFlag::ThirdPersonOnly
+    );
+    assert_eq!(
+        first_person_flag(&first_model, &first_model.primitives[0]),
+        FirstPersonFlag::FirstPersonOnly
+    );
+    assert_eq!(
+        first_person_flag(&auto_model, &auto_model.primitives[0]),
+        FirstPersonFlag::Auto
+    );
+    assert_eq!(auto_model.first_person.bone, Some(1));
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut third_renderer = PuppetRenderer::from_model_path(&third_only).unwrap();
+    let mut first_renderer = PuppetRenderer::from_model_path(&first_only).unwrap();
+    let mut auto_renderer = PuppetRenderer::from_model_path(&auto).unwrap();
+    let omitted_third =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let third_third = third_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let first_third = first_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    omitted_renderer.set_view(ViewMode::FirstPerson);
+    third_renderer.set_view(ViewMode::FirstPerson);
+    first_renderer.set_view(ViewMode::FirstPerson);
+    auto_renderer.set_view(ViewMode::FirstPerson);
+    let omitted_first =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let third_first = third_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let first_first = first_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let auto_first = auto_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    auto_renderer.set_view(ViewMode::ThirdPerson);
+    let auto_third = auto_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    assert_eq!(omitted_third.checksum(), third_third.checksum());
+    assert_eq!(omitted_third.checksum(), omitted_first.checksum());
+    assert_ne!(omitted_third.checksum(), first_third.checksum());
+    assert_ne!(omitted_third.checksum(), third_first.checksum());
+    assert_eq!(first_first.checksum(), omitted_third.checksum());
+    assert_ne!(auto_third.checksum(), auto_first.checksum());
+    let omitted_center = frame_center_rgb(&omitted_third);
+    let hidden_center = frame_center_rgb(&third_first);
+    assert!(
+        hidden_center.0 + 8 < omitted_center.0 && hidden_center.1 > hidden_center.0,
+        "first-person ThirdPersonOnly {hidden_center:?} should show the back mesh instead of the face {omitted_center:?}"
+    );
+}
+
+#[test]
+fn vrm1_first_person_uses_node_annotations() {
+    let omitted = fixture_vrm1_first_person_path("draw");
+    let third_only = fixture_vrm1_first_person_third_only_path("draw");
+    let first_only = fixture_vrm1_first_person_first_only_path("draw");
+    let leftover = fixture_vrm1_first_person_leftover_path("draw");
+    let auto = fixture_vrm1_first_person_auto_path("draw");
+    let omitted_model = load_model(&omitted).unwrap();
+    let third_model = load_model(&third_only).unwrap();
+    let first_model = load_model(&first_only).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    let auto_model = load_model(&auto).unwrap();
+    assert!(omitted_model.first_person.vrm1);
+    assert!(!omitted_model.first_person.declared);
+    assert_eq!(
+        first_person_flag(&third_model, &third_model.primitives[0]),
+        FirstPersonFlag::ThirdPersonOnly
+    );
+    assert_eq!(
+        first_person_flag(&first_model, &first_model.primitives[0]),
+        FirstPersonFlag::FirstPersonOnly
+    );
+    assert_eq!(
+        first_person_flag(&leftover_model, &leftover_model.primitives[0]),
+        FirstPersonFlag::Auto
+    );
+    assert_eq!(auto_model.first_person.bone, Some(1));
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut third_renderer = PuppetRenderer::from_model_path(&third_only).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut auto_renderer = PuppetRenderer::from_model_path(&auto).unwrap();
+    let omitted_third =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    leftover_renderer.set_view(ViewMode::FirstPerson);
+    third_renderer.set_view(ViewMode::FirstPerson);
+    auto_renderer.set_view(ViewMode::FirstPerson);
+    omitted_renderer.set_view(ViewMode::FirstPerson);
+    let omitted_first =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_first =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let third_first = third_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let auto_first = auto_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(omitted_third.checksum(), omitted_first.checksum());
+    assert_eq!(omitted_first.checksum(), leftover_first.checksum());
+    assert_ne!(omitted_first.checksum(), third_first.checksum());
+    assert_ne!(omitted_first.checksum(), auto_first.checksum());
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use glam::{Mat4, Vec2, Vec3};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 #[derive(Debug, Clone)]
@@ -301,6 +301,31 @@ impl Default for MaterialRenderQueue {
             vrm1: false,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FirstPersonFlag {
+    #[default]
+    Auto,
+    Both,
+    ThirdPersonOnly,
+    FirstPersonOnly,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ViewMode {
+    #[default]
+    ThirdPerson,
+    FirstPerson,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FirstPersonRig {
+    pub bone: Option<usize>,
+    pub flags_by_mesh: BTreeMap<usize, FirstPersonFlag>,
+    pub flags_by_node: BTreeMap<usize, FirstPersonFlag>,
+    pub vrm1: bool,
+    pub declared: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -655,6 +680,7 @@ pub struct ModelAsset {
     pub material_uv_animations: Vec<MaterialUvAnimation>,
     pub material_shadings: Vec<MaterialShading>,
     pub material_rim_shapes: Vec<MaterialRimShape>,
+    pub first_person: FirstPersonRig,
 }
 
 #[derive(Debug, Clone)]
@@ -774,6 +800,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
     let mut look_at = look_at_rig(&document);
     look_at.origins = node_origins(&rest_globals);
     let head = head_rig(&document);
+    let first_person = first_person_rig(&document, &head);
     for node in scene.nodes() {
         visit_node(node, &buffers, &skins, &mut primitives)?;
     }
@@ -821,6 +848,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_uv_animations: material_uv_animations(&document),
         material_shadings: material_shadings(&document),
         material_rim_shapes: material_rim_shapes(&document),
+        first_person,
     })
     .map(|mut model| {
         enable_textured_matcaps(&mut model);
@@ -835,6 +863,7 @@ pub fn deform_model(
     pitch: f32,
     roll: f32,
     time: f32,
+    view: ViewMode,
 ) -> Vec<DrawMesh> {
     let native = expand_look_native(native);
     let native = apply_expression_controls(model, &native);
@@ -877,7 +906,11 @@ pub fn deform_model(
         .primitives
         .iter()
         .enumerate()
-        .map(|(prim_index, primitive)| {
+        .filter_map(|(prim_index, primitive)| {
+            let flag = first_person_flag(model, primitive);
+            if !first_person_mesh_drawn(flag, view) {
+                return None;
+            }
             let mut vertices = Vec::with_capacity(primitive.positions.len());
             let eye_origin = if use_bone_look {
                 eye_origin(&model.look_at, primitive.node_index, &posed_origins)
@@ -1075,9 +1108,13 @@ pub fn deform_model(
                     ),
                 });
             }
-            DrawMesh {
+            let indices = first_person_indices(model, primitive, flag, view);
+            if indices.is_empty() {
+                return None;
+            }
+            Some(DrawMesh {
                 vertices,
-                indices: primitive.indices.clone(),
+                indices,
                 texture: primitive.texture,
                 shade_texture,
                 rim_texture,
@@ -1096,7 +1133,7 @@ pub fn deform_model(
                 cutoff,
                 blend,
                 render_queue,
-            }
+            })
         })
         .collect()
 }
@@ -5981,6 +6018,185 @@ fn assign_head_node(rig: &mut HeadRig, name: &str, node: usize) {
     } else if name.eq_ignore_ascii_case("neck") {
         rig.neck = Some(node);
     }
+}
+
+pub fn parse_first_person_flag(value: &str) -> FirstPersonFlag {
+    match value {
+        "Both" | "both" => FirstPersonFlag::Both,
+        "ThirdPersonOnly" | "thirdPersonOnly" => FirstPersonFlag::ThirdPersonOnly,
+        "FirstPersonOnly" | "firstPersonOnly" => FirstPersonFlag::FirstPersonOnly,
+        _ => FirstPersonFlag::Auto,
+    }
+}
+
+pub fn first_person_mesh_drawn(flag: FirstPersonFlag, view: ViewMode) -> bool {
+    match view {
+        ViewMode::ThirdPerson => flag != FirstPersonFlag::FirstPersonOnly,
+        ViewMode::FirstPerson => flag != FirstPersonFlag::ThirdPersonOnly,
+    }
+}
+
+pub fn first_person_flag(model: &ModelAsset, primitive: &MeshPrimitive) -> FirstPersonFlag {
+    if model.first_person.vrm1 {
+        model
+            .first_person
+            .flags_by_node
+            .get(&primitive.node_index)
+            .copied()
+            .unwrap_or(FirstPersonFlag::Auto)
+    } else {
+        model
+            .first_person
+            .flags_by_mesh
+            .get(&primitive.mesh_index)
+            .copied()
+            .unwrap_or(FirstPersonFlag::Auto)
+    }
+}
+
+fn first_person_rig(document: &gltf::Document, head: &HeadRig) -> FirstPersonRig {
+    let mut rig = FirstPersonRig {
+        bone: head.head,
+        ..FirstPersonRig::default()
+    };
+    let Some(extensions) = document.extensions() else {
+        return rig;
+    };
+    if let Some(vrm) = extensions.get("VRMC_vrm") {
+        rig.vrm1 = true;
+        if let Some(first_person) = vrm.get("firstPerson") {
+            rig.declared = true;
+            collect_vrm1_first_person(first_person, &mut rig);
+        }
+        return rig;
+    }
+    if let Some(vrm) = extensions.get("VRM") {
+        if let Some(first_person) = vrm.get("firstPerson") {
+            if first_person.get("meshAnnotations").is_some()
+                || first_person.get("firstPersonBone").is_some()
+            {
+                rig.declared = true;
+            }
+            if let Some(bone) = first_person.get("firstPersonBone").and_then(Value::as_i64) {
+                if bone >= 0 {
+                    rig.bone = Some(bone as usize);
+                }
+            }
+            collect_vrm0_first_person(first_person, &mut rig);
+        }
+    }
+    rig
+}
+
+fn collect_vrm0_first_person(first_person: &Value, rig: &mut FirstPersonRig) {
+    let Some(annotations) = first_person
+        .get("meshAnnotations")
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for item in annotations {
+        let Some(mesh) = item.get("mesh").and_then(Value::as_i64) else {
+            continue;
+        };
+        if mesh < 0 {
+            continue;
+        }
+        let flag = item
+            .get("firstPersonFlag")
+            .and_then(Value::as_str)
+            .map(parse_first_person_flag)
+            .unwrap_or(FirstPersonFlag::Auto);
+        rig.flags_by_mesh.insert(mesh as usize, flag);
+    }
+}
+
+fn collect_vrm1_first_person(first_person: &Value, rig: &mut FirstPersonRig) {
+    let Some(annotations) = first_person
+        .get("meshAnnotations")
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for item in annotations {
+        let Some(node) = item.get("node").and_then(Value::as_u64) else {
+            continue;
+        };
+        // VRM 1.0 uses `type`. Leftover VRM 0.x `firstPersonFlag` keys are ignored.
+        let flag = item
+            .get("type")
+            .and_then(Value::as_str)
+            .map(parse_first_person_flag)
+            .unwrap_or(FirstPersonFlag::Auto);
+        rig.flags_by_node.insert(node as usize, flag);
+    }
+}
+
+fn first_person_indices(
+    model: &ModelAsset,
+    primitive: &MeshPrimitive,
+    flag: FirstPersonFlag,
+    view: ViewMode,
+) -> Vec<u32> {
+    if view != ViewMode::FirstPerson || flag != FirstPersonFlag::Auto {
+        return primitive.indices.clone();
+    }
+    let Some(bone) = model.first_person.bone.or(model.head.head) else {
+        return primitive.indices.clone();
+    };
+    let head_nodes = descendant_pose_nodes(&model.nodes, bone);
+    primitive
+        .indices
+        .chunks_exact(3)
+        .filter(|triangle| {
+            !triangle.iter().any(|index| {
+                vertex_weighted_to_nodes(model, primitive, *index as usize, &head_nodes)
+            })
+        })
+        .flatten()
+        .copied()
+        .collect()
+}
+
+fn descendant_pose_nodes(nodes: &[NodePose], root: usize) -> HashSet<usize> {
+    let mut out = HashSet::new();
+    let mut stack = vec![root];
+    while let Some(current) = stack.pop() {
+        if !out.insert(current) {
+            continue;
+        }
+        if let Some(node) = nodes.get(current) {
+            stack.extend(node.children.iter().copied());
+        }
+    }
+    out
+}
+
+fn vertex_weighted_to_nodes(
+    model: &ModelAsset,
+    primitive: &MeshPrimitive,
+    vertex: usize,
+    nodes: &HashSet<usize>,
+) -> bool {
+    let Some(skin_weights) = primitive.skin.as_ref() else {
+        return false;
+    };
+    let Some(skin) = model.skins.get(skin_weights.skin_index) else {
+        return false;
+    };
+    let Some(joints) = skin_weights.joints.get(vertex) else {
+        return false;
+    };
+    let Some(weights) = skin_weights.weights.get(vertex) else {
+        return false;
+    };
+    joints.iter().zip(weights.iter()).any(|(joint, weight)| {
+        *weight > 0.0
+            && skin
+                .joints
+                .get(*joint as usize)
+                .is_some_and(|node| nodes.contains(node))
+    })
 }
 
 fn image_to_rgba(image: &gltf::image::Data) -> TextureImage {
