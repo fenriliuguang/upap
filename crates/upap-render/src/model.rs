@@ -1966,10 +1966,17 @@ pub fn parse_cull_mode(value: f32) -> CullMode {
 }
 
 pub fn outline_cull_from_body(mode: CullMode) -> CullMode {
+    // This renderer expands the outline hull without reversing winding, so the
+    // visible silhouette keeps the same facing as the body. UniVRM's inverted
+    // Front outline cull would drop those camera-facing outline triangles.
+    mode
+}
+
+pub fn outline_cull_from_univrm(mode: CullMode) -> CullMode {
     match mode {
         CullMode::Front => CullMode::Back,
-        CullMode::Off | CullMode::Back => CullMode::Front,
-        CullMode::Unspecified => CullMode::Unspecified,
+        CullMode::Back => CullMode::Front,
+        CullMode::Off | CullMode::Unspecified => mode,
     }
 }
 
@@ -2695,7 +2702,7 @@ fn material_culls(document: &gltf::Document) -> Vec<MaterialCull> {
                 if material.double_sided() {
                     return MaterialCull {
                         mode: CullMode::Off,
-                        outline_mode: CullMode::Front,
+                        outline_mode: CullMode::Off,
                         value: 0.0,
                         enabled: true,
                         vrm1: true,
@@ -2738,7 +2745,7 @@ fn vrm0_cull(item: &Value) -> Option<MaterialCull> {
         .pointer("/floatProperties/_OutlineCullMode")
         .or_else(|| item.pointer("/floatProperties/OutlineCullMode"))
         .and_then(Value::as_f64)
-        .map(|value| parse_cull_mode(value as f32))
+        .map(|value| outline_cull_from_univrm(parse_cull_mode(value as f32)))
         .unwrap_or_else(|| outline_cull_from_body(mode));
     Some(MaterialCull {
         mode,

@@ -86,7 +86,7 @@
 
 0.39.0 补上 VRM 描边颜色模式缺口：0.31.0 已经能把声明的 `_OutlineLightingMix` 混进描边，但忽略 `_OutlineColorMode`。渲染器现在会读取 VRM 0.x 的 `_OutlineColorMode`。FixedColor 即使声明了光照混合，描边仍保持未混合。MixedLighting 会应用已声明的混合；未声明混合时使用 UniVRM 默认值 1.0。未声明 `_OutlineColorMode` 的材质仍使用原来的描边光照。VRM 0.x 表情也可以绑定 `_OutlineColorMode`。`VRMC_materials_mtoon` 1.0 没有描边颜色模式字段，因此 VRM 1.0 MToon 回放忽略残留的 `outlineColorMode` 键。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
-0.40.0 补上 VRM 裁剪模式缺口：贴图回放已经能画出每个三角形的两面，但忽略 `_CullMode`。渲染器现在会读取 VRM 0.x 的 `_CullMode`。Off 绘制双面。Front 剔除正面。Back 剔除背面。描边面在声明 `_OutlineCullMode` 时使用该值，否则使用 UniVRM 推导的描边剔除。未声明 `_CullMode` 的材质仍使用原来的双面绘制。VRM 0.x 表情也可以绑定 `_CullMode`。`VRMC_materials_mtoon` 1.0 没有裁剪模式字段，因此残留的 `cullMode` 键会被忽略。VRM 1.0 的 `doubleSided` 对应 Cull Off。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+0.40.0 补上 VRM 裁剪模式缺口：贴图回放已经能画出每个三角形的两面，但忽略 `_CullMode`。渲染器现在会读取 VRM 0.x 的 `_CullMode`。Off 绘制双面。Front 剔除正面。Back 剔除背面。描边外壳保持原绕序，因此 Off/Back 仍保留朝向相机的描边。若声明 UniVRM 的 `_OutlineCullMode`，会按该外壳重映射。未声明 `_CullMode` 的材质仍使用原来的双面绘制。VRM 0.x 表情也可以绑定 `_CullMode`。`VRMC_materials_mtoon` 1.0 没有裁剪模式字段，因此残留的 `cullMode` 键会被忽略。VRM 1.0 的 `doubleSided` 对应 Cull Off。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 ## v1 范围外
 
