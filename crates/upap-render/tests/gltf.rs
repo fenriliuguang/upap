@@ -8,7 +8,7 @@ use upap_render::{
     outline_cull_from_body, outline_cull_from_univrm, outline_lighting_mix,
     outline_scaled_max_distance_scale, parametric_rim, parse_blend_mode, parse_cull_mode,
     parse_first_person_flag, parse_look_at_type, parse_outline_color_mode, perturb_normal, raw_gi,
-    receive_shadow_factor, rim_lighting_mix, shader_is_unlit, triangle_culled,
+    receive_shadow_factor, rim_lighting_mix, select_tex_coord, shader_is_unlit, triangle_culled,
     triangle_front_facing, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
     wrap_tex_coord, write_demo_textured_vrm, write_demo_textured_vrm1,
     write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
@@ -73,7 +73,11 @@ use upap_render::{
     write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_spring,
     write_demo_textured_vrm1_spring_center, write_demo_textured_vrm1_spring_collider,
     write_demo_textured_vrm1_spring_head, write_demo_textured_vrm1_spring_leftover,
-    write_demo_textured_vrm1_spring_omitted, write_demo_textured_vrm1_texture_transform,
+    write_demo_textured_vrm1_spring_omitted, write_demo_textured_vrm1_texcoord,
+    write_demo_textured_vrm1_texcoord_leftover, write_demo_textured_vrm1_texcoord_missing,
+    write_demo_textured_vrm1_texcoord_omitted, write_demo_textured_vrm1_texcoord_override,
+    write_demo_textured_vrm1_texcoord_secondary, write_demo_textured_vrm1_texcoord_two,
+    write_demo_textured_vrm1_texcoord_zero, write_demo_textured_vrm1_texture_transform,
     write_demo_textured_vrm1_texture_transform_identity,
     write_demo_textured_vrm1_texture_transform_leftover,
     write_demo_textured_vrm1_texture_transform_omitted,
@@ -149,7 +153,11 @@ use upap_render::{
     write_demo_textured_vrm_skinned, write_demo_textured_vrm_spring,
     write_demo_textured_vrm_spring_branch, write_demo_textured_vrm_spring_center,
     write_demo_textured_vrm_spring_collider, write_demo_textured_vrm_spring_head,
-    write_demo_textured_vrm_spring_omitted, write_demo_textured_vrm_texture_transform,
+    write_demo_textured_vrm_spring_omitted, write_demo_textured_vrm_texcoord,
+    write_demo_textured_vrm_texcoord_leftover, write_demo_textured_vrm_texcoord_missing,
+    write_demo_textured_vrm_texcoord_omitted, write_demo_textured_vrm_texcoord_override,
+    write_demo_textured_vrm_texcoord_secondary, write_demo_textured_vrm_texcoord_two,
+    write_demo_textured_vrm_texcoord_zero, write_demo_textured_vrm_texture_transform,
     write_demo_textured_vrm_texture_transform_identity,
     write_demo_textured_vrm_texture_transform_leftover,
     write_demo_textured_vrm_texture_transform_omitted,
@@ -5089,6 +5097,7 @@ fn texture_transform_follows_gltf_scale_rotate_translate() {
             rotation: 0.0,
             scale: [1.0, 1.0],
             enabled: true,
+            tex_coord: 0,
         },
     );
     assert!((shifted[0] - 0.75).abs() < 1e-5);
@@ -5100,6 +5109,7 @@ fn texture_transform_follows_gltf_scale_rotate_translate() {
             rotation: std::f32::consts::FRAC_PI_2,
             scale: [1.0, 1.0],
             enabled: true,
+            tex_coord: 0,
         },
     );
     assert!(rotated[0].abs() < 1e-5);
@@ -5247,6 +5257,205 @@ fn vrm1_secondary_texture_transform_does_not_move_albedo() {
         secondary_model.material_texture_transforms[0]
             .metallic_roughness
             .enabled
+    );
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut secondary_renderer = PuppetRenderer::from_model_path(&secondary).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let secondary_frame =
+        secondary_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(secondary_frame.checksum(), omitted_frame.checksum());
+}
+
+fn fixture_texcoord_path(
+    name: &str,
+    write: fn(&std::path::Path) -> Result<(), String>,
+) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-texcoord-{name}.vrm"));
+    write(&path).unwrap();
+    path
+}
+
+#[test]
+fn tex_coord_selects_the_declared_uv_set() {
+    assert_eq!(select_tex_coord([0.25, 0.5], [0.75, 0.5], 0), [0.25, 0.5]);
+    assert_eq!(select_tex_coord([0.25, 0.5], [0.75, 0.5], 1), [0.75, 0.5]);
+    assert_eq!(select_tex_coord([0.25, 0.5], [0.75, 0.5], 2), [0.25, 0.5]);
+}
+
+#[test]
+fn vrm_texcoord_1_changes_the_frame() {
+    let omitted = fixture_texcoord_path("omitted", |path| {
+        write_demo_textured_vrm_texcoord_omitted(path)
+    });
+    let tex1 = fixture_texcoord_path("tex1", |path| write_demo_textured_vrm_texcoord(path));
+    let tex0 = fixture_texcoord_path("tex0", |path| write_demo_textured_vrm_texcoord_zero(path));
+    let missing = fixture_texcoord_path("missing", |path| {
+        write_demo_textured_vrm_texcoord_missing(path)
+    });
+    let override_coord = fixture_texcoord_path("override", |path| {
+        write_demo_textured_vrm_texcoord_override(path)
+    });
+    let leftover = fixture_texcoord_path("leftover", |path| {
+        write_demo_textured_vrm_texcoord_leftover(path)
+    });
+    let two = fixture_texcoord_path("two", |path| write_demo_textured_vrm_texcoord_two(path));
+    let omitted_model = load_model(&omitted).unwrap();
+    let tex1_model = load_model(&tex1).unwrap();
+    let tex0_model = load_model(&tex0).unwrap();
+    let missing_model = load_model(&missing).unwrap();
+    let override_model = load_model(&override_coord).unwrap();
+    assert_eq!(
+        omitted_model.material_texture_transforms[0]
+            .albedo
+            .tex_coord,
+        0
+    );
+    assert_eq!(
+        tex1_model.material_texture_transforms[0].albedo.tex_coord,
+        1
+    );
+    assert_eq!(
+        tex0_model.material_texture_transforms[0].albedo.tex_coord,
+        0
+    );
+    assert_eq!(
+        missing_model.material_texture_transforms[0]
+            .albedo
+            .tex_coord,
+        1
+    );
+    assert_eq!(
+        override_model.material_texture_transforms[0]
+            .albedo
+            .tex_coord,
+        1
+    );
+    assert_ne!(tex1_model.primitives[0].uvs, tex1_model.primitives[0].uvs1);
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut tex1_renderer = PuppetRenderer::from_model_path(&tex1).unwrap();
+    let mut tex0_renderer = PuppetRenderer::from_model_path(&tex0).unwrap();
+    let mut missing_renderer = PuppetRenderer::from_model_path(&missing).unwrap();
+    let mut override_renderer = PuppetRenderer::from_model_path(&override_coord).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut two_renderer = PuppetRenderer::from_model_path(&two).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let tex1_frame = tex1_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let tex0_frame = tex0_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let missing_frame =
+        missing_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let override_frame =
+        override_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let two_frame = two_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(tex1_frame.checksum(), omitted_frame.checksum());
+    assert_ne!(override_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(tex0_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(missing_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(two_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm1_texcoord_1_changes_the_frame() {
+    let omitted = fixture_texcoord_path("vrm1-omitted", |path| {
+        write_demo_textured_vrm1_texcoord_omitted(path)
+    });
+    let tex1 = fixture_texcoord_path("vrm1-tex1", |path| write_demo_textured_vrm1_texcoord(path));
+    let tex0 = fixture_texcoord_path("vrm1-tex0", |path| {
+        write_demo_textured_vrm1_texcoord_zero(path)
+    });
+    let missing = fixture_texcoord_path("vrm1-missing", |path| {
+        write_demo_textured_vrm1_texcoord_missing(path)
+    });
+    let override_coord = fixture_texcoord_path("vrm1-override", |path| {
+        write_demo_textured_vrm1_texcoord_override(path)
+    });
+    let leftover = fixture_texcoord_path("vrm1-leftover", |path| {
+        write_demo_textured_vrm1_texcoord_leftover(path)
+    });
+    let two = fixture_texcoord_path("vrm1-two", |path| {
+        write_demo_textured_vrm1_texcoord_two(path)
+    });
+    let tex1_model = load_model(&tex1).unwrap();
+    assert_eq!(
+        tex1_model.material_texture_transforms[0].albedo.tex_coord,
+        1
+    );
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut tex1_renderer = PuppetRenderer::from_model_path(&tex1).unwrap();
+    let mut tex0_renderer = PuppetRenderer::from_model_path(&tex0).unwrap();
+    let mut missing_renderer = PuppetRenderer::from_model_path(&missing).unwrap();
+    let mut override_renderer = PuppetRenderer::from_model_path(&override_coord).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut two_renderer = PuppetRenderer::from_model_path(&two).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let tex1_frame = tex1_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let tex0_frame = tex0_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let missing_frame =
+        missing_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let override_frame =
+        override_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_frame =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let two_frame = two_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(tex1_frame.checksum(), omitted_frame.checksum());
+    assert_ne!(override_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(tex0_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(missing_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(leftover_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(two_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm_secondary_texcoord_does_not_move_albedo() {
+    let omitted = fixture_texcoord_path("secondary-omitted", |path| {
+        write_demo_textured_vrm_texcoord_omitted(path)
+    });
+    let secondary = fixture_texcoord_path("secondary", |path| {
+        write_demo_textured_vrm_texcoord_secondary(path)
+    });
+    let secondary_model = load_model(&secondary).unwrap();
+    assert_eq!(
+        secondary_model.material_texture_transforms[0]
+            .albedo
+            .tex_coord,
+        0
+    );
+    assert_eq!(
+        secondary_model.material_texture_transforms[0]
+            .metallic_roughness
+            .tex_coord,
+        1
+    );
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut secondary_renderer = PuppetRenderer::from_model_path(&secondary).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let secondary_frame =
+        secondary_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(secondary_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm1_secondary_texcoord_does_not_move_albedo() {
+    let omitted = fixture_texcoord_path("vrm1-secondary-omitted", |path| {
+        write_demo_textured_vrm1_texcoord_omitted(path)
+    });
+    let secondary = fixture_texcoord_path("vrm1-secondary", |path| {
+        write_demo_textured_vrm1_texcoord_secondary(path)
+    });
+    let secondary_model = load_model(&secondary).unwrap();
+    assert_eq!(
+        secondary_model.material_texture_transforms[0]
+            .metallic_roughness
+            .tex_coord,
+        1
     );
     let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
     let mut secondary_renderer = PuppetRenderer::from_model_path(&secondary).unwrap();
