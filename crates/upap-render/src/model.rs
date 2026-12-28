@@ -3739,7 +3739,8 @@ pub fn camera_view_depth_from(position: Vec3, camera: ViewCamera) -> f32 {
 pub fn view_proj_matrix(width: u32, height: u32, camera: ViewCamera) -> Mat4 {
     let aspect = width as f32 / height.max(1) as f32;
     let near = if camera.is_third_person() { 0.1 } else { 0.01 };
-    let proj = Mat4::perspective_rh(45f32.to_radians(), aspect, near, 20.0);
+    let fov: f32 = if camera.is_third_person() { 45.0 } else { 70.0 };
+    let proj = Mat4::perspective_rh(fov.to_radians(), aspect, near, 20.0);
     let view = Mat4::look_at_rh(
         Vec3::from_array(camera.eye),
         Vec3::from_array(camera.target),
@@ -3785,9 +3786,12 @@ pub fn view_camera(
     if up.length_squared() < 1e-8 || forward.dot(up).abs() > 0.999 {
         up = Vec3::Y;
     }
+    // Look slightly downward so the remaining body stays inside the first-person view
+    // after Auto hides the head.
+    let target = eye + forward - up * 0.55;
     ViewCamera {
         eye: eye.to_array(),
-        target: (eye + forward).to_array(),
+        target: target.to_array(),
         up: up.to_array(),
     }
 }

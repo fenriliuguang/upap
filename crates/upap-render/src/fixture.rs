@@ -1096,7 +1096,7 @@ pub fn demo_textured_vrm_first_person_offset_leftover_glb() -> Vec<u8> {
 }
 
 pub fn demo_textured_vrm_first_person_offset_z_glb() -> Vec<u8> {
-    first_person_offset_glb(false, Some([0.0, 0.06, 0.25]), false)
+    first_person_offset_glb(false, Some([0.0, 0.06, 0.08]), false)
 }
 
 pub fn demo_textured_vrm1_first_person_offset_glb() -> Vec<u8> {
@@ -7528,15 +7528,7 @@ fn first_person_meshes_glb(
     };
     let back_png = first_person_back_png();
     let mut bin = Vec::new();
-    let face_z = if !vrm1
-        && face_flag
-            .map(|flag| flag.eq_ignore_ascii_case("both"))
-            .unwrap_or(false)
-    {
-        -0.18
-    } else {
-        0.18
-    };
+    let face_z = if !vrm1 && skinned { -0.18 } else { 0.18 };
     let front_pos: [[f32; 3]; 4] = [
         [-0.7, 0.9, face_z],
         [0.7, 0.9, face_z],
