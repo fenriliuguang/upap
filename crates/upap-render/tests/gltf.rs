@@ -4196,6 +4196,54 @@ fn vrm1_look_range_maps_and_bone_type_change_the_frame() {
 }
 
 #[test]
+fn vrm_look_range_maps_apply_on_adapter_snapshot() {
+    let mapped = fixture_look_range_path("adapter");
+    let mut renderer = PuppetRenderer::from_model_path(&mapped).unwrap();
+    let mut gaze = BTreeMap::new();
+    gaze.insert("LookX".into(), 1.0);
+    let mapped_looked = renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    let mut adapter = BTreeMap::new();
+    adapter.insert("LookX".into(), 1.0);
+    adapter.insert("LookLeft".into(), 0.0);
+    adapter.insert("LookRight".into(), 1.0);
+    adapter.insert("LookUp".into(), 0.0);
+    adapter.insert("LookDown".into(), 0.0);
+    let adapter_looked = renderer.render("vrm", &adapter, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    let mut linear = BTreeMap::new();
+    linear.insert("LookRight".into(), 1.0);
+    let linear_looked = renderer.render("vrm", &linear, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    assert_eq!(adapter_looked.checksum(), mapped_looked.checksum());
+    assert_ne!(linear_looked.checksum(), mapped_looked.checksum());
+}
+
+#[test]
+fn vrm1_look_range_maps_apply_on_adapter_snapshot() {
+    let mapped = fixture_vrm1_look_range_path("adapter");
+    let mut renderer = PuppetRenderer::from_model_path(&mapped).unwrap();
+    let mut gaze = BTreeMap::new();
+    gaze.insert("LookX".into(), 1.0);
+    let mapped_looked = renderer.render("vrm", &gaze, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    let mut adapter = BTreeMap::new();
+    adapter.insert("LookX".into(), 1.0);
+    adapter.insert("lookLeft".into(), 0.0);
+    adapter.insert("lookRight".into(), 1.0);
+    adapter.insert("lookUp".into(), 0.0);
+    adapter.insert("lookDown".into(), 0.0);
+    let adapter_looked = renderer.render("vrm", &adapter, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    let mut linear = BTreeMap::new();
+    linear.insert("lookRight".into(), 1.0);
+    let linear_looked = renderer.render("vrm", &linear, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+    assert_eq!(adapter_looked.checksum(), mapped_looked.checksum());
+    assert_ne!(linear_looked.checksum(), mapped_looked.checksum());
+}
+
+#[test]
 fn wgpu_backend_is_preferred_when_an_adapter_exists() {
     let path = fixture_path("wgpu");
     let renderer = PuppetRenderer::from_model_path(&path).unwrap();

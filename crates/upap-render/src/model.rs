@@ -5659,7 +5659,9 @@ fn expand_look_native(native: &BTreeMap<String, f32>, model: &ModelAsset) -> BTr
         return expanded;
     }
     let maps = resolved_look_range_maps(model);
-    insert_look_weight(
+    let overwrite_x = lookup_native(native, "LookX").is_some();
+    let overwrite_y = lookup_native(native, "LookY").is_some();
+    write_look_weight(
         &mut expanded,
         "LookLeft",
         if gaze_x < 0.0 {
@@ -5667,8 +5669,9 @@ fn expand_look_native(native: &BTreeMap<String, f32>, model: &ModelAsset) -> BTr
         } else {
             0.0
         },
+        overwrite_x,
     );
-    insert_look_weight(
+    write_look_weight(
         &mut expanded,
         "LookRight",
         if gaze_x > 0.0 {
@@ -5676,8 +5679,9 @@ fn expand_look_native(native: &BTreeMap<String, f32>, model: &ModelAsset) -> BTr
         } else {
             0.0
         },
+        overwrite_x,
     );
-    insert_look_weight(
+    write_look_weight(
         &mut expanded,
         "LookUp",
         if gaze_y < 0.0 {
@@ -5685,8 +5689,9 @@ fn expand_look_native(native: &BTreeMap<String, f32>, model: &ModelAsset) -> BTr
         } else {
             0.0
         },
+        overwrite_y,
     );
-    insert_look_weight(
+    write_look_weight(
         &mut expanded,
         "LookDown",
         if gaze_y > 0.0 {
@@ -5694,11 +5699,31 @@ fn expand_look_native(native: &BTreeMap<String, f32>, model: &ModelAsset) -> BTr
         } else {
             0.0
         },
+        overwrite_y,
     );
     expanded
 }
 
-fn insert_look_weight(native: &mut BTreeMap<String, f32>, name: &str, weight: f32) {
+fn write_look_weight(native: &mut BTreeMap<String, f32>, name: &str, weight: f32, overwrite: bool) {
+    if overwrite {
+        let aliases = vrm_aliases(name);
+        let keys: Vec<String> = native
+            .keys()
+            .filter(|key| {
+                key.eq_ignore_ascii_case(name)
+                    || aliases.iter().any(|alias| key.eq_ignore_ascii_case(alias))
+            })
+            .cloned()
+            .collect();
+        if keys.is_empty() {
+            native.insert(name.to_string(), weight);
+        } else {
+            for key in keys {
+                native.insert(key, weight);
+            }
+        }
+        return;
+    }
     if lookup_native(native, name).is_none() {
         native.insert(name.to_string(), weight);
     }
