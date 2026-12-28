@@ -1,3 +1,4 @@
+use crate::constraint::{constraint_rig, ConstraintRig};
 use crate::spring::{expand_vrm0_chains, spring_rig, SpringRig, SpringSim};
 use glam::{Mat4, Vec2, Vec3};
 use serde_json::Value;
@@ -683,6 +684,7 @@ pub struct ModelAsset {
     pub material_rim_shapes: Vec<MaterialRimShape>,
     pub first_person: FirstPersonRig,
     pub springs: SpringRig,
+    pub constraints: ConstraintRig,
 }
 
 #[derive(Debug, Clone)]
@@ -805,6 +807,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
     let first_person = first_person_rig(&document, &head);
     let mut springs = spring_rig(&document);
     expand_vrm0_chains(&mut springs, &nodes);
+    let constraints = constraint_rig(&document);
     for node in scene.nodes() {
         visit_node(node, &buffers, &skins, &mut primitives)?;
     }
@@ -854,6 +857,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
         material_rim_shapes: material_rim_shapes(&document),
         first_person,
         springs,
+        constraints,
     })
     .map(|mut model| {
         enable_textured_matcaps(&mut model);
@@ -901,6 +905,7 @@ pub fn deform_model(
         &model.head,
         [yaw, pitch, roll],
         &model.springs,
+        &model.constraints,
         time,
     );
     let rotation = if model.head.head.is_some() || model.head.neck.is_some() {

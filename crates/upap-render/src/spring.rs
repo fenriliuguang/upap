@@ -103,9 +103,10 @@ impl SpringSim {
         head: &HeadRig,
         angles: [f32; 3],
         rig: &SpringRig,
+        constraints: &crate::constraint::ConstraintRig,
         time: f32,
     ) -> Vec<Mat4> {
-        let mut locals = rest_locals(nodes, head, angles);
+        let mut locals = crate::constraint::posed_locals(nodes, head, angles, constraints);
         let mut globals = globals_from_locals(nodes, &locals);
         if rig.chains.is_empty() {
             self.last_time = Some(time);
@@ -149,9 +150,15 @@ impl SpringSim {
             &model.head,
             [0.0, 0.0, 0.0],
             &model.springs,
+            &model.constraints,
             time,
         );
-        let mut locals = rest_locals(&model.nodes, &model.head, [0.0, 0.0, 0.0]);
+        let mut locals = crate::constraint::posed_locals(
+            &model.nodes,
+            &model.head,
+            [0.0, 0.0, 0.0],
+            &model.constraints,
+        );
         if !model.springs.chains.is_empty() {
             self.apply_rotations(&model.nodes, &mut locals, &model.springs);
         }
@@ -174,6 +181,7 @@ impl SpringSim {
             &model.head,
             [0.0, 0.0, 0.0],
             &model.springs,
+            &model.constraints,
             time,
         );
         let mut tails = Vec::new();
@@ -492,7 +500,7 @@ fn collect_vrm1_springs(spring: &Value, rig: &mut SpringRig) {
     }
 }
 
-fn rest_locals(nodes: &[NodePose], head: &HeadRig, angles: [f32; 3]) -> Vec<Mat4> {
+pub(crate) fn rest_locals(nodes: &[NodePose], head: &HeadRig, angles: [f32; 3]) -> Vec<Mat4> {
     nodes
         .iter()
         .enumerate()
@@ -525,7 +533,7 @@ fn head_local_rotation(head: &HeadRig, index: usize, angles: [f32; 3]) -> Mat4 {
         * Mat4::from_rotation_y(share_yaw.to_radians() * 0.7)
 }
 
-fn globals_from_locals(nodes: &[NodePose], locals: &[Mat4]) -> Vec<Mat4> {
+pub(crate) fn globals_from_locals(nodes: &[NodePose], locals: &[Mat4]) -> Vec<Mat4> {
     let mut globals = vec![Mat4::IDENTITY; nodes.len()];
     let mut roots = nodes
         .iter()

@@ -7762,6 +7762,250 @@ pub fn write_demo_textured_vrm1_spring_head(path: impl AsRef<Path>) -> Result<()
     std::fs::write(path, demo_textured_vrm1_spring_head_glb()).map_err(|err| err.to_string())
 }
 
+pub fn demo_textured_vrm1_constraint_rotation_glb() -> Vec<u8> {
+    constraint_glb(ConstraintFixture::Rotation)
+}
+
+pub fn demo_textured_vrm1_constraint_rotation_zero_glb() -> Vec<u8> {
+    constraint_glb(ConstraintFixture::RotationZero)
+}
+
+pub fn demo_textured_vrm1_constraint_roll_glb() -> Vec<u8> {
+    constraint_glb(ConstraintFixture::Roll)
+}
+
+pub fn demo_textured_vrm1_constraint_aim_glb() -> Vec<u8> {
+    constraint_glb(ConstraintFixture::Aim)
+}
+
+pub fn demo_textured_vrm1_constraint_omitted_glb() -> Vec<u8> {
+    constraint_glb(ConstraintFixture::Omitted)
+}
+
+pub fn demo_textured_vrm_constraint_leftover_glb() -> Vec<u8> {
+    constraint_glb(ConstraintFixture::Vrm0Leftover)
+}
+
+pub fn write_demo_textured_vrm1_constraint_rotation(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_constraint_rotation_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_constraint_rotation_zero(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_constraint_rotation_zero_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_constraint_roll(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_constraint_roll_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_constraint_aim(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_constraint_aim_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_constraint_omitted(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_constraint_omitted_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_constraint_leftover(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_constraint_leftover_glb()).map_err(|err| err.to_string())
+}
+
+#[derive(Clone, Copy)]
+enum ConstraintFixture {
+    Rotation,
+    RotationZero,
+    Roll,
+    Aim,
+    Omitted,
+    Vrm0Leftover,
+}
+
+fn constraint_glb(kind: ConstraintFixture) -> Vec<u8> {
+    let face_png = spring_face_png();
+    let patch_png = spring_hair_png();
+    let mut bin = Vec::new();
+    let face_pos: [[f32; 3]; 4] = [
+        [-0.55, 0.85, 0.0],
+        [0.55, 0.85, 0.0],
+        [-0.55, -0.85, 0.0],
+        [0.55, -0.85, 0.0],
+    ];
+    let patch_pos: [[f32; 3]; 4] = [
+        [0.22, 0.18, 0.12],
+        [0.78, 0.18, 0.12],
+        [0.22, -0.18, 0.12],
+        [0.78, -0.18, 0.12],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+
+    let face_pos_offset = push_f32s(&mut bin, face_pos.iter().flatten().copied());
+    let patch_pos_offset = push_f32s(&mut bin, patch_pos.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    pad4(&mut bin);
+    let face_png_offset = bin.len();
+    bin.extend_from_slice(&face_png);
+    pad4(&mut bin);
+    let patch_png_offset = bin.len();
+    bin.extend_from_slice(&patch_png);
+    pad4(&mut bin);
+
+    let mut constrained = json!({
+        "name": "Constrained",
+        "children": [5]
+    });
+    match kind {
+        ConstraintFixture::Rotation => {
+            constrained["extensions"] = json!({
+                "VRMC_node_constraint": {
+                    "specVersion": "1.0",
+                    "constraint": { "rotation": { "source": 1, "weight": 1.0 } }
+                }
+            });
+        }
+        ConstraintFixture::RotationZero => {
+            constrained["extensions"] = json!({
+                "VRMC_node_constraint": {
+                    "specVersion": "1.0",
+                    "constraint": { "rotation": { "source": 1, "weight": 0.0 } }
+                }
+            });
+        }
+        ConstraintFixture::Roll => {
+            constrained["extensions"] = json!({
+                "VRMC_node_constraint": {
+                    "specVersion": "1.0",
+                    "constraint": { "roll": { "source": 1, "rollAxis": "Z", "weight": 1.0 } }
+                }
+            });
+        }
+        ConstraintFixture::Aim => {
+            constrained["extensions"] = json!({
+                "VRMC_node_constraint": {
+                    "specVersion": "1.0",
+                    "constraint": { "aim": { "source": 2, "aimAxis": "PositiveX", "weight": 1.0 } }
+                }
+            });
+        }
+        ConstraintFixture::Omitted => {}
+        ConstraintFixture::Vrm0Leftover => {
+            constrained["extensions"] = json!({
+                "VRMC_node_constraint": {
+                    "specVersion": "1.0",
+                    "constraint": { "rotation": { "source": 1, "weight": 1.0 } }
+                }
+            });
+        }
+    }
+
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-constraint" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [
+            { "name": "Root", "children": [1, 3, 4] },
+            { "name": "Head", "children": [2] },
+            { "name": "AimSource", "translation": [0.42, 0.28, 0.0] },
+            constrained,
+            { "mesh": 0, "name": "Face" },
+            { "mesh": 1, "name": "Patch" }
+        ],
+        "meshes": [
+            {
+                "name": "Face",
+                "primitives": [{
+                    "attributes": { "POSITION": 0, "NORMAL": 2, "TEXCOORD_0": 3 },
+                    "indices": 4,
+                    "material": 0
+                }]
+            },
+            {
+                "name": "Patch",
+                "primitives": [{
+                    "attributes": { "POSITION": 1, "NORMAL": 2, "TEXCOORD_0": 3 },
+                    "indices": 4,
+                    "material": 1
+                }]
+            }
+        ],
+        "materials": [
+            {
+                "name": "FaceMat",
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 0 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            },
+            {
+                "name": "PatchMat",
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                    "baseColorTexture": { "index": 1 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0
+                }
+            }
+        ],
+        "textures": [{ "source": 0 }, { "source": 1 }],
+        "images": [
+            { "mimeType": "image/png", "bufferView": 5 },
+            { "mimeType": "image/png", "bufferView": 6 }
+        ],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "max": [0.55, 0.85, 0.0], "min": [-0.55, -0.85, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "max": [0.78, 0.18, 0.12], "min": [0.22, -0.18, 0.12] },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR" }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": face_pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": patch_pos_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 },
+            { "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 },
+            { "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 },
+            { "buffer": 0, "byteOffset": face_png_offset, "byteLength": face_png.len() },
+            { "buffer": 0, "byteOffset": patch_png_offset, "byteLength": patch_png.len() }
+        ],
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+
+    if matches!(kind, ConstraintFixture::Vrm0Leftover) {
+        json["extensionsUsed"] = json!(["VRM", "VRMC_node_constraint"]);
+        json["extensions"] = json!({
+            "VRM": {
+                "exporterVersion": "upap",
+                "meta": { "title": "ConstraintFixture" },
+                "humanoid": { "humanBones": [{ "bone": "head", "node": 1 }] }
+            }
+        });
+    } else {
+        json["extensionsUsed"] = json!(if matches!(kind, ConstraintFixture::Omitted) {
+            vec!["VRMC_vrm"]
+        } else {
+            vec!["VRMC_vrm", "VRMC_node_constraint"]
+        });
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "ConstraintFixture" },
+                "humanoid": { "humanBones": { "head": { "node": 1 } } }
+            }
+        });
+    }
+
+    pack_glb(&json.to_string(), &bin)
+}
+
 #[derive(Clone, Copy)]
 enum SpringFixture {
     Gravity,
