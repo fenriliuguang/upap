@@ -2,9 +2,10 @@ use crate::model::{
     animate_uv, apply_direct_light_color, blend_is_transparent, cutoff_discards, gi_lighting,
     light_color_attenuation, light_direction, light_view_proj, mtoon_shading, ordered_pass_meshes,
     outline_lighting_mix, outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor,
-    rim_lighting_mix, triangle_culled, triangle_front_facing, vrm0_mtoon_shading,
+    rim_lighting_mix, triangle_culled, triangle_front_facing, view_proj_matrix, vrm0_mtoon_shading,
     vrm0_receive_shadow_rate, vrm0_shading_grade_factor, DrawMesh, MaterialBlend, MaterialCutoff,
-    MaterialLightColorAttenuation, ModelAsset, TextureImage, SHADOW_BIAS, SHADOW_MAP_SIZE,
+    MaterialLightColorAttenuation, ModelAsset, TextureImage, ViewCamera, SHADOW_BIAS,
+    SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use glam::{Vec3, Vec4};
@@ -15,12 +16,13 @@ pub fn render_meshes(
     width: u32,
     height: u32,
     time: f32,
+    view_camera: ViewCamera,
 ) -> Frame {
     let mut frame = Frame::new(width, height, rgb(16, 16, 24));
     let mut depth = vec![f32::INFINITY; (width * height) as usize];
-    let view_proj = view_proj(width, height);
+    let view_proj = view_proj_matrix(width, height, view_camera);
     let light = light_direction();
-    let camera = Vec3::new(0.0, 0.12, 2.6);
+    let camera = Vec3::from_array(view_camera.eye);
     let light_vp = light_view_proj(meshes);
     let shadow_map = build_shadow_map(meshes, textures, light_vp, time);
     let outlines = outline_meshes(meshes);
@@ -176,8 +178,9 @@ pub fn render_model_cpu(
     width: u32,
     height: u32,
     time: f32,
+    camera: ViewCamera,
 ) -> Frame {
-    render_meshes(meshes, &model.textures, width, height, time)
+    render_meshes(meshes, &model.textures, width, height, time, camera)
 }
 
 struct RasterCtx<'a> {
@@ -883,13 +886,6 @@ fn sample_receive_shadow(
         vrm0_receive_shadow_rate(receive_shadow.factor(), texture_r)
     };
     receive_shadow_factor(rate, true, lit / 9.0, receive_shadow.vrm1)
-}
-
-fn view_proj(width: u32, height: u32) -> glam::Mat4 {
-    let aspect = width as f32 / height.max(1) as f32;
-    let proj = glam::Mat4::perspective_rh(45f32.to_radians(), aspect, 0.1, 20.0);
-    let view = glam::Mat4::look_at_rh(Vec3::new(0.0, 0.12, 2.6), Vec3::ZERO, Vec3::Y);
-    proj * view
 }
 
 fn project(view_proj: glam::Mat4, position: [f32; 3], width: u32, height: u32) -> Vec3 {

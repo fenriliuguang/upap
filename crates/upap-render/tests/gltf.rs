@@ -20,7 +20,9 @@ use upap_render::{
     write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
     write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_first_person,
     write_demo_textured_vrm1_first_person_auto, write_demo_textured_vrm1_first_person_first_only,
-    write_demo_textured_vrm1_first_person_leftover,
+    write_demo_textured_vrm1_first_person_leftover, write_demo_textured_vrm1_first_person_offset,
+    write_demo_textured_vrm1_first_person_offset_leftover,
+    write_demo_textured_vrm1_first_person_offset_omitted,
     write_demo_textured_vrm1_first_person_third_only, write_demo_textured_vrm1_gi,
     write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
@@ -73,8 +75,12 @@ use upap_render::{
     write_demo_textured_vrm_emission, write_demo_textured_vrm_emission_multiply,
     write_demo_textured_vrm_emission_multiply_zero, write_demo_textured_vrm_first_person,
     write_demo_textured_vrm_first_person_auto, write_demo_textured_vrm_first_person_first_only,
-    write_demo_textured_vrm_first_person_third_only, write_demo_textured_vrm_gi,
-    write_demo_textured_vrm_gi_full, write_demo_textured_vrm_light_color_attenuation,
+    write_demo_textured_vrm_first_person_offset,
+    write_demo_textured_vrm_first_person_offset_leftover,
+    write_demo_textured_vrm_first_person_offset_omitted,
+    write_demo_textured_vrm_first_person_offset_z, write_demo_textured_vrm_first_person_third_only,
+    write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full,
+    write_demo_textured_vrm_light_color_attenuation,
     write_demo_textured_vrm_light_color_attenuation_full,
     write_demo_textured_vrm_light_color_attenuation_zero, write_demo_textured_vrm_look,
     write_demo_textured_vrm_look_range, write_demo_textured_vrm_look_range_leftover,
@@ -806,6 +812,61 @@ fn fixture_vrm1_first_person_auto_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-first-person-auto-{name}.vrm"
     ));
     write_demo_textured_vrm1_first_person_auto(&path).unwrap();
+    path
+}
+
+fn fixture_first_person_offset_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-first-person-offset-{name}.vrm"));
+    write_demo_textured_vrm_first_person_offset(&path).unwrap();
+    path
+}
+
+fn fixture_first_person_offset_omitted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-first-person-offset-omitted-{name}.vrm"
+    ));
+    write_demo_textured_vrm_first_person_offset_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_first_person_offset_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-first-person-offset-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm_first_person_offset_leftover(&path).unwrap();
+    path
+}
+
+fn fixture_first_person_offset_z_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-first-person-offset-z-{name}.vrm"
+    ));
+    write_demo_textured_vrm_first_person_offset_z(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_first_person_offset_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-first-person-offset-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_first_person_offset(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_first_person_offset_omitted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-first-person-offset-omitted-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_first_person_offset_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_first_person_offset_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-first-person-offset-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_first_person_offset_leftover(&path).unwrap();
     path
 }
 
@@ -2351,6 +2412,17 @@ fn frame_center_rgb(frame: &upap_render::Frame) -> (u32, u32, u32) {
     ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff)
 }
 
+fn frame_has_model_pixels(frame: &upap_render::Frame) -> bool {
+    // CPU mesh clear is 0x00101018. wgpu writes the same linear clear into an
+    // sRGB target, which reads back as 0x00474756.
+    const CPU_CLEAR: u32 = 0x0010_1018;
+    const WGPU_CLEAR: u32 = 0x0047_4756;
+    frame
+        .pixels
+        .iter()
+        .any(|pixel| *pixel != CPU_CLEAR && *pixel != WGPU_CLEAR)
+}
+
 #[test]
 fn vrm_blend_zwrite_casts_shadow() {
     let transparent = fixture_blend_shadow_transparent_path("draw");
@@ -2727,6 +2799,125 @@ fn vrm1_first_person_uses_node_annotations() {
     assert_eq!(omitted_first.checksum(), leftover_first.checksum());
     assert_ne!(omitted_first.checksum(), third_first.checksum());
     assert_ne!(omitted_first.checksum(), auto_first.checksum());
+}
+
+#[test]
+fn vrm_first_person_offset_changes_the_first_person_frame() {
+    let mapped = fixture_first_person_offset_path("draw");
+    let omitted = fixture_first_person_offset_omitted_path("draw");
+    let leftover = fixture_first_person_offset_leftover_path("draw");
+    let z_offset = fixture_first_person_offset_z_path("draw");
+    let mapped_model = load_model(&mapped).unwrap();
+    let omitted_model = load_model(&omitted).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    let z_model = load_model(&z_offset).unwrap();
+    assert!(mapped_model.first_person.offset_declared);
+    assert!((mapped_model.first_person.offset[0] - 0.45).abs() < 1e-5);
+    assert!(z_model.first_person.offset_declared);
+    assert!((z_model.first_person.offset[2] + 0.08).abs() < 1e-5);
+    assert!(!omitted_model.first_person.offset_declared);
+    assert_eq!(
+        omitted_model.first_person.offset,
+        upap_render::DEFAULT_FIRST_PERSON_OFFSET
+    );
+    assert!(!leftover_model.first_person.offset_declared);
+    assert_eq!(mapped_model.first_person.bone, Some(1));
+
+    let mut mapped_renderer = PuppetRenderer::from_model_path(&mapped).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut z_renderer = PuppetRenderer::from_model_path(&z_offset).unwrap();
+    let mapped_third =
+        mapped_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_third =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    mapped_renderer.set_view(ViewMode::FirstPerson);
+    omitted_renderer.set_view(ViewMode::FirstPerson);
+    leftover_renderer.set_view(ViewMode::FirstPerson);
+    z_renderer.set_view(ViewMode::FirstPerson);
+    let mapped_first =
+        mapped_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_first =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_first =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let z_first = z_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(mapped_third.checksum(), omitted_third.checksum());
+    assert_ne!(mapped_first.checksum(), omitted_first.checksum());
+    assert_ne!(omitted_first.checksum(), omitted_third.checksum());
+    assert_eq!(leftover_first.checksum(), omitted_first.checksum());
+    assert_ne!(z_first.checksum(), omitted_first.checksum());
+    assert!(
+        frame_has_model_pixels(&omitted_first),
+        "VRM 0.x first-person playback should see the -Z facing mesh"
+    );
+    assert!(
+        frame_has_model_pixels(&z_first),
+        "VRM 0.x non-zero Z offset should still see the mesh"
+    );
+
+    let auto = fixture_first_person_auto_path("body");
+    let mut auto_renderer = PuppetRenderer::from_model_path(&auto).unwrap();
+    auto_renderer.set_view(ViewMode::FirstPerson);
+    let auto_first = auto_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert!(
+        frame_has_model_pixels(&auto_first),
+        "VRM 0.x first-person Auto should still see the remaining body"
+    );
+}
+
+#[test]
+fn vrm1_first_person_offset_uses_look_at_origin() {
+    let mapped = fixture_vrm1_first_person_offset_path("draw");
+    let omitted = fixture_vrm1_first_person_offset_omitted_path("draw");
+    let leftover = fixture_vrm1_first_person_offset_leftover_path("draw");
+    let mapped_model = load_model(&mapped).unwrap();
+    let omitted_model = load_model(&omitted).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    assert!(mapped_model.first_person.vrm1);
+    assert!(mapped_model.look_at.offset_declared);
+    assert!((mapped_model.look_at.offset_from_head[0] - 0.45).abs() < 1e-5);
+    assert!(!omitted_model.look_at.offset_declared);
+    assert_eq!(
+        omitted_model.look_at.offset_from_head,
+        upap_render::DEFAULT_FIRST_PERSON_OFFSET
+    );
+    assert!(!leftover_model.look_at.offset_declared);
+    assert_eq!(mapped_model.first_person.bone, Some(1));
+
+    let mut mapped_renderer = PuppetRenderer::from_model_path(&mapped).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mapped_third =
+        mapped_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_third =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    mapped_renderer.set_view(ViewMode::FirstPerson);
+    omitted_renderer.set_view(ViewMode::FirstPerson);
+    leftover_renderer.set_view(ViewMode::FirstPerson);
+    let mapped_first =
+        mapped_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_first =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let leftover_first =
+        leftover_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(mapped_third.checksum(), omitted_third.checksum());
+    assert_ne!(mapped_first.checksum(), omitted_first.checksum());
+    assert_ne!(omitted_first.checksum(), omitted_third.checksum());
+    assert_eq!(leftover_first.checksum(), omitted_first.checksum());
+    assert!(
+        frame_has_model_pixels(&omitted_first),
+        "VRM 1.0 first-person playback should see the +Z facing mesh"
+    );
+
+    let auto = fixture_vrm1_first_person_auto_path("body");
+    let mut auto_renderer = PuppetRenderer::from_model_path(&auto).unwrap();
+    auto_renderer.set_view(ViewMode::FirstPerson);
+    let auto_first = auto_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert!(
+        frame_has_model_pixels(&auto_first),
+        "VRM 1.0 first-person Auto should still see the remaining body"
+    );
 }
 
 #[test]

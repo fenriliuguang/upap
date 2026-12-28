@@ -321,13 +321,56 @@ pub enum ViewMode {
     FirstPerson,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct FirstPersonRig {
     pub bone: Option<usize>,
     pub flags_by_mesh: BTreeMap<usize, FirstPersonFlag>,
     pub flags_by_node: BTreeMap<usize, FirstPersonFlag>,
     pub vrm1: bool,
     pub declared: bool,
+    pub offset: [f32; 3],
+    pub offset_declared: bool,
+}
+
+impl Default for FirstPersonRig {
+    fn default() -> Self {
+        Self {
+            bone: None,
+            flags_by_mesh: BTreeMap::new(),
+            flags_by_node: BTreeMap::new(),
+            vrm1: false,
+            declared: false,
+            offset: DEFAULT_FIRST_PERSON_OFFSET,
+            offset_declared: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ViewCamera {
+    pub eye: [f32; 3],
+    pub target: [f32; 3],
+    pub up: [f32; 3],
+}
+
+impl ViewCamera {
+    pub fn third_person() -> Self {
+        Self {
+            eye: CAMERA_POS,
+            target: [0.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+        }
+    }
+
+    pub fn is_third_person(self) -> bool {
+        self == Self::third_person()
+    }
+}
+
+impl Default for ViewCamera {
+    fn default() -> Self {
+        Self::third_person()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -693,6 +736,7 @@ pub struct LookAtRig {
     pub vertical_down: LookAtRangeMap,
     pub vertical_up: LookAtRangeMap,
     pub offset_from_head: [f32; 3],
+    pub offset_declared: bool,
 }
 
 impl Default for LookAtRig {
@@ -708,7 +752,8 @@ impl Default for LookAtRig {
             horizontal_outer: LookAtRangeMap::bone_default(),
             vertical_down: LookAtRangeMap::bone_default(),
             vertical_up: LookAtRangeMap::bone_default(),
-            offset_from_head: [0.0, 0.06, 0.0],
+            offset_from_head: DEFAULT_FIRST_PERSON_OFFSET,
+            offset_declared: false,
         }
     }
 }
@@ -872,7 +917,7 @@ pub fn load_model(path: impl AsRef<Path>) -> Result<ModelAsset, String> {
     let mut look_at = look_at_rig(&document);
     look_at.origins = node_origins(&rest_globals);
     let head = head_rig(&document);
-    let first_person = first_person_rig(&document, &head);
+    let first_person = first_person_rig(&document, &head, &look_at);
     let mut springs = spring_rig(&document);
     expand_vrm0_chains(&mut springs, &nodes);
     let constraints = constraint_rig(&document);
@@ -943,7 +988,7 @@ pub fn deform_model(
     time: f32,
     view: ViewMode,
     springs: &mut SpringSim,
-) -> Vec<DrawMesh> {
+) -> (Vec<DrawMesh>, ViewCamera) {
     let native = expand_look_native(native, model);
     let native = apply_expression_controls(model, &native);
     let weights = morph_weights(model, &native);
@@ -989,7 +1034,8 @@ pub fn deform_model(
     let gaze_y = lookup_native(&native, "LookY").unwrap_or(0.0);
     let posed_origins = node_origins(&posed);
     let look_maps = resolved_look_range_maps(model);
-    model
+    let camera = view_camera(model, view, &posed, center, scale, rotation);
+    let meshes = model
         .primitives
         .iter()
         .enumerate()
@@ -1195,6 +1241,7 @@ pub fn deform_model(
                         outline_width_spec.mode,
                         outline_scaled_max_distance,
                         pos,
+                        camera,
                     ),
                 });
             }
@@ -1225,7 +1272,8 @@ pub fn deform_model(
                 render_queue,
             })
         })
-        .collect()
+        .collect();
+    (meshes, camera)
 }
 
 fn visit_node(
@@ -3674,11 +3722,90 @@ fn fitted_outline_width(width: MaterialOutlineWidth, fit_scale: f32) -> f32 {
 }
 
 pub const CAMERA_POS: [f32; 3] = [0.0, 0.12, 2.6];
+pub const DEFAULT_FIRST_PERSON_OFFSET: [f32; 3] = [0.0, 0.06, 0.0];
 
 pub fn camera_view_depth(position: Vec3) -> f32 {
-    let camera = Vec3::from_array(CAMERA_POS);
-    let view = Mat4::look_at_rh(camera, Vec3::ZERO, Vec3::Y);
+    camera_view_depth_from(position, ViewCamera::third_person())
+}
+
+pub fn camera_view_depth_from(position: Vec3, camera: ViewCamera) -> f32 {
+    let eye = Vec3::from_array(camera.eye);
+    let target = Vec3::from_array(camera.target);
+    let up = Vec3::from_array(camera.up);
+    let view = Mat4::look_at_rh(eye, target, up);
     (-view.transform_point3(position).z).max(1e-5)
+}
+
+pub fn view_proj_matrix(width: u32, height: u32, camera: ViewCamera) -> Mat4 {
+    let aspect = width as f32 / height.max(1) as f32;
+    let near = if camera.is_third_person() { 0.1 } else { 0.01 };
+    let fov: f32 = if camera.is_third_person() { 45.0 } else { 70.0 };
+    let proj = Mat4::perspective_rh(fov.to_radians(), aspect, near, 20.0);
+    let view = Mat4::look_at_rh(
+        Vec3::from_array(camera.eye),
+        Vec3::from_array(camera.target),
+        Vec3::from_array(camera.up),
+    );
+    proj * view
+}
+
+pub fn view_camera(
+    model: &ModelAsset,
+    view: ViewMode,
+    posed: &[Mat4],
+    center: Vec3,
+    scale: f32,
+    rotation: Mat4,
+) -> ViewCamera {
+    if view != ViewMode::FirstPerson {
+        return ViewCamera::third_person();
+    }
+    let Some(bone) = model.first_person.bone.or(model.head.head) else {
+        return ViewCamera::third_person();
+    };
+    let Some(global) = posed.get(bone).copied() else {
+        return ViewCamera::third_person();
+    };
+    let offset = Vec3::from_array(resolved_first_person_offset(model));
+    let mut eye = global.transform_point3(offset);
+    // VRM 0.x faces -Z in glTF. VRM 1.0 faces +Z.
+    let local_forward = if model.first_person.vrm1 {
+        Vec3::Z
+    } else {
+        Vec3::NEG_Z
+    };
+    let mut forward = global.transform_vector3(local_forward);
+    let mut up = global.transform_vector3(Vec3::Y);
+    eye = (eye - center) * scale;
+    eye = rotation.transform_point3(eye);
+    forward = rotation.transform_vector3(forward).normalize_or_zero();
+    up = rotation.transform_vector3(up).normalize_or_zero();
+    if forward.length_squared() < 1e-8 {
+        forward = local_forward;
+    }
+    if up.length_squared() < 1e-8 || forward.dot(up).abs() > 0.999 {
+        up = Vec3::Y;
+    }
+    // Look slightly downward so the remaining body stays inside the first-person view
+    // after Auto hides the head.
+    let target = eye + forward - up * 0.55;
+    ViewCamera {
+        eye: eye.to_array(),
+        target: target.to_array(),
+        up: up.to_array(),
+    }
+}
+
+fn resolved_first_person_offset(model: &ModelAsset) -> [f32; 3] {
+    if model.first_person.vrm1 {
+        model.look_at.offset_from_head
+    } else {
+        model.first_person.offset
+    }
+}
+
+fn vrm0_offset_to_gltf(offset: [f32; 3]) -> [f32; 3] {
+    [offset[0], offset[1], -offset[2]]
 }
 
 pub fn outline_scaled_max_distance_scale(depth: f32, max_distance: f32, enabled: bool) -> f32 {
@@ -3694,13 +3821,14 @@ fn scaled_outline_width(
     mode: OutlineWidthMode,
     max_distance: MaterialOutlineScaledMaxDistance,
     position: Vec3,
+    camera: ViewCamera,
 ) -> f32 {
     if mode != OutlineWidthMode::Screen {
         return width;
     }
     width
         * outline_scaled_max_distance_scale(
-            camera_view_depth(position),
+            camera_view_depth_from(position, camera),
             max_distance.distance,
             max_distance.enabled,
         )
@@ -5935,7 +6063,9 @@ fn collect_vrm0_look_at(vrm: &Value, rig: &mut LookAtRig) {
         rig.vertical_up = up;
     }
     if let Some(offset) = first_person.get("firstPersonBoneOffset") {
-        rig.offset_from_head = vec3_from_value(offset).unwrap_or(rig.offset_from_head);
+        rig.offset_from_head =
+            vrm0_offset_to_gltf(vec3_from_value(offset).unwrap_or(rig.offset_from_head));
+        rig.offset_declared = true;
     }
 }
 
@@ -5968,6 +6098,7 @@ fn collect_vrm1_look_at(vrm: &Value, rig: &mut LookAtRig) {
     }
     if let Some(offset) = look_at.get("offsetFromHeadBone") {
         rig.offset_from_head = vec3_from_value(offset).unwrap_or(rig.offset_from_head);
+        rig.offset_declared = true;
     }
 }
 
@@ -6449,7 +6580,11 @@ pub fn first_person_flag(model: &ModelAsset, primitive: &MeshPrimitive) -> First
     }
 }
 
-fn first_person_rig(document: &gltf::Document, head: &HeadRig) -> FirstPersonRig {
+fn first_person_rig(
+    document: &gltf::Document,
+    head: &HeadRig,
+    look_at: &LookAtRig,
+) -> FirstPersonRig {
     let mut rig = FirstPersonRig {
         bone: head.head,
         ..FirstPersonRig::default()
@@ -6459,6 +6594,10 @@ fn first_person_rig(document: &gltf::Document, head: &HeadRig) -> FirstPersonRig
     };
     if let Some(vrm) = extensions.get("VRMC_vrm") {
         rig.vrm1 = true;
+        // VRM 1.0 stores the first-person / look-at origin on lookAt.offsetFromHeadBone.
+        // Leftover VRM 0.x firstPersonBoneOffset keys are ignored.
+        rig.offset = look_at.offset_from_head;
+        rig.offset_declared = look_at.offset_declared;
         if let Some(first_person) = vrm.get("firstPerson") {
             rig.declared = true;
             collect_vrm1_first_person(first_person, &mut rig);
@@ -6469,6 +6608,7 @@ fn first_person_rig(document: &gltf::Document, head: &HeadRig) -> FirstPersonRig
         if let Some(first_person) = vrm.get("firstPerson") {
             if first_person.get("meshAnnotations").is_some()
                 || first_person.get("firstPersonBone").is_some()
+                || first_person.get("firstPersonBoneOffset").is_some()
             {
                 rig.declared = true;
             }
@@ -6476,6 +6616,10 @@ fn first_person_rig(document: &gltf::Document, head: &HeadRig) -> FirstPersonRig
                 if bone >= 0 {
                     rig.bone = Some(bone as usize);
                 }
+            }
+            if let Some(offset) = first_person.get("firstPersonBoneOffset") {
+                rig.offset = vrm0_offset_to_gltf(vec3_from_value(offset).unwrap_or(rig.offset));
+                rig.offset_declared = true;
             }
             collect_vrm0_first_person(first_person, &mut rig);
         }

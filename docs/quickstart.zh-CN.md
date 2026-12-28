@@ -28,7 +28,7 @@ cargo run -p upap-desktop-pet -- --backend live2d --window
 cargo run -p upap-desktop-pet -- --backend vrm --window
 ```
 
-窗口读取适配器的原生快照。未提供模型文件时，软件渲染器画出当前头部、眼睛和口型。提供 `--vrm avatar.vrm` 时，宿主加载网格和贴图，按 blendshape 变形，并用 wgpu 绘制。加上 `--first-person` 时，宿主按 VRM firstPerson 网格标注隐藏第三人称专用网格。模型若声明 VRM 0.x `secondaryAnimation` 或 VRM 1.0 `VRMC_springBone`，贴图回放会模拟弹簧骨；未声明则保持静止姿态。VRM 1.0 若声明 `VRMC_node_constraint`，贴图回放会求解 rotation、roll 与 aim 约束。模型若声明 VRM 0.x 视线角度映射或 VRM 1.0 `lookAt` range map，视线会按该映射驱动表情权重或眼骨旋转。提供 `--live2d` 和你自行下载的 `--cubism-core` 时，宿主通过 Cubism Core 加载 moc3 并绘制贴图模型。浏览器检查器显示同一帧。按 Esc 关闭。
+窗口读取适配器的原生快照。未提供模型文件时，软件渲染器画出当前头部、眼睛和口型。提供 `--vrm avatar.vrm` 时，宿主加载网格和贴图，按 blendshape 变形，并用 wgpu 绘制。加上 `--first-person` 时，宿主按 VRM firstPerson 网格标注隐藏第三人称专用网格，并把相机放到第一人称骨骼加偏移的位置。VRM 0.x 读取 `firstPersonBoneOffset` 并按 `(x, y, -z)` 转到 glTF 坐标，第一人称沿 -Z 观看。VRM 1.0 读取 `lookAt.offsetFromHeadBone`，第一人称沿 +Z 观看。未声明时默认 `[0, 0.06, 0]`。模型若声明 VRM 0.x `secondaryAnimation` 或 VRM 1.0 `VRMC_springBone`，贴图回放会模拟弹簧骨；未声明则保持静止姿态。VRM 1.0 若声明 `VRMC_node_constraint`，贴图回放会求解 rotation、roll 与 aim 约束。模型若声明 VRM 0.x 视线角度映射或 VRM 1.0 `lookAt` range map，视线会按该映射驱动表情权重或眼骨旋转。提供 `--live2d` 和你自行下载的 `--cubism-core` 时，宿主通过 Cubism Core 加载 moc3 并绘制贴图模型。浏览器检查器显示同一帧。按 Esc 关闭。
 
 另开一个终端可以启动调试器：
 

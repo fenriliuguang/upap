@@ -1,8 +1,8 @@
 # UPAP v1 计划状态
 
-这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/6619c4ed-c26c-4eb5-b7f1-a9effc90fa5b
+这是参考实现的持久计划记录。Cursor 画布「UPAP v1 规划」与本文件保持同步：https://cursor.com/canvas/store-e5e1fa74-2e8c-4896-8b98-56fec38a75ed/a16c0ae9-4182-46ba-a6db-8b6f1cd003b5
 
-状态对应参考实现 **0.47.0**。协议版本仍为 **UPAP v1**。
+状态对应参考实现 **0.48.0**。协议版本仍为 **UPAP v1**。
 
 ## 阶段状态
 
@@ -12,7 +12,7 @@
 | P1 线协议与运行时 | 已完成 | 本机 WebSocket JSON、hello/welcome、能力协商、动作/通道语义、可重叠说话标志、带 seq/clock 的 JSON 流、可选流确认、`puppet.changed`、`localMotion`、时间轴、分层仲裁、同层通道互斥组、假形象 | — |
 | P2 符合性测试 | 已完成 | 共享套件覆盖协商、降级、打断、派生、口型、边听边说、附和打断、流序号与时钟、更换形象、localMotion、分层仲裁、viseme、会话规则与互斥组冲突 | — |
 | P3 Live2D 适配器 | 已完成 | 参数/表情映射、口型、降级、`model3.json` / `cdi3.json` 检查、`CubismSink`、JSON sidecar、可选的用户自备 Cubism Core 运行时与贴图回放 | Cubism Core 本身仍留在仓库外，因为它单独授权且不可再分发 |
-| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、弹簧骨、节点约束、视线范围映射、二值表情、表情覆盖 | — |
+| P4 VRM 适配器 | 已完成 | 表情/头部/眨眼/口型/视线映射、VRM 0.x 与 VRM 1.0 的 `.vrm` / GLB 检查、viseme 互斥组、带皮肤的 glTF/VRM wgpu 回放、morph 位置与法线增量、humanoid 头颈姿态、表情材质颜色绑定、表情 UV 变换、表情发光色绑定、表情阴影色绑定、表情边缘光色绑定、表情 matcap 色绑定、表情描边色绑定、描边宽度、描边宽度乘贴图、阴影乘贴图、边缘光乘贴图、matcap 贴图、发光乘贴图、UV 动画、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、第一人称相机偏移、弹簧骨、节点约束、视线范围映射、二值表情、表情覆盖 | — |
 | P5 最小桌宠宿主 | 已完成 | 同一套宿主逻辑切换 Live2D 与 VRM。浏览器检查器显示宿主渲染帧、动作语义、重叠说话，以及会发出 `puppet.changed` 的演示换肤。`--vrm` 绘制贴图资产。提供用户自备 Core 时，`--live2d` 绘制 Cubism drawable | — |
 | P6 薄 SDK 与文档 | 已完成 | Rust 宿主 SDK、TypeScript/Web SDK、适配器 SDK、映射格式、快速开始、接入指南、`upap-debug`、带动作/通道目录的 `capability_tools` | — |
 
@@ -95,6 +95,8 @@
 0.44.0 补上 VRM 第一人称网格标注缺口：贴图回放已经能从桌宠相机画出全部网格，但忽略 VRM 的 firstPerson 网格标注。渲染器现在会读取 VRM 0.x 的 `firstPerson.meshAnnotations` / `firstPersonBone`，以及 VRM 1.0 的 `firstPerson.meshAnnotations`。默认第三人称视图会隐藏 `FirstPersonOnly` / `firstPersonOnly` 网格。`--first-person` 会隐藏 `ThirdPersonOnly` / `thirdPersonOnly` 网格。`Auto` / `auto` 会隐藏权重落在第一人称骨骼及其子孙上的三角形。未标注的网格按 `Auto` 处理。未声明 firstPerson 的模型仍使用原来的第三人称绘制。VRM 1.0 残留的 `firstPersonFlag` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.45.0 补上 VRM 弹簧骨缺口：贴图回放已经能按皮肤变形网格，并驱动 humanoid 头骨和颈骨，但头发和衣服仍停在静止姿态。渲染器现在会读取 VRM 0.x 的 `secondaryAnimation.boneGroups` / `colliderGroups`，以及 VRM 1.0 的 `VRMC_springBone` 弹簧、碰撞体和碰撞组。每个弹簧关节保留 Verlet 尾点，应用刚度、阻力和重力，再把骨骼转向该尾点。球体和胶囊碰撞体会按 `hitRadius` 把尾点推出。VRM 0.x 列出链条根节点，渲染器再遍历全部子孙。每个 VRM 0.x 关节用第一个子节点作为 Tail；没有子节点时追加 7cm 叶尾。VRM 1.0 列出每一个关节，但末关节只作为前一关节的 Tail，不单独模拟，也不单独旋转。声明 `center` 时，惯性在该节点的局部空间保存和计算，重力仍用世界空间。未声明弹簧骨的模型仍保持原来的静止姿态。VRM 1.0 残留的 `secondaryAnimation` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
+
+0.48.0 补上 VRM 第一人称相机偏移缺口：0.44.0 已经能按 firstPerson 网格标注隐藏网格，但 `--first-person` 仍使用桌宠原来的第三人称相机。渲染器现在会读取 VRM 0.x 的 `firstPerson.firstPersonBoneOffset`，以及 VRM 1.0 的 `lookAt.offsetFromHeadBone`。存在第一人称骨骼或头骨时，第一人称回放会把相机放到该骨骼的当前姿态位置加上偏移。VRM 0.x 会把 `firstPersonBoneOffset` 从 Unity 坐标转成 `(x, y, -z)`，并沿骨骼局部 -Z 看出去。VRM 1.0 保持 `offsetFromHeadBone` 的 glTF 坐标，并沿局部 +Z 看出去。第一人称回放使用 70 度视野，并略向下看，这样 Auto 隐藏头部后仍能看到剩余身体。未声明偏移时默认 `[0, 0.06, 0]`。没有第一人称骨骼的模型仍使用原来的第三人称相机。第三人称回放保持不变。VRM 0.x 残留的 VRM 1.0 `offsetFromHeadBone` 键，以及 VRM 1.0 残留的 `firstPersonBoneOffset` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、弹簧骨、节点约束、视线范围映射、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 
 0.47.0 补上 VRM 视线范围映射缺口：0.9.0 已经能把 `LookX` / `LookY` 展开到视线表情，或旋转 humanoid 眼骨网格，但所有模型都使用线性权重和固定 10 度转眼。渲染器现在会读取 VRM 0.x 的 `firstPerson.lookAtTypeName` 与角度映射，以及 VRM 1.0 的 `lookAt.type` 和 `rangeMapHorizontalInner` / `rangeMapHorizontalOuter` / `rangeMapVerticalDown` / `rangeMapVerticalUp`。表情视线按 `min(abs(angle), inputMaxValue) / inputMaxValue * outputScale` 映射偏航与俯仰，左右都使用外侧映射。骨骼视线对内侧眼睛使用内侧映射，对外侧眼睛使用外侧映射。`inputMaxValue` 为 0 时，静止输出 0，否则输出 `outputScale`。未声明 look-at 的模型仍使用原来的推断类型和默认映射。VRM 0.x 残留的 VRM 1.0 `lookAt` 键，以及 VRM 1.0 残留的 `lookAtTypeName` 键会被忽略。morph、材质颜色、UV 变换、UV 动画、发光色、发光乘贴图、阴影色、阴影乘贴图、边缘光色、边缘光乘贴图、边缘光 fresnel 与 lift、边缘光光照混合、描边光照混合、GI 均衡、法线贴图、接收阴影率、接收阴影乘贴图、光色衰减、描边最大距离、描边颜色模式、裁剪模式、裁剪阈值、混合模式、渲染队列偏移、第一人称网格标注、弹簧骨、节点约束、matcap 色、matcap 贴图、描边色、描边宽度、描边宽度乘贴图、MToon 着色偏移与卡通过渡、着色 grade 贴图、着色偏移贴图、二值表情、表情覆盖、视线、皮肤和头颈姿态保持不变。
 

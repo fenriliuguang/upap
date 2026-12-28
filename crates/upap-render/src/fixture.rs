@@ -1083,6 +1083,34 @@ pub fn demo_textured_vrm1_first_person_auto_glb() -> Vec<u8> {
     first_person_auto_glb(true)
 }
 
+pub fn demo_textured_vrm_first_person_offset_glb() -> Vec<u8> {
+    first_person_offset_glb(false, Some([0.45, 0.06, 0.0]), false)
+}
+
+pub fn demo_textured_vrm_first_person_offset_omitted_glb() -> Vec<u8> {
+    first_person_offset_glb(false, None, false)
+}
+
+pub fn demo_textured_vrm_first_person_offset_leftover_glb() -> Vec<u8> {
+    first_person_offset_glb(false, None, true)
+}
+
+pub fn demo_textured_vrm_first_person_offset_z_glb() -> Vec<u8> {
+    first_person_offset_glb(false, Some([0.0, 0.06, 0.08]), false)
+}
+
+pub fn demo_textured_vrm1_first_person_offset_glb() -> Vec<u8> {
+    first_person_offset_glb(true, Some([0.45, 0.06, 0.0]), false)
+}
+
+pub fn demo_textured_vrm1_first_person_offset_omitted_glb() -> Vec<u8> {
+    first_person_offset_glb(true, None, false)
+}
+
+pub fn demo_textured_vrm1_first_person_offset_leftover_glb() -> Vec<u8> {
+    first_person_offset_glb(true, None, true)
+}
+
 pub fn write_demo_textured_vrm_first_person(path: impl AsRef<Path>) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm_first_person_glb()).map_err(|err| err.to_string())
 }
@@ -1132,6 +1160,48 @@ pub fn write_demo_textured_vrm1_first_person_leftover(
 
 pub fn write_demo_textured_vrm1_first_person_auto(path: impl AsRef<Path>) -> Result<(), String> {
     std::fs::write(path, demo_textured_vrm1_first_person_auto_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_first_person_offset(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_offset_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_first_person_offset_omitted(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_offset_omitted_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_first_person_offset_leftover(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_offset_leftover_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_first_person_offset_z(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_first_person_offset_z_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_first_person_offset(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_first_person_offset_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_first_person_offset_omitted(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_first_person_offset_omitted_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_first_person_offset_leftover(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_first_person_offset_leftover_glb())
+        .map_err(|err| err.to_string())
 }
 
 pub fn demo_textured_vrm_outline_lighting_mix_glb() -> Vec<u8> {
@@ -7413,32 +7483,92 @@ fn normal_map_png() -> Vec<u8> {
 }
 
 fn first_person_glb(vrm1: bool, face_flag: Option<&str>, leftover: bool) -> Vec<u8> {
-    first_person_meshes_glb(vrm1, face_flag, leftover)
+    first_person_meshes_glb(vrm1, face_flag, leftover, None, false)
 }
 
 fn first_person_auto_glb(vrm1: bool) -> Vec<u8> {
-    first_person_meshes_glb(vrm1, Some(if vrm1 { "auto" } else { "Auto" }), false)
+    first_person_meshes_glb(
+        vrm1,
+        Some(if vrm1 { "auto" } else { "Auto" }),
+        false,
+        None,
+        false,
+    )
 }
 
-fn first_person_meshes_glb(vrm1: bool, face_flag: Option<&str>, leftover: bool) -> Vec<u8> {
+fn first_person_offset_glb(vrm1: bool, offset: Option<[f32; 3]>, leftover: bool) -> Vec<u8> {
+    first_person_meshes_glb(
+        vrm1,
+        Some(if vrm1 { "both" } else { "Both" }),
+        false,
+        offset,
+        leftover,
+    )
+}
+
+fn first_person_meshes_glb(
+    vrm1: bool,
+    face_flag: Option<&str>,
+    leftover: bool,
+    camera_offset: Option<[f32; 3]>,
+    leftover_offset: bool,
+) -> Vec<u8> {
     let skinned = face_flag
-        .map(|flag| flag.eq_ignore_ascii_case("auto"))
-        .unwrap_or(false);
-    let front_png = first_person_face_png();
+        .map(|flag| flag.eq_ignore_ascii_case("auto") || flag.eq_ignore_ascii_case("both"))
+        .unwrap_or(false)
+        || camera_offset.is_some()
+        || leftover_offset;
+    let front_png = if face_flag
+        .map(|flag| flag.eq_ignore_ascii_case("both"))
+        .unwrap_or(false)
+    {
+        first_person_offset_face_png()
+    } else {
+        first_person_face_png()
+    };
     let back_png = first_person_back_png();
     let mut bin = Vec::new();
+    let face_z = if !vrm1 && skinned { -0.18 } else { 0.18 };
     let front_pos: [[f32; 3]; 4] = [
-        [-0.7, 0.9, 0.18],
-        [0.7, 0.9, 0.18],
-        [-0.7, -0.9, 0.18],
-        [0.7, -0.9, 0.18],
+        [-0.7, 0.9, face_z],
+        [0.7, 0.9, face_z],
+        [-0.7, -0.9, face_z],
+        [0.7, -0.9, face_z],
     ];
-    let back_pos: [[f32; 3]; 4] = [
-        [-0.85, 0.95, 0.0],
-        [0.85, 0.95, 0.0],
-        [-0.85, -0.95, 0.0],
-        [0.85, -0.95, 0.0],
-    ];
+    let body_z = if skinned {
+        if vrm1 {
+            0.16
+        } else {
+            -0.16
+        }
+    } else {
+        0.0
+    };
+    let back_pos: [[f32; 3]; 4] = if skinned {
+        [
+            [-0.85, -0.15, body_z],
+            [0.85, -0.15, body_z],
+            [-0.85, -1.55, body_z],
+            [0.85, -1.55, body_z],
+        ]
+    } else {
+        [
+            [-0.85, 0.95, 0.0],
+            [0.85, 0.95, 0.0],
+            [-0.85, -0.95, 0.0],
+            [0.85, -0.95, 0.0],
+        ]
+    };
+    let body_min = if skinned {
+        [-0.85, -1.55, body_z]
+    } else {
+        [-0.85, -0.95, 0.0]
+    };
+    let body_max = if skinned {
+        [0.85, -0.15, body_z]
+    } else {
+        [0.85, 0.95, 0.0]
+    };
     let normals = [[0.0, 0.0, 1.0]; 4];
     let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
     let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
@@ -7553,8 +7683,8 @@ fn first_person_meshes_glb(vrm1: bool, face_flag: Option<&str>, leftover: bool) 
                 { "bufferView": 12, "mimeType": "image/png" }
             ],
             "accessors": [
-                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.18], "max": [0.7, 0.9, 0.18] },
-                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
+                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, face_z], "max": [0.7, 0.9, face_z] },
+                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": body_min, "max": body_max },
                 { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
                 { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
                 { "bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR" },
@@ -7639,8 +7769,8 @@ fn first_person_meshes_glb(vrm1: bool, face_flag: Option<&str>, leftover: bool) 
                 { "bufferView": 8, "mimeType": "image/png" }
             ],
             "accessors": [
-                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.18], "max": [0.7, 0.9, 0.18] },
-                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.85, -0.95, 0.0], "max": [0.85, 0.95, 0.0] },
+                { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, face_z], "max": [0.7, 0.9, face_z] },
+                { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": body_min, "max": body_max },
                 { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC3" },
                 { "bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC2" },
                 { "bufferView": 4, "componentType": 5123, "count": 6, "type": "SCALAR" },
@@ -7689,8 +7819,17 @@ fn first_person_meshes_glb(vrm1: bool, face_flag: Option<&str>, leftover: bool) 
         if skinned {
             vrm["humanoid"] = json!({ "humanBones": { "head": { "node": 1 } } });
         }
-        if leftover || face_flag.is_some() {
+        if leftover || face_flag.is_some() || leftover_offset {
             vrm["firstPerson"] = first_person;
+        }
+        if leftover_offset {
+            vrm["firstPerson"]["firstPersonBoneOffset"] = json!({
+                "x": 0.45,
+                "y": 0.06,
+                "z": 0.0
+            });
+        } else if let Some(offset) = camera_offset {
+            vrm["lookAt"] = json!({ "offsetFromHeadBone": offset });
         }
         json["extensions"] = json!({ "VRMC_vrm": vrm });
     } else {
@@ -7719,9 +7858,37 @@ fn first_person_meshes_glb(vrm1: bool, face_flag: Option<&str>, leftover: bool) 
         if face_flag.is_some() || skinned {
             vrm["firstPerson"] = first_person;
         }
+        if leftover_offset {
+            vrm["lookAt"] = json!({ "offsetFromHeadBone": [0.45, 0.06, 0.0] });
+        } else if let Some(offset) = camera_offset {
+            vrm["firstPerson"]["firstPersonBoneOffset"] = json!({
+                "x": offset[0],
+                "y": offset[1],
+                "z": offset[2]
+            });
+        }
         json["extensions"] = json!({ "VRM": vrm });
     }
     pack_glb(&json.to_string(), &bin)
+}
+
+fn first_person_offset_face_png() -> Vec<u8> {
+    let mut image = RgbaImage::from_pixel(8, 8, Rgba([232, 196, 168, 255]));
+    for y in 0..8 {
+        for x in 0..8 {
+            let color = if x < 4 {
+                Rgba([232, 72, 64, 255])
+            } else {
+                Rgba([64, 96, 232, 255])
+            };
+            image.put_pixel(x, y, color);
+        }
+    }
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode first person offset fixture png");
+    png
 }
 
 fn first_person_face_png() -> Vec<u8> {

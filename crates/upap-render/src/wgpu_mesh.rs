@@ -1,10 +1,9 @@
 use crate::model::{
-    blend_is_transparent, light_view_proj, ordered_pass_meshes, outline_meshes, CullMode, DrawMesh,
-    TextureImage, SHADOW_MAP_SIZE,
+    blend_is_transparent, light_view_proj, ordered_pass_meshes, outline_meshes, view_proj_matrix,
+    CullMode, DrawMesh, TextureImage, ViewCamera, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec3};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use wgpu::util::DeviceExt;
 
@@ -859,14 +858,15 @@ impl WgpuRenderer {
         width: u32,
         height: u32,
         time: f32,
+        camera: ViewCamera,
     ) -> Result<Frame, String> {
         let _guard = gpu_lock();
         let width = width.max(1);
         let height = height.max(1);
         let uniforms = Uniforms {
-            view_proj: view_proj(width, height).to_cols_array_2d(),
+            view_proj: view_proj_matrix(width, height, camera).to_cols_array_2d(),
             light_dir: [-0.35, 0.55, 0.75, 0.0],
-            camera_pos: [0.0, 0.12, 2.6, 1.0],
+            camera_pos: [camera.eye[0], camera.eye[1], camera.eye[2], 1.0],
             time: [time, 0.0, 0.0, 0.0],
             light_view_proj: light_view_proj(meshes).to_cols_array_2d(),
         };
@@ -1587,11 +1587,4 @@ fn padded_bytes_per_row(width: u32) -> u32 {
     let unpadded = width * 4;
     let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     unpadded.div_ceil(align) * align
-}
-
-fn view_proj(width: u32, height: u32) -> Mat4 {
-    let aspect = width as f32 / height.max(1) as f32;
-    let proj = Mat4::perspective_rh(45f32.to_radians(), aspect, 0.1, 20.0);
-    let view = Mat4::look_at_rh(Vec3::new(0.0, 0.12, 2.6), Vec3::ZERO, Vec3::Y);
-    proj * view
 }
