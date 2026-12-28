@@ -9910,6 +9910,239 @@ fn demo_textured_occlusion_glb(vrm1: bool, kind: OcclusionFixture) -> Vec<u8> {
     pack_glb(&json.to_string(), &bin)
 }
 
+#[derive(Clone, Copy)]
+enum MetallicRoughnessFixture {
+    Omitted,
+    Shiny,
+    Rough,
+    Leftover,
+}
+
+pub fn demo_textured_vrm_metallic_roughness_omitted_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(false, MetallicRoughnessFixture::Omitted)
+}
+
+pub fn demo_textured_vrm_metallic_roughness_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(false, MetallicRoughnessFixture::Shiny)
+}
+
+pub fn demo_textured_vrm_metallic_roughness_rough_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(false, MetallicRoughnessFixture::Rough)
+}
+
+pub fn demo_textured_vrm_metallic_roughness_leftover_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(false, MetallicRoughnessFixture::Leftover)
+}
+
+pub fn demo_textured_vrm1_metallic_roughness_omitted_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(true, MetallicRoughnessFixture::Omitted)
+}
+
+pub fn demo_textured_vrm1_metallic_roughness_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(true, MetallicRoughnessFixture::Shiny)
+}
+
+pub fn demo_textured_vrm1_metallic_roughness_rough_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(true, MetallicRoughnessFixture::Rough)
+}
+
+pub fn demo_textured_vrm1_metallic_roughness_leftover_glb() -> Vec<u8> {
+    demo_textured_metallic_roughness_glb(true, MetallicRoughnessFixture::Leftover)
+}
+
+pub fn write_demo_textured_vrm_metallic_roughness_omitted(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_metallic_roughness_omitted_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_metallic_roughness(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_metallic_roughness_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_metallic_roughness_rough(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_metallic_roughness_rough_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm_metallic_roughness_leftover(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm_metallic_roughness_leftover_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_metallic_roughness_omitted(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_metallic_roughness_omitted_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_metallic_roughness(path: impl AsRef<Path>) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_metallic_roughness_glb()).map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_metallic_roughness_rough(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_metallic_roughness_rough_glb())
+        .map_err(|err| err.to_string())
+}
+
+pub fn write_demo_textured_vrm1_metallic_roughness_leftover(
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    std::fs::write(path, demo_textured_vrm1_metallic_roughness_leftover_glb())
+        .map_err(|err| err.to_string())
+}
+
+fn demo_textured_metallic_roughness_glb(vrm1: bool, kind: MetallicRoughnessFixture) -> Vec<u8> {
+    let png = unlit_png();
+    let map = match kind {
+        MetallicRoughnessFixture::Shiny => metallic_roughness_png(0, 255),
+        _ => metallic_roughness_png(255, 0),
+    };
+    let mut bin = Vec::new();
+    let positions: [[f32; 3]; 4] = [
+        [-0.7, 0.9, 0.0],
+        [0.7, 0.9, 0.0],
+        [-0.7, -0.9, 0.0],
+        [0.7, -0.9, 0.0],
+    ];
+    let normals = [[0.0, 0.0, 1.0]; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let indices: [u16; 6] = [0, 2, 1, 1, 2, 3];
+    let pos_offset = push_f32s(&mut bin, positions.iter().flatten().copied());
+    let nrm_offset = push_f32s(&mut bin, normals.iter().flatten().copied());
+    let uv_offset = push_f32s(&mut bin, uvs.iter().flatten().copied());
+    let idx_offset = push_u16s(&mut bin, indices);
+    pad4(&mut bin);
+    let png_offset = bin.len();
+    bin.extend_from_slice(&png);
+    pad4(&mut bin);
+    let map_offset = bin.len();
+    bin.extend_from_slice(&map);
+    pad4(&mut bin);
+
+    let with_map = matches!(
+        kind,
+        MetallicRoughnessFixture::Shiny | MetallicRoughnessFixture::Rough
+    );
+    let mut textures = vec![json!({ "source": 0 })];
+    let mut images = vec![json!({ "bufferView": 4, "mimeType": "image/png" })];
+    let mut buffer_views = vec![
+        json!({ "buffer": 0, "byteOffset": pos_offset, "byteLength": 48, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": nrm_offset, "byteLength": 48, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": uv_offset, "byteLength": 32, "target": 34962 }),
+        json!({ "buffer": 0, "byteOffset": idx_offset, "byteLength": 12, "target": 34963 }),
+        json!({ "buffer": 0, "byteOffset": png_offset, "byteLength": png.len() }),
+    ];
+    if with_map || matches!(kind, MetallicRoughnessFixture::Leftover) {
+        textures.push(json!({ "source": 1 }));
+        images.push(json!({ "bufferView": 5, "mimeType": "image/png" }));
+        buffer_views.push(json!({
+            "buffer": 0,
+            "byteOffset": map_offset,
+            "byteLength": map.len()
+        }));
+    }
+
+    let (metallic, roughness) = if matches!(kind, MetallicRoughnessFixture::Shiny) {
+        (1.0, 0.0)
+    } else {
+        (0.0, 1.0)
+    };
+    let mut json = json!({
+        "asset": { "version": "2.0", "generator": "upap-render-fixture-metallic-roughness" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0, "name": "Head" }],
+        "meshes": [{
+            "name": "Face",
+            "primitives": [{
+                "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+                "indices": 3,
+                "material": 0
+            }]
+        }],
+        "materials": [{
+            "name": "FaceMat",
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                "baseColorTexture": { "index": 0 },
+                "metallicFactor": metallic,
+                "roughnessFactor": roughness
+            }
+        }],
+        "textures": textures,
+        "images": images,
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.7, -0.9, 0.0], "max": [0.7, 0.9, 0.0] },
+            { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+            { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+            { "bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR" }
+        ],
+        "bufferViews": buffer_views,
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    if with_map {
+        json["materials"][0]["pbrMetallicRoughness"]["metallicRoughnessTexture"] =
+            json!({ "index": 1 });
+    }
+    if vrm1 {
+        json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon"]);
+        json["materials"][0]["extensions"] = json!({
+            "VRMC_materials_mtoon": { "specVersion": "1.0" }
+        });
+        json["extensions"] = json!({
+            "VRMC_vrm": {
+                "specVersion": "1.0",
+                "meta": { "name": "Demo Textured VRM1 Metallic Roughness" }
+            }
+        });
+        if matches!(kind, MetallicRoughnessFixture::Leftover) {
+            json["extensionsUsed"] = json!(["VRMC_vrm", "VRMC_materials_mtoon", "VRM"]);
+            json["extensions"]["VRM"] = json!({
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "shader": "VRM/MToon",
+                    "textureProperties": { "_MetallicGlossMap": 1 }
+                }]
+            });
+        }
+    } else {
+        json["extensionsUsed"] = json!(["VRM"]);
+        let mut texture_properties = json!({});
+        if matches!(kind, MetallicRoughnessFixture::Leftover) {
+            texture_properties["_MetallicGlossMap"] = json!(1);
+        }
+        json["extensions"] = json!({
+            "VRM": {
+                "meta": { "title": "Demo Textured VRM Metallic Roughness" },
+                "materialProperties": [{
+                    "name": "FaceMat",
+                    "shader": "VRM/MToon",
+                    "textureProperties": texture_properties
+                }]
+            }
+        });
+    }
+    pack_glb(&json.to_string(), &bin)
+}
+
+fn metallic_roughness_png(roughness: u8, metallic: u8) -> Vec<u8> {
+    let image = RgbaImage::from_pixel(8, 8, Rgba([0, roughness, metallic, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .expect("encode metallic-roughness fixture png");
+    png
+}
+
 fn occlusion_png(value: u8) -> Vec<u8> {
     let image = RgbaImage::from_pixel(8, 8, Rgba([value, value, value, 255]));
     let mut png = Vec::new();

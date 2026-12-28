@@ -1,11 +1,12 @@
 use crate::model::{
     animate_uv, apply_direct_light_color, blend_is_transparent, cutoff_discards, gi_lighting,
-    light_color_attenuation, light_direction, light_view_proj, mtoon_shading, occlusion_factor,
-    ordered_pass_meshes, outline_lighting_mix, outline_meshes, parametric_rim, perturb_normal,
-    receive_shadow_factor, rim_lighting_mix, sample_texture_rgba, triangle_culled,
-    triangle_front_facing, view_proj_matrix, vrm0_mtoon_shading, vrm0_receive_shadow_rate,
-    vrm0_shading_grade_factor, DrawMesh, MaterialBlend, MaterialCutoff,
-    MaterialLightColorAttenuation, MaterialOcclusion, ModelAsset, TextureImage, ViewCamera,
+    light_color_attenuation, light_direction, light_view_proj, metallic_roughness_specular,
+    metallic_roughness_values, mtoon_shading, occlusion_factor, ordered_pass_meshes,
+    outline_lighting_mix, outline_meshes, parametric_rim, perturb_normal, receive_shadow_factor,
+    rim_lighting_mix, sample_texture_rgba, triangle_culled, triangle_front_facing,
+    view_proj_matrix, vrm0_mtoon_shading, vrm0_receive_shadow_rate, vrm0_shading_grade_factor,
+    DrawMesh, MaterialBlend, MaterialCutoff, MaterialLightColorAttenuation,
+    MaterialMetallicRoughness, MaterialOcclusion, ModelAsset, TextureImage, ViewCamera,
     SHADOW_BIAS, SHADOW_MAP_SIZE,
 };
 use crate::raster::Frame;
@@ -126,6 +127,10 @@ pub fn render_meshes(
                 .texture
                 .and_then(|index| textures.get(index));
             let occlusion_texture = mesh.occlusion.texture.and_then(|index| textures.get(index));
+            let metallic_roughness_texture = mesh
+                .metallic_roughness
+                .texture
+                .and_then(|index| textures.get(index));
             for triangle in mesh.indices.chunks_exact(3) {
                 let a = &mesh.vertices[triangle[0] as usize];
                 let b = &mesh.vertices[triangle[1] as usize];
@@ -160,6 +165,8 @@ pub fn render_meshes(
                         receive_shadow_texture,
                         occlusion: mesh.occlusion,
                         occlusion_texture,
+                        metallic_roughness: mesh.metallic_roughness,
+                        metallic_roughness_texture,
                         light_color_attenuation: mesh.light_color_attenuation,
                         shadow_map: &shadow_map,
                         light_view_proj: light_vp,
@@ -213,6 +220,8 @@ struct RasterCtx<'a> {
     receive_shadow_texture: Option<&'a TextureImage>,
     occlusion: MaterialOcclusion,
     occlusion_texture: Option<&'a TextureImage>,
+    metallic_roughness: MaterialMetallicRoughness,
+    metallic_roughness_texture: Option<&'a TextureImage>,
     light_color_attenuation: MaterialLightColorAttenuation,
     shadow_map: &'a [f32],
     light_view_proj: glam::Mat4,
@@ -251,6 +260,8 @@ fn raster_triangle(
     let receive_shadow_texture = ctx.receive_shadow_texture;
     let occlusion = ctx.occlusion;
     let occlusion_texture = ctx.occlusion_texture;
+    let metallic_roughness = ctx.metallic_roughness;
+    let metallic_roughness_texture = ctx.metallic_roughness_texture;
     let color_attenuation = ctx.light_color_attenuation;
     let shadow_map = ctx.shadow_map;
     let light_view_proj = ctx.light_view_proj;
@@ -413,6 +424,14 @@ fn raster_triangle(
             let occluded = sample_occlusion(occlusion, occlusion_texture, uv);
             let lit = apply_gi(lit, albedo, normal, gi, color_attenuation, occluded);
             let view = (camera - world).normalize_or_zero();
+            let lit = lit
+                + Vec3::from_array(sample_metallic_roughness(
+                    metallic_roughness,
+                    metallic_roughness_texture,
+                    uv,
+                    albedo,
+                    (normal, light, view, received),
+                ));
             let (rim_fresnel, rim_lift) = rim_shape.factors();
             let rim_factor = parametric_rim(normal.dot(view), rim_fresnel, rim_lift);
             let rim_light = Vec3::from_array(rim_lighting_mix(
@@ -759,6 +778,35 @@ fn sample_occlusion(
         return 1.0;
     };
     occlusion_factor(sample(Some(texture), uv).x, occlusion.strength)
+}
+
+fn sample_metallic_roughness(
+    material: MaterialMetallicRoughness,
+    texture: Option<&TextureImage>,
+    uv: [f32; 2],
+    albedo: Vec4,
+    shading: (Vec3, Vec3, Vec3, f32),
+) -> [f32; 3] {
+    let Some(texture) = texture.filter(|_| material.enabled()) else {
+        return [0.0, 0.0, 0.0];
+    };
+    let sampled = sample(Some(texture), uv);
+    let (metallic, roughness) = metallic_roughness_values(
+        sampled.y,
+        sampled.z,
+        material.metallic_factor,
+        material.roughness_factor,
+    );
+    let (normal, light, view, received) = shading;
+    metallic_roughness_specular(
+        [albedo.x, albedo.y, albedo.z],
+        normal.to_array(),
+        light.to_array(),
+        view.to_array(),
+        metallic,
+        roughness,
+        received,
+    )
 }
 
 fn sphere_view_normal(normal: Vec3, camera: Vec3) -> Vec3 {

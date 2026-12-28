@@ -80,9 +80,9 @@ struct MeshUniforms {
     unlit_enabled: f32,
     occlusion_strength: f32,
     occlusion_enabled: f32,
-    _pad6: f32,
-    _pad7: f32,
-    _pad8: f32,
+    metallic_factor: f32,
+    roughness_factor: f32,
+    metallic_roughness_enabled: f32,
     _pad9: f32,
 }
 
@@ -319,6 +319,17 @@ impl GpuShared {
                     count: None,
                 },
                 sampler_layout_entry(23),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 24,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                sampler_layout_entry(25),
             ],
         });
         let shadow_bind_layout =
@@ -1223,9 +1234,9 @@ impl WgpuRenderer {
                         unlit_enabled: if mesh.unlit.enabled { 1.0 } else { 0.0 },
                         occlusion_strength: 1.0,
                         occlusion_enabled: 0.0,
-                        _pad6: 0.0,
-                        _pad7: 0.0,
-                        _pad8: 0.0,
+                        metallic_factor: 1.0,
+                        roughness_factor: 1.0,
+                        metallic_roughness_enabled: 0.0,
                         _pad9: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
@@ -1414,6 +1425,11 @@ impl WgpuRenderer {
             .texture
             .and_then(|index| self.linear_textures.get(index))
             .unwrap_or(&self.white_linear);
+        let metallic_roughness_texture = mesh
+            .metallic_roughness
+            .texture
+            .and_then(|index| self.linear_textures.get(index))
+            .unwrap_or(&self.white_linear);
         let albedo_sampler = self.sampler_for(mesh.texture);
         let shade_sampler = self.sampler_for(mesh.shade_texture);
         let rim_sampler = self.sampler_for(mesh.rim_texture);
@@ -1428,6 +1444,7 @@ impl WgpuRenderer {
         let normal_sampler = self.sampler_for(mesh.normal_texture);
         let receive_shadow_sampler = self.sampler_for(mesh.receive_shadow.texture);
         let occlusion_sampler = self.sampler_for(mesh.occlusion.texture);
+        let metallic_roughness_sampler = self.sampler_for(mesh.metallic_roughness.texture);
         let mesh_uniform_buffer =
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1479,9 +1496,13 @@ impl WgpuRenderer {
                         unlit_enabled: if mesh.unlit.enabled { 1.0 } else { 0.0 },
                         occlusion_strength: mesh.occlusion.strength,
                         occlusion_enabled: if mesh.occlusion.enabled() { 1.0 } else { 0.0 },
-                        _pad6: 0.0,
-                        _pad7: 0.0,
-                        _pad8: 0.0,
+                        metallic_factor: mesh.metallic_roughness.metallic_factor,
+                        roughness_factor: mesh.metallic_roughness.roughness_factor,
+                        metallic_roughness_enabled: if mesh.metallic_roughness.enabled() {
+                            1.0
+                        } else {
+                            0.0
+                        },
                         _pad9: 0.0,
                     }),
                     usage: wgpu::BufferUsages::UNIFORM,
@@ -1585,6 +1606,14 @@ impl WgpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 23,
                     resource: wgpu::BindingResource::Sampler(occlusion_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 24,
+                    resource: wgpu::BindingResource::TextureView(&metallic_roughness_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 25,
+                    resource: wgpu::BindingResource::Sampler(metallic_roughness_sampler),
                 },
             ],
         });
