@@ -10,9 +10,10 @@ use upap_render::{
     write_demo_textured_vrm1_cull, write_demo_textured_vrm1_cull_double_sided,
     write_demo_textured_vrm1_cull_front, write_demo_textured_vrm1_cutoff,
     write_demo_textured_vrm1_cutoff_leftover, write_demo_textured_vrm1_cutoff_mask,
-    write_demo_textured_vrm1_emission, write_demo_textured_vrm1_emission_multiply,
-    write_demo_textured_vrm1_emission_multiply_zero, write_demo_textured_vrm1_gi,
-    write_demo_textured_vrm1_gi_zero, write_demo_textured_vrm1_light_color_attenuation,
+    write_demo_textured_vrm1_cutoff_shadow_mask, write_demo_textured_vrm1_emission,
+    write_demo_textured_vrm1_emission_multiply, write_demo_textured_vrm1_emission_multiply_zero,
+    write_demo_textured_vrm1_gi, write_demo_textured_vrm1_gi_zero,
+    write_demo_textured_vrm1_light_color_attenuation,
     write_demo_textured_vrm1_light_color_attenuation_full, write_demo_textured_vrm1_look,
     write_demo_textured_vrm1_matcap, write_demo_textured_vrm1_matcap_texture,
     write_demo_textured_vrm1_matcap_texture_zero, write_demo_textured_vrm1_material,
@@ -46,6 +47,7 @@ use upap_render::{
     write_demo_textured_vrm_cull_back, write_demo_textured_vrm_cull_front,
     write_demo_textured_vrm_cull_off, write_demo_textured_vrm_cutoff,
     write_demo_textured_vrm_cutoff_cutout, write_demo_textured_vrm_cutoff_opaque,
+    write_demo_textured_vrm_cutoff_shadow_cutout, write_demo_textured_vrm_cutoff_shadow_opaque,
     write_demo_textured_vrm_cutoff_zero, write_demo_textured_vrm_emission,
     write_demo_textured_vrm_emission_multiply, write_demo_textured_vrm_emission_multiply_zero,
     write_demo_textured_vrm_gi, write_demo_textured_vrm_gi_full,
@@ -557,6 +559,30 @@ fn fixture_vrm1_cutoff_leftover_path(name: &str) -> std::path::PathBuf {
 fn fixture_vrm1_cutoff_mask_path(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-cutoff-mask-{name}.vrm"));
     write_demo_textured_vrm1_cutoff_mask(&path).unwrap();
+    path
+}
+
+fn fixture_cutoff_shadow_opaque_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-cutoff-shadow-opaque-{name}.vrm"
+    ));
+    write_demo_textured_vrm_cutoff_shadow_opaque(&path).unwrap();
+    path
+}
+
+fn fixture_cutoff_shadow_cutout_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-cutoff-shadow-cutout-{name}.vrm"
+    ));
+    write_demo_textured_vrm_cutoff_shadow_cutout(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_cutoff_shadow_mask_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-cutoff-shadow-mask-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_cutoff_shadow_mask(&path).unwrap();
     path
 }
 
@@ -1786,7 +1812,7 @@ fn vrm_cutoff_changes_the_frame() {
     assert!((cutout_model.material_cutoffs[0].cutoff - 0.5).abs() < 1e-5);
     assert!(zero_model.material_cutoffs[0].enabled);
     assert!(zero_model.material_cutoffs[0].cutoff.abs() < 1e-5);
-    assert!(omitted_model.groups.iter().any(|group| {
+    assert!(cutout_model.groups.iter().any(|group| {
         group.names.iter().any(|name| name == "happy")
             && group
                 .cutoff_binds
@@ -1806,11 +1832,55 @@ fn vrm_cutoff_changes_the_frame() {
     let zero_frame = zero_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let mut happy = BTreeMap::new();
     happy.insert("happy".into(), 1.0);
-    let smiled = omitted_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let omitted_smiled = omitted_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let opaque_smiled = opaque_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let cutout_smiled = cutout_renderer.render("vrm", &happy, DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_eq!(omitted_frame.checksum(), opaque_frame.checksum());
     assert_ne!(omitted_frame.checksum(), cutout_frame.checksum());
     assert_ne!(zero_frame.checksum(), cutout_frame.checksum());
-    assert_ne!(omitted_frame.checksum(), smiled.checksum());
+    assert_eq!(omitted_frame.checksum(), omitted_smiled.checksum());
+    assert_eq!(opaque_frame.checksum(), opaque_smiled.checksum());
+    assert_ne!(cutout_frame.checksum(), cutout_smiled.checksum());
+}
+
+fn fully_shadowed_pixels(frame: &upap_render::Frame) -> usize {
+    frame
+        .pixels
+        .iter()
+        .filter(|pixel| {
+            let r = (*pixel >> 16) & 0xff;
+            let g = (*pixel >> 8) & 0xff;
+            let b = *pixel & 0xff;
+            r < 8 && g < 8 && b < 8
+        })
+        .count()
+}
+
+#[test]
+fn vrm_cutoff_skips_shadow_casters() {
+    let opaque = fixture_cutoff_shadow_opaque_path("draw");
+    let cutout = fixture_cutoff_shadow_cutout_path("draw");
+    let mask = fixture_vrm1_cutoff_shadow_mask_path("draw");
+    let opaque_model = load_model(&opaque).unwrap();
+    let cutout_model = load_model(&cutout).unwrap();
+    let mask_model = load_model(&mask).unwrap();
+    assert!(!opaque_model.material_cutoffs[1].enabled);
+    assert!(cutout_model.material_cutoffs[1].enabled);
+    assert!(mask_model.material_cutoffs[1].enabled);
+    assert!(mask_model.material_cutoffs[1].vrm1);
+    let mut opaque_renderer = PuppetRenderer::from_model_path(&opaque).unwrap();
+    let mut cutout_renderer = PuppetRenderer::from_model_path(&cutout).unwrap();
+    let mut mask_renderer = PuppetRenderer::from_model_path(&mask).unwrap();
+    let opaque_frame =
+        opaque_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let cutout_frame =
+        cutout_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let mask_frame = mask_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert!(fully_shadowed_pixels(&opaque_frame) > 0);
+    assert_eq!(fully_shadowed_pixels(&cutout_frame), 0);
+    assert_eq!(fully_shadowed_pixels(&mask_frame), 0);
+    assert_ne!(opaque_frame.checksum(), cutout_frame.checksum());
+    assert_ne!(opaque_frame.checksum(), mask_frame.checksum());
 }
 
 #[test]

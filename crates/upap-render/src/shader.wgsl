@@ -442,11 +442,35 @@ fn fs_outline(input: VertexOutput, @builtin(front_facing) front_facing: bool) ->
 }
 
 @vertex
-fn vs_shadow(input: VertexInput) -> @builtin(position) vec4<f32> {
-    return uniforms.light_view_proj * vec4<f32>(input.position, 1.0);
+fn vs_shadow(input: VertexInput) -> VertexOutput {
+    var output: VertexOutput;
+    output.clip_position = uniforms.light_view_proj * vec4<f32>(input.position, 1.0);
+    output.normal = input.normal;
+    output.tangent = input.tangent;
+    output.uv = input.uv;
+    output.color = input.color;
+    output.emission = input.emission;
+    output.shade = input.shade;
+    output.rim = input.rim;
+    output.matcap = input.matcap;
+    output.matcap_textured = input.matcap_textured;
+    output.uv_scroll = input.uv_scroll;
+    output.uv_rotation = input.uv_rotation;
+    output.uv_mask_blue = input.uv_mask_blue;
+    output.uv_scroll_first = input.uv_scroll_first;
+    output.shading_shift = input.shading_shift;
+    output.shading_toony = input.shading_toony;
+    output.shading_enabled = input.shading_enabled;
+    output.world_pos = input.position;
+    return output;
 }
 
 @fragment
-fn fs_shadow(@builtin(position) position: vec4<f32>) -> @location(0) f32 {
-    return position.z;
+fn fs_shadow(input: VertexOutput) -> @location(0) f32 {
+    let uv = animated_uv(input);
+    let albedo = textureSample(albedo_tex, albedo_samp, uv) * input.color;
+    if cutoff_discards(albedo.a) {
+        discard;
+    }
+    return input.clip_position.z;
 }

@@ -3538,8 +3538,9 @@ fn posed_material_cutoffs(
             if slot.vrm1 {
                 continue;
             }
+            // UniVRM only clips Cutout / _ALPHATEST_ON materials.
             if !slot.enabled {
-                slot.enabled = true;
+                continue;
             }
             slot.cutoff += (bind.target - slot.cutoff) * weight;
         }

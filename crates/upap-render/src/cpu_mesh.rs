@@ -22,7 +22,7 @@ pub fn render_meshes(
     let light = light_direction();
     let camera = Vec3::new(0.0, 0.12, 2.6);
     let light_vp = light_view_proj(meshes);
-    let shadow_map = build_shadow_map(meshes, light_vp);
+    let shadow_map = build_shadow_map(meshes, textures, light_vp, time);
     for mesh in outline_meshes(meshes) {
         let texture = mesh.texture.and_then(|index| textures.get(index));
         let shade_texture = mesh.shade_texture.and_then(|index| textures.get(index));
@@ -738,10 +738,20 @@ fn sample(texture: Option<&TextureImage>, uv: [f32; 2]) -> Vec4 {
     )
 }
 
-fn build_shadow_map(meshes: &[DrawMesh], light_vp: glam::Mat4) -> Vec<f32> {
+fn build_shadow_map(
+    meshes: &[DrawMesh],
+    textures: &[TextureImage],
+    light_vp: glam::Mat4,
+    time: f32,
+) -> Vec<f32> {
     let size = SHADOW_MAP_SIZE;
     let mut depth = vec![f32::INFINITY; (size * size) as usize];
     for mesh in meshes {
+        let texture = mesh.texture.and_then(|index| textures.get(index));
+        let uv_mask_texture = mesh
+            .uv_animation
+            .mask_texture
+            .and_then(|index| textures.get(index));
         for triangle in mesh.indices.chunks_exact(3) {
             let a = &mesh.vertices[triangle[0] as usize];
             let b = &mesh.vertices[triangle[1] as usize];
@@ -770,7 +780,27 @@ fn build_shadow_map(meshes: &[DrawMesh], light_vp: glam::Mat4) -> Vec<f32> {
                         continue;
                     }
                     let inv = 1.0 / area;
-                    let z = pa.z * w0 * inv + pb.z * w1 * inv + pc.z * w2 * inv;
+                    let b0 = w0 * inv;
+                    let b1 = w1 * inv;
+                    let b2 = w2 * inv;
+                    let uv = [
+                        a.uv[0] * b0 + b.uv[0] * b1 + c.uv[0] * b2,
+                        a.uv[1] * b0 + b.uv[1] * b1 + c.uv[1] * b2,
+                    ];
+                    let mask = if uv_mask_texture.is_some() {
+                        sample_mask_channel(uv_mask_texture, uv, mesh.uv_animation.mask_blue)
+                    } else {
+                        1.0
+                    };
+                    let uv = animate_uv(uv, mesh.uv_animation, time, mask);
+                    let color = Vec4::from_array(a.color) * b0
+                        + Vec4::from_array(b.color) * b1
+                        + Vec4::from_array(c.color) * b2;
+                    let albedo = sample(texture, uv) * color;
+                    if cutoff_discards(mesh.cutoff, albedo.w) {
+                        continue;
+                    }
+                    let z = pa.z * b0 + pb.z * b1 + pc.z * b2;
                     let index = (y as u32 * size + x as u32) as usize;
                     if z < depth[index] {
                         depth[index] = z;
