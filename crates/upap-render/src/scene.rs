@@ -2,6 +2,7 @@ use crate::cpu_mesh::render_model_cpu;
 use crate::model::{deform_model, load_model, DrawMesh, ModelAsset, TextureImage, ViewMode};
 use crate::pose::pose_from_native;
 use crate::raster::{render_face, Frame};
+use crate::spring::SpringSim;
 use crate::wgpu_mesh::WgpuRenderer;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -31,6 +32,7 @@ pub struct PuppetRenderer {
     kind: RenderKind,
     started_at: Instant,
     view: ViewMode,
+    springs: SpringSim,
 }
 
 impl PuppetRenderer {
@@ -42,6 +44,7 @@ impl PuppetRenderer {
             kind: RenderKind::SoftwareFace,
             started_at: Instant::now(),
             view: ViewMode::ThirdPerson,
+            springs: SpringSim::new(&Default::default()),
         }
     }
 
@@ -59,11 +62,13 @@ impl PuppetRenderer {
             kind,
             started_at: Instant::now(),
             view: ViewMode::ThirdPerson,
+            springs: SpringSim::new(&Default::default()),
         }
     }
 
     pub fn from_model_path(path: impl AsRef<Path>) -> Result<Self, String> {
         let model = load_model(path)?;
+        let springs = SpringSim::new(&model.springs);
         let wgpu = WgpuRenderer::new(&model.textures).ok();
         let kind = if wgpu.is_some() {
             RenderKind::Wgpu
@@ -77,6 +82,7 @@ impl PuppetRenderer {
             kind,
             started_at: Instant::now(),
             view: ViewMode::ThirdPerson,
+            springs,
         })
     }
 
@@ -125,7 +131,14 @@ impl PuppetRenderer {
             return render_face(&pose, width, height);
         };
         let meshes = deform_model(
-            model, native, pose.yaw, pose.pitch, pose.roll, time, self.view,
+            model,
+            native,
+            pose.yaw,
+            pose.pitch,
+            pose.roll,
+            time,
+            self.view,
+            &mut self.springs,
         );
         if let Some(wgpu) = &self.wgpu {
             if let Ok(frame) = wgpu.render(&meshes, width, height, time) {

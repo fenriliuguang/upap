@@ -17,7 +17,7 @@
 //! receive-shadow multiply textures, VRM 0.x light-color attenuation,
 //! VRM 0.x outline scaled max distance, VRM 0.x outline color mode,
 //! VRM cull mode, VRM cutoff, VRM blend mode, VRM render
-//! queue offset, and VRM first-person mesh annotations,
+//! queue offset, VRM first-person mesh annotations, and VRM spring bones,
 //! applies morph normal
 //! deltas, snaps binary expressions,
 //! applies VRM expression overrides, and draws with wgpu when an
@@ -29,6 +29,7 @@ mod model;
 mod pose;
 mod raster;
 mod scene;
+mod spring;
 mod wgpu_mesh;
 
 pub use fixture::{
@@ -68,7 +69,10 @@ pub use fixture::{
     demo_textured_vrm1_shading_glb, demo_textured_vrm1_shading_shift_texture_glb,
     demo_textured_vrm1_shading_shift_texture_mid_glb,
     demo_textured_vrm1_shading_shift_texture_zero_glb, demo_textured_vrm1_shading_shifted_glb,
-    demo_textured_vrm1_skinned_glb, demo_textured_vrm1_uv_animation_glb,
+    demo_textured_vrm1_skinned_glb, demo_textured_vrm1_spring_center_glb,
+    demo_textured_vrm1_spring_collider_glb, demo_textured_vrm1_spring_glb,
+    demo_textured_vrm1_spring_head_glb, demo_textured_vrm1_spring_leftover_glb,
+    demo_textured_vrm1_spring_omitted_glb, demo_textured_vrm1_uv_animation_glb,
     demo_textured_vrm1_uv_animation_masked_zero_glb, demo_textured_vrm1_uv_animation_rotation_glb,
     demo_textured_vrm1_uv_animation_scroll_y_glb, demo_textured_vrm1_uv_glb,
     demo_textured_vrm_binary_glb, demo_textured_vrm_blend_shadow_transparent_glb,
@@ -112,7 +116,10 @@ pub use fixture::{
     demo_textured_vrm_shading_glb, demo_textured_vrm_shading_shift_texture_glb,
     demo_textured_vrm_shading_shift_texture_mid_glb,
     demo_textured_vrm_shading_shift_texture_zero_glb, demo_textured_vrm_shading_shifted_glb,
-    demo_textured_vrm_skinned_glb, demo_textured_vrm_uv_animation_glb,
+    demo_textured_vrm_skinned_glb, demo_textured_vrm_spring_branch_glb,
+    demo_textured_vrm_spring_center_glb, demo_textured_vrm_spring_collider_glb,
+    demo_textured_vrm_spring_glb, demo_textured_vrm_spring_head_glb,
+    demo_textured_vrm_spring_omitted_glb, demo_textured_vrm_uv_animation_glb,
     demo_textured_vrm_uv_animation_masked_zero_glb, demo_textured_vrm_uv_animation_rotation_glb,
     demo_textured_vrm_uv_animation_scroll_y_glb, demo_textured_vrm_uv_glb, write_demo_textured_vrm,
     write_demo_textured_vrm1, write_demo_textured_vrm1_binary, write_demo_textured_vrm1_blend,
@@ -155,7 +162,10 @@ pub use fixture::{
     write_demo_textured_vrm1_shading_base, write_demo_textured_vrm1_shading_shift_texture,
     write_demo_textured_vrm1_shading_shift_texture_mid,
     write_demo_textured_vrm1_shading_shift_texture_zero, write_demo_textured_vrm1_shading_shifted,
-    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
+    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_spring,
+    write_demo_textured_vrm1_spring_center, write_demo_textured_vrm1_spring_collider,
+    write_demo_textured_vrm1_spring_head, write_demo_textured_vrm1_spring_leftover,
+    write_demo_textured_vrm1_spring_omitted, write_demo_textured_vrm1_uv,
     write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_blend,
@@ -203,7 +213,10 @@ pub use fixture::{
     write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
     write_demo_textured_vrm_shading_shift_texture_mid,
     write_demo_textured_vrm_shading_shift_texture_zero, write_demo_textured_vrm_shading_shifted,
-    write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
+    write_demo_textured_vrm_skinned, write_demo_textured_vrm_spring,
+    write_demo_textured_vrm_spring_branch, write_demo_textured_vrm_spring_center,
+    write_demo_textured_vrm_spring_collider, write_demo_textured_vrm_spring_head,
+    write_demo_textured_vrm_spring_omitted, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
 };
@@ -229,6 +242,7 @@ pub use model::{
 pub use pose::{pose_from_native, FacePose};
 pub use raster::{render_face, Frame};
 pub use scene::{PuppetRenderer, RenderKind};
+pub use spring::{ColliderShape, SpringChain, SpringCollider, SpringJoint, SpringRig, SpringSim};
 
 pub const DEFAULT_WIDTH: u32 = 800;
 pub const DEFAULT_HEIGHT: u32 = 600;

@@ -49,7 +49,10 @@ use upap_render::{
     write_demo_textured_vrm1_shading_base, write_demo_textured_vrm1_shading_shift_texture,
     write_demo_textured_vrm1_shading_shift_texture_mid,
     write_demo_textured_vrm1_shading_shift_texture_zero, write_demo_textured_vrm1_shading_shifted,
-    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_uv,
+    write_demo_textured_vrm1_skinned, write_demo_textured_vrm1_spring,
+    write_demo_textured_vrm1_spring_center, write_demo_textured_vrm1_spring_collider,
+    write_demo_textured_vrm1_spring_head, write_demo_textured_vrm1_spring_leftover,
+    write_demo_textured_vrm1_spring_omitted, write_demo_textured_vrm1_uv,
     write_demo_textured_vrm1_uv_animation, write_demo_textured_vrm1_uv_animation_masked_zero,
     write_demo_textured_vrm1_uv_animation_rotation, write_demo_textured_vrm1_uv_animation_scroll_y,
     write_demo_textured_vrm_binary, write_demo_textured_vrm_blend,
@@ -97,12 +100,16 @@ use upap_render::{
     write_demo_textured_vrm_shading_base, write_demo_textured_vrm_shading_shift_texture,
     write_demo_textured_vrm_shading_shift_texture_mid,
     write_demo_textured_vrm_shading_shift_texture_zero, write_demo_textured_vrm_shading_shifted,
-    write_demo_textured_vrm_skinned, write_demo_textured_vrm_uv,
+    write_demo_textured_vrm_skinned, write_demo_textured_vrm_spring,
+    write_demo_textured_vrm_spring_branch, write_demo_textured_vrm_spring_center,
+    write_demo_textured_vrm_spring_collider, write_demo_textured_vrm_spring_head,
+    write_demo_textured_vrm_spring_omitted, write_demo_textured_vrm_uv,
     write_demo_textured_vrm_uv_animation, write_demo_textured_vrm_uv_animation_masked_zero,
     write_demo_textured_vrm_uv_animation_rotation, write_demo_textured_vrm_uv_animation_scroll_y,
     BlendMode, CullMode, FirstPersonFlag, MaterialBlend, MaterialCull, MaterialCutoff,
     MaterialOutlineColorMode, MaterialOutlineLightingMix, MaterialRenderQueue, OutlineColorMode,
-    OutlineWidthMode, PuppetRenderer, RenderKind, ViewMode, DEFAULT_HEIGHT, DEFAULT_WIDTH,
+    OutlineWidthMode, PuppetRenderer, RenderKind, SpringSim, ViewMode, DEFAULT_HEIGHT,
+    DEFAULT_WIDTH,
 };
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
@@ -727,6 +734,84 @@ fn fixture_vrm1_first_person_auto_path(name: &str) -> std::path::PathBuf {
         "upap-demo-textured-vrm1-first-person-auto-{name}.vrm"
     ));
     write_demo_textured_vrm1_first_person_auto(&path).unwrap();
+    path
+}
+
+fn fixture_spring_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-{name}.vrm"));
+    write_demo_textured_vrm_spring(&path).unwrap();
+    path
+}
+
+fn fixture_spring_omitted_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-omitted-{name}.vrm"));
+    write_demo_textured_vrm_spring_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_spring_collider_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-collider-{name}.vrm"));
+    write_demo_textured_vrm_spring_collider(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-spring-{name}.vrm"));
+    write_demo_textured_vrm1_spring(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_omitted_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-spring-omitted-{name}.vrm"));
+    write_demo_textured_vrm1_spring_omitted(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_leftover_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-spring-leftover-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_spring_leftover(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_collider_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+        "upap-demo-textured-vrm1-spring-collider-{name}.vrm"
+    ));
+    write_demo_textured_vrm1_spring_collider(&path).unwrap();
+    path
+}
+
+fn fixture_spring_center_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-center-{name}.vrm"));
+    write_demo_textured_vrm_spring_center(&path).unwrap();
+    path
+}
+
+fn fixture_spring_head_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-head-{name}.vrm"));
+    write_demo_textured_vrm_spring_head(&path).unwrap();
+    path
+}
+
+fn fixture_spring_branch_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-spring-branch-{name}.vrm"));
+    write_demo_textured_vrm_spring_branch(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_center_path(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("upap-demo-textured-vrm1-spring-center-{name}.vrm"));
+    write_demo_textured_vrm1_spring_center(&path).unwrap();
+    path
+}
+
+fn fixture_vrm1_spring_head_path(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("upap-demo-textured-vrm1-spring-head-{name}.vrm"));
+    write_demo_textured_vrm1_spring_head(&path).unwrap();
     path
 }
 
@@ -3647,6 +3732,173 @@ fn vrm1_shading_shift_texture_changes_the_frame() {
     assert_ne!(mid_frame.checksum(), zero_frame.checksum());
     // Linear 128/255 plus shift -0.9 lights the fixture; sRGB decoding would not.
     assert_eq!(full_frame.checksum(), mid_frame.checksum());
+}
+
+#[test]
+fn vrm_spring_bones_change_the_frame() {
+    let path = fixture_spring_path("draw");
+    let omitted = fixture_spring_omitted_path("draw");
+    let collider = fixture_spring_collider_path("draw");
+    let model = load_model(&path).unwrap();
+    let omitted_model = load_model(&omitted).unwrap();
+    let collider_model = load_model(&collider).unwrap();
+    assert!(model.springs.declared);
+    assert!(!model.springs.vrm1);
+    assert_eq!(model.springs.chains.len(), 1);
+    assert_eq!(model.springs.chains[0].joints.len(), 2);
+    assert_eq!(model.springs.chains[0].joints[0].node, 2);
+    assert!((model.springs.chains[0].joints[0].stiffness - 0.08).abs() < 1e-5);
+    assert!(!omitted_model.springs.declared);
+    assert_eq!(collider_model.springs.colliders.len(), 1);
+
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut collider_renderer = PuppetRenderer::from_model_path(&collider).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let omitted_start =
+        omitted_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let omitted_later =
+        omitted_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let _collider_start =
+        collider_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let collider_later =
+        collider_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_eq!(start.checksum(), omitted_start.checksum());
+    assert_ne!(start.checksum(), later.checksum());
+    assert_eq!(omitted_start.checksum(), omitted_later.checksum());
+    assert_ne!(later.checksum(), collider_later.checksum());
+}
+
+#[test]
+fn vrm1_spring_bones_use_vrmc_spring_bone() {
+    let path = fixture_vrm1_spring_path("draw");
+    let omitted = fixture_vrm1_spring_omitted_path("draw");
+    let leftover = fixture_vrm1_spring_leftover_path("draw");
+    let collider = fixture_vrm1_spring_collider_path("draw");
+    let model = load_model(&path).unwrap();
+    let omitted_model = load_model(&omitted).unwrap();
+    let leftover_model = load_model(&leftover).unwrap();
+    let collider_model = load_model(&collider).unwrap();
+    assert!(model.springs.declared);
+    assert!(model.springs.vrm1);
+    assert_eq!(model.springs.chains.len(), 1);
+    assert_eq!(model.springs.chains[0].joints.len(), 1);
+    assert_eq!(model.springs.chains[0].joints[0].node, 2);
+    assert_eq!(model.springs.chains[0].tail, Some(3));
+    assert!((model.springs.chains[0].joints[0].stiffness - 0.08).abs() < 1e-5);
+    assert!(!omitted_model.springs.declared);
+    assert!(leftover_model.springs.vrm1);
+    assert!(!leftover_model.springs.declared);
+    assert_eq!(collider_model.springs.colliders.len(), 1);
+
+    let mut renderer = PuppetRenderer::from_model_path(&path).unwrap();
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut leftover_renderer = PuppetRenderer::from_model_path(&leftover).unwrap();
+    let mut collider_renderer = PuppetRenderer::from_model_path(&collider).unwrap();
+    let start = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let later = renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let omitted_later =
+        omitted_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let leftover_start =
+        leftover_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let leftover_later =
+        leftover_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let _collider_start =
+        collider_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let collider_later =
+        collider_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_ne!(start.checksum(), later.checksum());
+    assert_eq!(start.checksum(), omitted_later.checksum());
+    assert_eq!(leftover_start.checksum(), leftover_later.checksum());
+    assert_ne!(later.checksum(), collider_later.checksum());
+
+    let mut sim = SpringSim::new(&model.springs);
+    let rest = sim.model_local_rotations(&model, 0.0);
+    let posed = sim.model_local_rotations(&model, 0.5);
+    assert_eq!(
+        rest[3], posed[3],
+        "VRM 1.0 tail joint must not rotate on its own"
+    );
+    assert_ne!(
+        rest[2], posed[2],
+        "VRM 1.0 simulated joint should rotate toward the tail"
+    );
+}
+
+#[test]
+fn vrm_spring_center_uses_center_space_inertia() {
+    let centered = fixture_spring_center_path("draw");
+    let world = fixture_spring_head_path("draw");
+    let centered_model = load_model(&centered).unwrap();
+    let world_model = load_model(&world).unwrap();
+    assert_eq!(centered_model.springs.chains[0].center, Some(1));
+    assert_eq!(world_model.springs.chains[0].center, None);
+
+    let mut yaw = BTreeMap::new();
+    yaw.insert("Head.yaw".into(), 28.0);
+    let mut centered_renderer = PuppetRenderer::from_model_path(&centered).unwrap();
+    let mut world_renderer = PuppetRenderer::from_model_path(&world).unwrap();
+    let _centered_start =
+        centered_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let _world_start =
+        world_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let centered_later =
+        centered_renderer.render_at("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let world_later = world_renderer.render_at("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_ne!(centered_later.checksum(), world_later.checksum());
+}
+
+#[test]
+fn vrm1_spring_center_uses_center_space_inertia() {
+    let centered = fixture_vrm1_spring_center_path("draw");
+    let world = fixture_vrm1_spring_head_path("draw");
+    let centered_model = load_model(&centered).unwrap();
+    let world_model = load_model(&world).unwrap();
+    assert_eq!(centered_model.springs.chains[0].center, Some(1));
+    assert_eq!(world_model.springs.chains[0].center, None);
+
+    let mut yaw = BTreeMap::new();
+    yaw.insert("Head.yaw".into(), 28.0);
+    let mut centered_renderer = PuppetRenderer::from_model_path(&centered).unwrap();
+    let mut world_renderer = PuppetRenderer::from_model_path(&world).unwrap();
+    let _centered_start =
+        centered_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let _world_start =
+        world_renderer.render_at("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.0);
+    let centered_later =
+        centered_renderer.render_at("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    let world_later = world_renderer.render_at("vrm", &yaw, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0.5);
+    assert_ne!(centered_later.checksum(), world_later.checksum());
+}
+
+#[test]
+fn vrm_spring_branch_uses_first_child_or_leaf_tail() {
+    let path = fixture_spring_branch_path("draw");
+    let model = load_model(&path).unwrap();
+    assert_eq!(model.springs.chains.len(), 1);
+    assert_eq!(
+        model.springs.chains[0]
+            .joints
+            .iter()
+            .map(|joint| joint.node)
+            .collect::<Vec<_>>(),
+        vec![2, 3, 4]
+    );
+
+    let mut sim = SpringSim::new(&model.springs);
+    let _ = sim.model_world_tails(&model, 0.0);
+    let tails = sim.model_world_tails(&model, 0.5);
+    let left_tail = tails[1];
+    let right = [0.60, 0.75, 0.0];
+    let to_right = ((left_tail[0] - right[0]).powi(2)
+        + (left_tail[1] - right[1]).powi(2)
+        + (left_tail[2] - right[2]).powi(2))
+    .sqrt();
+    assert!(
+        to_right > 0.25,
+        "branched VRM 0.x leaf must not use the sibling as its Tail: {left_tail:?}"
+    );
 }
 
 #[test]
