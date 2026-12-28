@@ -118,6 +118,7 @@ pub struct MeshPrimitive {
     pub uvs8: Vec<[f32; 2]>,
     pub uvs9: Vec<[f32; 2]>,
     pub uvs10: Vec<[f32; 2]>,
+    pub uvs11: Vec<[f32; 2]>,
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub morphs: Vec<MorphTarget>,
@@ -391,17 +392,17 @@ pub struct MaterialTextureTransforms {
 /// `texCoord` 4 uses `TEXCOORD_4`. `texCoord` 5 uses `TEXCOORD_5`.
 /// `texCoord` 6 uses `TEXCOORD_6`. `texCoord` 7 uses `TEXCOORD_7`.
 /// `texCoord` 8 uses `TEXCOORD_8`. `texCoord` 9 uses `TEXCOORD_9`.
-/// `texCoord` 10 uses `TEXCOORD_10`. Later sets stay unread and fall back to
-/// `TEXCOORD_0`.
-pub fn select_tex_coord(uvs: [[f32; 2]; 11], tex_coord: u8) -> [f32; 2] {
+/// `texCoord` 10 uses `TEXCOORD_10`. `texCoord` 11 uses `TEXCOORD_11`. Later
+/// sets stay unread and fall back to `TEXCOORD_0`.
+pub fn select_tex_coord(uvs: [[f32; 2]; 12], tex_coord: u8) -> [f32; 2] {
     match tex_coord {
-        1..=10 => uvs[tex_coord as usize],
+        1..=11 => uvs[tex_coord as usize],
         _ => uvs[0],
     }
 }
 
 /// Picks the declared UV set, then applies `KHR_texture_transform`.
-pub fn texture_sample_uv(uvs: [[f32; 2]; 11], transform: MaterialTextureTransform) -> [f32; 2] {
+pub fn texture_sample_uv(uvs: [[f32; 2]; 12], transform: MaterialTextureTransform) -> [f32; 2] {
     apply_texture_transform(select_tex_coord(uvs, transform.tex_coord), transform)
 }
 
@@ -417,6 +418,7 @@ fn normalize_tex_coord(tex_coord: u32) -> u8 {
         8 => 8,
         9 => 9,
         10 => 10,
+        11 => 11,
         _ => 0,
     }
 }
@@ -1082,6 +1084,7 @@ pub struct DrawVertex {
     pub uv8: [f32; 2],
     pub uv9: [f32; 2],
     pub uv10: [f32; 2],
+    pub uv11: [f32; 2],
     pub color: [f32; 4],
     pub emission: [f32; 3],
     pub shade: [f32; 3],
@@ -1610,7 +1613,16 @@ pub fn deform_model(
                     uv10_src[0] * uv_scale[0] + uv_offset[0],
                     uv10_src[1] * uv_scale[1] + uv_offset[1],
                 ];
-                let uvs = [uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10];
+                let uv11_src = primitive
+                    .uvs11
+                    .get(index)
+                    .copied()
+                    .unwrap_or(primitive.uvs[index]);
+                let uv11 = [
+                    uv11_src[0] * uv_scale[0] + uv_offset[0],
+                    uv11_src[1] * uv_scale[1] + uv_offset[1],
+                ];
+                let uvs = [uv, uv1, uv2, uv3, uv4, uv5, uv6, uv7, uv8, uv9, uv10, uv11];
                 let mask_uv = texture_sample_uv(uvs, texture_transforms.uv_mask);
                 let outline_base =
                     select_tex_coord(uvs, texture_transforms.outline_width.tex_coord);
@@ -1642,6 +1654,7 @@ pub fn deform_model(
                     uv8,
                     uv9,
                     uv10,
+                    uv11,
                     color: multiply_rgba(color, vertex_color),
                     emission,
                     shade,
@@ -1772,8 +1785,10 @@ fn load_primitive(
     // glTF TEXCOORD_9 is the tenth UV set. Meshes that omit it reuse TEXCOORD_0.
     let uvs9 = load_tex_coord_set(&reader, 9, &uvs, positions.len());
     // glTF TEXCOORD_10 is the eleventh UV set. Meshes that omit it reuse TEXCOORD_0.
-    // TEXCOORD_11 and later stay unread.
     let uvs10 = load_tex_coord_set(&reader, 10, &uvs, positions.len());
+    // glTF TEXCOORD_11 is the twelfth UV set. Meshes that omit it reuse TEXCOORD_0.
+    // TEXCOORD_12 and later stay unread.
+    let uvs11 = load_tex_coord_set(&reader, 11, &uvs, positions.len());
     let colors = load_vertex_colors(&reader, positions.len());
     let indices = if let Some(iter) = reader.read_indices() {
         iter.into_u32().collect::<Vec<_>>()
@@ -1830,6 +1845,7 @@ fn load_primitive(
         uvs8,
         uvs9,
         uvs10,
+        uvs11,
         colors,
         indices,
         morphs,
@@ -3647,9 +3663,9 @@ fn material_metallic_roughnesses(
 fn material_texture_transforms(document: &gltf::Document) -> Vec<MaterialTextureTransforms> {
     // glTF textureInfo.texCoord selects TEXCOORD_0, TEXCOORD_1, TEXCOORD_2,
     // TEXCOORD_3, TEXCOORD_4, TEXCOORD_5, TEXCOORD_6, TEXCOORD_7, TEXCOORD_8,
-    // TEXCOORD_9, or TEXCOORD_10. Each map keeps its own set and KHR_texture_transform,
+    // TEXCOORD_9, TEXCOORD_10, or TEXCOORD_11. Each map keeps its own set and KHR_texture_transform,
     // applied when that map is sampled. KHR_texture_transform.texCoord overrides
-    // textureInfo.texCoord. TEXCOORD_11 and later stay unread. VRM 0.x leftover
+    // textureInfo.texCoord. TEXCOORD_12 and later stay unread. VRM 0.x leftover
     // _MainTex_ST rest keys
     // and VRM 1.0 leftover MToon UV keys are ignored.
     document
