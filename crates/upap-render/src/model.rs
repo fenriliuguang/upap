@@ -1953,11 +1953,13 @@ where
     F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
 {
     // glTF COLOR_0 multiplies the material base color. COLOR_1 multiplies that
-    // result. COLOR_2 multiplies the COLOR_0 * COLOR_1 product. COLOR_3 and later
+    // result. COLOR_2 multiplies the COLOR_0 * COLOR_1 product. COLOR_3
+    // multiplies the COLOR_0 * COLOR_1 * COLOR_2 product. COLOR_4 and later
     // sets stay unread. Meshes that omit COLOR_0 start from white. Meshes that
     // omit COLOR_1 keep the COLOR_0 or white vertex color. Meshes that omit
-    // COLOR_2 keep the COLOR_0, COLOR_1, COLOR_0 * COLOR_1, or white vertex color.
-    // VEC3 colors use alpha 1.
+    // COLOR_2 keep the COLOR_0, COLOR_1, COLOR_0 * COLOR_1, or white vertex
+    // color. Meshes that omit COLOR_3 keep the COLOR_0, COLOR_1, COLOR_2,
+    // their products, or white vertex color. VEC3 colors use alpha 1.
     let mut colors = read_color_set(reader, 0, vertex_count)
         .unwrap_or_else(|| vec![[1.0, 1.0, 1.0, 1.0]; vertex_count]);
     if let Some(color1) = read_color_set(reader, 1, vertex_count) {
@@ -1967,6 +1969,11 @@ where
     }
     if let Some(color2) = read_color_set(reader, 2, vertex_count) {
         for (dst, src) in colors.iter_mut().zip(color2) {
+            *dst = multiply_rgba(*dst, src);
+        }
+    }
+    if let Some(color3) = read_color_set(reader, 3, vertex_count) {
+        for (dst, src) in colors.iter_mut().zip(color3) {
             *dst = multiply_rgba(*dst, src);
         }
     }
