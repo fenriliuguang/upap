@@ -1982,7 +1982,10 @@ where
     // COLOR_15 product. COLOR_17 multiplies the COLOR_0 * COLOR_1 * COLOR_2
     // * COLOR_3 * COLOR_4 * COLOR_5 * COLOR_6 * COLOR_7 * COLOR_8 * COLOR_9
     // * COLOR_10 * COLOR_11 * COLOR_12 * COLOR_13 * COLOR_14 * COLOR_15 *
-    // COLOR_16 product. COLOR_18 and later sets stay unread.
+    // COLOR_16 product. COLOR_18 multiplies the COLOR_0 * COLOR_1 * COLOR_2
+    // * COLOR_3 * COLOR_4 * COLOR_5 * COLOR_6 * COLOR_7 * COLOR_8 * COLOR_9
+    // * COLOR_10 * COLOR_11 * COLOR_12 * COLOR_13 * COLOR_14 * COLOR_15 *
+    // COLOR_16 * COLOR_17 product. COLOR_19 and later sets stay unread.
     // Meshes that omit COLOR_0 start from white. Meshes that omit COLOR_1 keep
     // the COLOR_0 or white vertex color. Meshes that omit COLOR_2 keep the
     // COLOR_0, COLOR_1, COLOR_0 * COLOR_1, or white vertex color. Meshes that
@@ -2021,7 +2024,11 @@ where
     // white vertex color. Meshes that omit COLOR_17 keep the COLOR_0,
     // COLOR_1, COLOR_2, COLOR_3, COLOR_4, COLOR_5, COLOR_6, COLOR_7,
     // COLOR_8, COLOR_9, COLOR_10, COLOR_11, COLOR_12, COLOR_13, COLOR_14,
-    // COLOR_15, COLOR_16, their products, or white vertex color.
+    // COLOR_15, COLOR_16, their products, or white vertex color. Meshes that
+    // omit COLOR_18 keep the COLOR_0, COLOR_1, COLOR_2, COLOR_3, COLOR_4,
+    // COLOR_5, COLOR_6, COLOR_7, COLOR_8, COLOR_9, COLOR_10, COLOR_11,
+    // COLOR_12, COLOR_13, COLOR_14, COLOR_15, COLOR_16, COLOR_17, their
+    // products, or white vertex color.
     // VEC3 colors use alpha 1.
     let mut colors = read_color_set(reader, 0, vertex_count)
         .unwrap_or_else(|| vec![[1.0, 1.0, 1.0, 1.0]; vertex_count]);
@@ -2107,6 +2114,11 @@ where
     }
     if let Some(color17) = read_color_set(reader, 17, vertex_count) {
         for (dst, src) in colors.iter_mut().zip(color17) {
+            *dst = multiply_rgba(*dst, src);
+        }
+    }
+    if let Some(color18) = read_color_set(reader, 18, vertex_count) {
+        for (dst, src) in colors.iter_mut().zip(color18) {
             *dst = multiply_rgba(*dst, src);
         }
     }
