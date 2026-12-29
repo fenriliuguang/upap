@@ -80,6 +80,7 @@ use upap_render::{
     write_demo_textured_vrm1_texcoord_leftover, write_demo_textured_vrm1_texcoord_missing,
     write_demo_textured_vrm1_texcoord_missing_eight,
     write_demo_textured_vrm1_texcoord_missing_eleven,
+    write_demo_textured_vrm1_texcoord_missing_fifteen,
     write_demo_textured_vrm1_texcoord_missing_five, write_demo_textured_vrm1_texcoord_missing_four,
     write_demo_textured_vrm1_texcoord_missing_fourteen,
     write_demo_textured_vrm1_texcoord_missing_nine,
@@ -92,6 +93,7 @@ use upap_render::{
     write_demo_textured_vrm1_texcoord_omitted, write_demo_textured_vrm1_texcoord_override,
     write_demo_textured_vrm1_texcoord_override_eight,
     write_demo_textured_vrm1_texcoord_override_eleven,
+    write_demo_textured_vrm1_texcoord_override_fifteen,
     write_demo_textured_vrm1_texcoord_override_five,
     write_demo_textured_vrm1_texcoord_override_four,
     write_demo_textured_vrm1_texcoord_override_fourteen,
@@ -104,6 +106,7 @@ use upap_render::{
     write_demo_textured_vrm1_texcoord_override_two, write_demo_textured_vrm1_texcoord_secondary,
     write_demo_textured_vrm1_texcoord_secondary_eight,
     write_demo_textured_vrm1_texcoord_secondary_eleven,
+    write_demo_textured_vrm1_texcoord_secondary_fifteen,
     write_demo_textured_vrm1_texcoord_secondary_five,
     write_demo_textured_vrm1_texcoord_secondary_four,
     write_demo_textured_vrm1_texcoord_secondary_fourteen,
@@ -115,10 +118,11 @@ use upap_render::{
     write_demo_textured_vrm1_texcoord_secondary_three,
     write_demo_textured_vrm1_texcoord_secondary_twelve,
     write_demo_textured_vrm1_texcoord_secondary_two, write_demo_textured_vrm1_texcoord_seven,
-    write_demo_textured_vrm1_texcoord_six, write_demo_textured_vrm1_texcoord_ten,
-    write_demo_textured_vrm1_texcoord_thirteen, write_demo_textured_vrm1_texcoord_three,
-    write_demo_textured_vrm1_texcoord_twelve, write_demo_textured_vrm1_texcoord_two,
-    write_demo_textured_vrm1_texcoord_zero, write_demo_textured_vrm1_texture_transform,
+    write_demo_textured_vrm1_texcoord_six, write_demo_textured_vrm1_texcoord_sixteen,
+    write_demo_textured_vrm1_texcoord_ten, write_demo_textured_vrm1_texcoord_thirteen,
+    write_demo_textured_vrm1_texcoord_three, write_demo_textured_vrm1_texcoord_twelve,
+    write_demo_textured_vrm1_texcoord_two, write_demo_textured_vrm1_texcoord_zero,
+    write_demo_textured_vrm1_texture_transform,
     write_demo_textured_vrm1_texture_transform_identity,
     write_demo_textured_vrm1_texture_transform_leftover,
     write_demo_textured_vrm1_texture_transform_omitted,
@@ -200,8 +204,9 @@ use upap_render::{
     write_demo_textured_vrm_texcoord_four, write_demo_textured_vrm_texcoord_fourteen,
     write_demo_textured_vrm_texcoord_leftover, write_demo_textured_vrm_texcoord_missing,
     write_demo_textured_vrm_texcoord_missing_eight,
-    write_demo_textured_vrm_texcoord_missing_eleven, write_demo_textured_vrm_texcoord_missing_five,
-    write_demo_textured_vrm_texcoord_missing_four,
+    write_demo_textured_vrm_texcoord_missing_eleven,
+    write_demo_textured_vrm_texcoord_missing_fifteen,
+    write_demo_textured_vrm_texcoord_missing_five, write_demo_textured_vrm_texcoord_missing_four,
     write_demo_textured_vrm_texcoord_missing_fourteen,
     write_demo_textured_vrm_texcoord_missing_nine, write_demo_textured_vrm_texcoord_missing_seven,
     write_demo_textured_vrm_texcoord_missing_six, write_demo_textured_vrm_texcoord_missing_ten,
@@ -211,6 +216,7 @@ use upap_render::{
     write_demo_textured_vrm_texcoord_nine, write_demo_textured_vrm_texcoord_omitted,
     write_demo_textured_vrm_texcoord_override, write_demo_textured_vrm_texcoord_override_eight,
     write_demo_textured_vrm_texcoord_override_eleven,
+    write_demo_textured_vrm_texcoord_override_fifteen,
     write_demo_textured_vrm_texcoord_override_five, write_demo_textured_vrm_texcoord_override_four,
     write_demo_textured_vrm_texcoord_override_fourteen,
     write_demo_textured_vrm_texcoord_override_nine,
@@ -222,6 +228,7 @@ use upap_render::{
     write_demo_textured_vrm_texcoord_override_two, write_demo_textured_vrm_texcoord_secondary,
     write_demo_textured_vrm_texcoord_secondary_eight,
     write_demo_textured_vrm_texcoord_secondary_eleven,
+    write_demo_textured_vrm_texcoord_secondary_fifteen,
     write_demo_textured_vrm_texcoord_secondary_five,
     write_demo_textured_vrm_texcoord_secondary_four,
     write_demo_textured_vrm_texcoord_secondary_fourteen,
@@ -232,11 +239,11 @@ use upap_render::{
     write_demo_textured_vrm_texcoord_secondary_three,
     write_demo_textured_vrm_texcoord_secondary_twelve,
     write_demo_textured_vrm_texcoord_secondary_two, write_demo_textured_vrm_texcoord_seven,
-    write_demo_textured_vrm_texcoord_six, write_demo_textured_vrm_texcoord_ten,
-    write_demo_textured_vrm_texcoord_thirteen, write_demo_textured_vrm_texcoord_three,
-    write_demo_textured_vrm_texcoord_twelve, write_demo_textured_vrm_texcoord_two,
-    write_demo_textured_vrm_texcoord_zero, write_demo_textured_vrm_texture_transform,
-    write_demo_textured_vrm_texture_transform_identity,
+    write_demo_textured_vrm_texcoord_six, write_demo_textured_vrm_texcoord_sixteen,
+    write_demo_textured_vrm_texcoord_ten, write_demo_textured_vrm_texcoord_thirteen,
+    write_demo_textured_vrm_texcoord_three, write_demo_textured_vrm_texcoord_twelve,
+    write_demo_textured_vrm_texcoord_two, write_demo_textured_vrm_texcoord_zero,
+    write_demo_textured_vrm_texture_transform, write_demo_textured_vrm_texture_transform_identity,
     write_demo_textured_vrm_texture_transform_leftover,
     write_demo_textured_vrm_texture_transform_omitted,
     write_demo_textured_vrm_texture_transform_rotate,
@@ -5374,6 +5381,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             0
         ),
@@ -5397,6 +5405,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             1
         ),
@@ -5420,6 +5429,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             2
         ),
@@ -5443,6 +5453,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             3
         ),
@@ -5466,6 +5477,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             4
         ),
@@ -5489,6 +5501,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             5
         ),
@@ -5512,6 +5525,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             6
         ),
@@ -5535,6 +5549,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             7
         ),
@@ -5558,6 +5573,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             8
         ),
@@ -5581,6 +5597,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             9
         ),
@@ -5604,6 +5621,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             10
         ),
@@ -5627,6 +5645,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             11
         ),
@@ -5650,6 +5669,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             12
         ),
@@ -5673,6 +5693,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             13
         ),
@@ -5696,6 +5717,7 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             14
         ),
@@ -5719,8 +5741,33 @@ fn tex_coord_selects_the_declared_uv_set() {
                 [0.6875, 0.5],
                 [0.1875, 0.5],
                 [0.8125, 0.5],
+                [0.0625, 0.5],
             ],
             15
+        ),
+        [0.0625, 0.5]
+    );
+    assert_eq!(
+        select_tex_coord(
+            [
+                [0.25, 0.5],
+                [0.75, 0.5],
+                [1.0, 0.5],
+                [0.0, 0.5],
+                [0.5, 0.5],
+                [0.125, 0.5],
+                [0.875, 0.5],
+                [0.375, 0.5],
+                [0.625, 0.5],
+                [0.4375, 0.5],
+                [0.5625, 0.5],
+                [0.3125, 0.5],
+                [0.6875, 0.5],
+                [0.1875, 0.5],
+                [0.8125, 0.5],
+                [0.0625, 0.5],
+            ],
+            16
         ),
         [0.25, 0.5]
     );
@@ -5809,7 +5856,7 @@ fn vrm_texcoord_2_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_two(path)
     });
     let six = fixture_texcoord_path("seven-two", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-two", |path| {
         write_demo_textured_vrm_texcoord_override_two(path)
@@ -5856,7 +5903,7 @@ fn vrm_texcoord_3_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_three(path)
     });
     let six = fixture_texcoord_path("seven-unread", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-three", |path| {
         write_demo_textured_vrm_texcoord_override_three(path)
@@ -5959,7 +6006,7 @@ fn vrm1_texcoord_2_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_two(path)
     });
     let six = fixture_texcoord_path("vrm1-seven-two", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-two", |path| {
         write_demo_textured_vrm1_texcoord_override_two(path)
@@ -6004,7 +6051,7 @@ fn vrm1_texcoord_3_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_three(path)
     });
     let six = fixture_texcoord_path("vrm1-seven-unread", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-three", |path| {
         write_demo_textured_vrm1_texcoord_override_three(path)
@@ -6214,7 +6261,7 @@ fn vrm_texcoord_4_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_four(path)
     });
     let six = fixture_texcoord_path("seven-four", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-four", |path| {
         write_demo_textured_vrm_texcoord_override_four(path)
@@ -6264,7 +6311,7 @@ fn vrm1_texcoord_4_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_four(path)
     });
     let six = fixture_texcoord_path("vrm1-seven-four", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-four", |path| {
         write_demo_textured_vrm1_texcoord_override_four(path)
@@ -6366,7 +6413,7 @@ fn vrm_texcoord_5_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_five(path)
     });
     let six = fixture_texcoord_path("seven-five", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-five", |path| {
         write_demo_textured_vrm_texcoord_override_five(path)
@@ -6416,7 +6463,7 @@ fn vrm1_texcoord_5_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_five(path)
     });
     let six = fixture_texcoord_path("vrm1-seven-five", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-five", |path| {
         write_demo_textured_vrm1_texcoord_override_five(path)
@@ -6516,7 +6563,7 @@ fn vrm_texcoord_6_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_six(path)
     });
     let seven = fixture_texcoord_path("seven-six", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-six", |path| {
         write_demo_textured_vrm_texcoord_override_six(path)
@@ -6563,7 +6610,7 @@ fn vrm1_texcoord_6_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_six(path)
     });
     let seven = fixture_texcoord_path("vrm1-seven-six", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-six", |path| {
         write_demo_textured_vrm1_texcoord_override_six(path)
@@ -6662,7 +6709,7 @@ fn vrm_texcoord_7_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_seven(path)
     });
     let eight = fixture_texcoord_path("eight-seven", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-seven", |path| {
         write_demo_textured_vrm_texcoord_override_seven(path)
@@ -6718,7 +6765,7 @@ fn vrm1_texcoord_7_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_seven(path)
     });
     let eight = fixture_texcoord_path("vrm1-eight-seven", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-seven", |path| {
         write_demo_textured_vrm1_texcoord_override_seven(path)
@@ -6820,7 +6867,7 @@ fn vrm_texcoord_8_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_eight(path)
     });
     let nine = fixture_texcoord_path("nine-eight", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-eight", |path| {
         write_demo_textured_vrm_texcoord_override_eight(path)
@@ -6876,7 +6923,7 @@ fn vrm1_texcoord_8_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_eight(path)
     });
     let nine = fixture_texcoord_path("vrm1-nine-eight", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-eight", |path| {
         write_demo_textured_vrm1_texcoord_override_eight(path)
@@ -6978,7 +7025,7 @@ fn vrm_texcoord_9_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_nine(path)
     });
     let ten = fixture_texcoord_path("ten-nine", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-nine", |path| {
         write_demo_textured_vrm_texcoord_override_nine(path)
@@ -7028,7 +7075,7 @@ fn vrm1_texcoord_9_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_nine(path)
     });
     let ten = fixture_texcoord_path("vrm1-ten-nine", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-nine", |path| {
         write_demo_textured_vrm1_texcoord_override_nine(path)
@@ -7128,7 +7175,7 @@ fn vrm_texcoord_10_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_ten(path)
     });
     let eleven = fixture_texcoord_path("eleven-ten", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-ten", |path| {
         write_demo_textured_vrm_texcoord_override_ten(path)
@@ -7179,7 +7226,7 @@ fn vrm1_texcoord_10_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_ten(path)
     });
     let eleven = fixture_texcoord_path("vrm1-eleven-ten", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-ten", |path| {
         write_demo_textured_vrm1_texcoord_override_ten(path)
@@ -7282,7 +7329,7 @@ fn vrm_texcoord_11_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_eleven(path)
     });
     let twelve = fixture_texcoord_path("twelve-eleven", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-eleven", |path| {
         write_demo_textured_vrm_texcoord_override_eleven(path)
@@ -7340,7 +7387,7 @@ fn vrm1_texcoord_11_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_eleven(path)
     });
     let twelve = fixture_texcoord_path("vrm1-twelve-eleven", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-eleven", |path| {
         write_demo_textured_vrm1_texcoord_override_eleven(path)
@@ -7444,7 +7491,7 @@ fn vrm_texcoord_12_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_twelve(path)
     });
     let fourteen = fixture_texcoord_path("fourteen-twelve", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-twelve", |path| {
         write_demo_textured_vrm_texcoord_override_twelve(path)
@@ -7503,7 +7550,7 @@ fn vrm1_texcoord_12_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_twelve(path)
     });
     let fourteen = fixture_texcoord_path("vrm1-fourteen-twelve", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-twelve", |path| {
         write_demo_textured_vrm1_texcoord_override_twelve(path)
@@ -7608,7 +7655,7 @@ fn vrm_texcoord_13_changes_the_frame() {
         write_demo_textured_vrm_texcoord_missing_thirteen(path)
     });
     let fourteen = fixture_texcoord_path("fourteen-thirteen", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-thirteen", |path| {
         write_demo_textured_vrm_texcoord_override_thirteen(path)
@@ -7669,7 +7716,7 @@ fn vrm1_texcoord_13_changes_the_frame() {
         write_demo_textured_vrm1_texcoord_missing_thirteen(path)
     });
     let fourteen = fixture_texcoord_path("vrm1-fourteen-thirteen", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-thirteen", |path| {
         write_demo_textured_vrm1_texcoord_override_thirteen(path)
@@ -7775,8 +7822,8 @@ fn vrm_texcoord_14_changes_the_frame() {
     let missing = fixture_texcoord_path("missing-fourteen", |path| {
         write_demo_textured_vrm_texcoord_missing_fourteen(path)
     });
-    let fifteen = fixture_texcoord_path("fifteen-fourteen", |path| {
-        write_demo_textured_vrm_texcoord_fifteen(path)
+    let sixteen = fixture_texcoord_path("sixteen-fourteen", |path| {
+        write_demo_textured_vrm_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("override-fourteen", |path| {
         write_demo_textured_vrm_texcoord_override_fourteen(path)
@@ -7801,7 +7848,7 @@ fn vrm_texcoord_14_changes_the_frame() {
     let mut thirteen_renderer = PuppetRenderer::from_model_path(&thirteen).unwrap();
     let mut fourteen_renderer = PuppetRenderer::from_model_path(&fourteen).unwrap();
     let mut missing_renderer = PuppetRenderer::from_model_path(&missing).unwrap();
-    let mut fifteen_renderer = PuppetRenderer::from_model_path(&fifteen).unwrap();
+    let mut sixteen_renderer = PuppetRenderer::from_model_path(&sixteen).unwrap();
     let mut override_renderer = PuppetRenderer::from_model_path(&override_coord).unwrap();
     let omitted_frame =
         omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
@@ -7811,15 +7858,15 @@ fn vrm_texcoord_14_changes_the_frame() {
         fourteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let missing_frame =
         missing_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
-    let fifteen_frame =
-        fifteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let sixteen_frame =
+        sixteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let override_frame =
         override_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(fourteen_frame.checksum(), omitted_frame.checksum());
     assert_ne!(fourteen_frame.checksum(), thirteen_frame.checksum());
     assert_ne!(override_frame.checksum(), omitted_frame.checksum());
     assert_eq!(missing_frame.checksum(), omitted_frame.checksum());
-    assert_eq!(fifteen_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(sixteen_frame.checksum(), omitted_frame.checksum());
 }
 
 #[test]
@@ -7836,8 +7883,8 @@ fn vrm1_texcoord_14_changes_the_frame() {
     let missing = fixture_texcoord_path("vrm1-missing-fourteen", |path| {
         write_demo_textured_vrm1_texcoord_missing_fourteen(path)
     });
-    let fifteen = fixture_texcoord_path("vrm1-fifteen-fourteen", |path| {
-        write_demo_textured_vrm1_texcoord_fifteen(path)
+    let sixteen = fixture_texcoord_path("vrm1-sixteen-fourteen", |path| {
+        write_demo_textured_vrm1_texcoord_sixteen(path)
     });
     let override_coord = fixture_texcoord_path("vrm1-override-fourteen", |path| {
         write_demo_textured_vrm1_texcoord_override_fourteen(path)
@@ -7854,7 +7901,7 @@ fn vrm1_texcoord_14_changes_the_frame() {
     let mut thirteen_renderer = PuppetRenderer::from_model_path(&thirteen).unwrap();
     let mut fourteen_renderer = PuppetRenderer::from_model_path(&fourteen).unwrap();
     let mut missing_renderer = PuppetRenderer::from_model_path(&missing).unwrap();
-    let mut fifteen_renderer = PuppetRenderer::from_model_path(&fifteen).unwrap();
+    let mut sixteen_renderer = PuppetRenderer::from_model_path(&sixteen).unwrap();
     let mut override_renderer = PuppetRenderer::from_model_path(&override_coord).unwrap();
     let omitted_frame =
         omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
@@ -7864,15 +7911,15 @@ fn vrm1_texcoord_14_changes_the_frame() {
         fourteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let missing_frame =
         missing_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
-    let fifteen_frame =
-        fifteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let sixteen_frame =
+        sixteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     let override_frame =
         override_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
     assert_ne!(fourteen_frame.checksum(), omitted_frame.checksum());
     assert_ne!(fourteen_frame.checksum(), thirteen_frame.checksum());
     assert_ne!(override_frame.checksum(), omitted_frame.checksum());
     assert_eq!(missing_frame.checksum(), omitted_frame.checksum());
-    assert_eq!(fifteen_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(sixteen_frame.checksum(), omitted_frame.checksum());
 }
 
 #[test]
@@ -7919,6 +7966,174 @@ fn vrm1_secondary_texcoord_14_does_not_move_albedo() {
             .metallic_roughness
             .tex_coord,
         14
+    );
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut secondary_renderer = PuppetRenderer::from_model_path(&secondary).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let secondary_frame =
+        secondary_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(secondary_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm_texcoord_15_changes_the_frame() {
+    let omitted = fixture_texcoord_path("omitted-fifteen", |path| {
+        write_demo_textured_vrm_texcoord_omitted(path)
+    });
+    let fourteen = fixture_texcoord_path("fourteen-fifteen", |path| {
+        write_demo_textured_vrm_texcoord_fourteen(path)
+    });
+    let fifteen = fixture_texcoord_path("fifteen-now", |path| {
+        write_demo_textured_vrm_texcoord_fifteen(path)
+    });
+    let missing = fixture_texcoord_path("missing-fifteen", |path| {
+        write_demo_textured_vrm_texcoord_missing_fifteen(path)
+    });
+    let sixteen = fixture_texcoord_path("sixteen-fifteen", |path| {
+        write_demo_textured_vrm_texcoord_sixteen(path)
+    });
+    let override_coord = fixture_texcoord_path("override-fifteen", |path| {
+        write_demo_textured_vrm_texcoord_override_fifteen(path)
+    });
+    let fifteen_model = load_model(&fifteen).unwrap();
+    assert_eq!(
+        fifteen_model.material_texture_transforms[0]
+            .albedo
+            .tex_coord,
+        15
+    );
+    assert_ne!(
+        fifteen_model.primitives[0].uvs,
+        fifteen_model.primitives[0].uvs15
+    );
+    assert_ne!(
+        fifteen_model.primitives[0].uvs14,
+        fifteen_model.primitives[0].uvs15
+    );
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut fourteen_renderer = PuppetRenderer::from_model_path(&fourteen).unwrap();
+    let mut fifteen_renderer = PuppetRenderer::from_model_path(&fifteen).unwrap();
+    let mut missing_renderer = PuppetRenderer::from_model_path(&missing).unwrap();
+    let mut sixteen_renderer = PuppetRenderer::from_model_path(&sixteen).unwrap();
+    let mut override_renderer = PuppetRenderer::from_model_path(&override_coord).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let fourteen_frame =
+        fourteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let fifteen_frame =
+        fifteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let missing_frame =
+        missing_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let sixteen_frame =
+        sixteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let override_frame =
+        override_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(fifteen_frame.checksum(), omitted_frame.checksum());
+    assert_ne!(fifteen_frame.checksum(), fourteen_frame.checksum());
+    assert_ne!(override_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(missing_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(sixteen_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm1_texcoord_15_changes_the_frame() {
+    let omitted = fixture_texcoord_path("vrm1-omitted-fifteen", |path| {
+        write_demo_textured_vrm1_texcoord_omitted(path)
+    });
+    let fourteen = fixture_texcoord_path("vrm1-fourteen-fifteen", |path| {
+        write_demo_textured_vrm1_texcoord_fourteen(path)
+    });
+    let fifteen = fixture_texcoord_path("vrm1-fifteen-now", |path| {
+        write_demo_textured_vrm1_texcoord_fifteen(path)
+    });
+    let missing = fixture_texcoord_path("vrm1-missing-fifteen", |path| {
+        write_demo_textured_vrm1_texcoord_missing_fifteen(path)
+    });
+    let sixteen = fixture_texcoord_path("vrm1-sixteen-fifteen", |path| {
+        write_demo_textured_vrm1_texcoord_sixteen(path)
+    });
+    let override_coord = fixture_texcoord_path("vrm1-override-fifteen", |path| {
+        write_demo_textured_vrm1_texcoord_override_fifteen(path)
+    });
+    let fifteen_model = load_model(&fifteen).unwrap();
+    assert_eq!(
+        fifteen_model.material_texture_transforms[0]
+            .albedo
+            .tex_coord,
+        15
+    );
+
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut fourteen_renderer = PuppetRenderer::from_model_path(&fourteen).unwrap();
+    let mut fifteen_renderer = PuppetRenderer::from_model_path(&fifteen).unwrap();
+    let mut missing_renderer = PuppetRenderer::from_model_path(&missing).unwrap();
+    let mut sixteen_renderer = PuppetRenderer::from_model_path(&sixteen).unwrap();
+    let mut override_renderer = PuppetRenderer::from_model_path(&override_coord).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let fourteen_frame =
+        fourteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let fifteen_frame =
+        fifteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let missing_frame =
+        missing_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let sixteen_frame =
+        sixteen_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let override_frame =
+        override_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_ne!(fifteen_frame.checksum(), omitted_frame.checksum());
+    assert_ne!(fifteen_frame.checksum(), fourteen_frame.checksum());
+    assert_ne!(override_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(missing_frame.checksum(), omitted_frame.checksum());
+    assert_eq!(sixteen_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm_secondary_texcoord_15_does_not_move_albedo() {
+    let omitted = fixture_texcoord_path("secondary-fifteen-omitted", |path| {
+        write_demo_textured_vrm_texcoord_omitted(path)
+    });
+    let secondary = fixture_texcoord_path("secondary-fifteen", |path| {
+        write_demo_textured_vrm_texcoord_secondary_fifteen(path)
+    });
+    let secondary_model = load_model(&secondary).unwrap();
+    assert_eq!(
+        secondary_model.material_texture_transforms[0]
+            .albedo
+            .tex_coord,
+        0
+    );
+    assert_eq!(
+        secondary_model.material_texture_transforms[0]
+            .metallic_roughness
+            .tex_coord,
+        15
+    );
+    let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
+    let mut secondary_renderer = PuppetRenderer::from_model_path(&secondary).unwrap();
+    let omitted_frame =
+        omitted_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    let secondary_frame =
+        secondary_renderer.render("vrm", &BTreeMap::new(), DEFAULT_WIDTH, DEFAULT_HEIGHT);
+    assert_eq!(secondary_frame.checksum(), omitted_frame.checksum());
+}
+
+#[test]
+fn vrm1_secondary_texcoord_15_does_not_move_albedo() {
+    let omitted = fixture_texcoord_path("vrm1-secondary-fifteen-omitted", |path| {
+        write_demo_textured_vrm1_texcoord_omitted(path)
+    });
+    let secondary = fixture_texcoord_path("vrm1-secondary-fifteen", |path| {
+        write_demo_textured_vrm1_texcoord_secondary_fifteen(path)
+    });
+    let secondary_model = load_model(&secondary).unwrap();
+    assert_eq!(
+        secondary_model.material_texture_transforms[0]
+            .metallic_roughness
+            .tex_coord,
+        15
     );
     let mut omitted_renderer = PuppetRenderer::from_model_path(&omitted).unwrap();
     let mut secondary_renderer = PuppetRenderer::from_model_path(&secondary).unwrap();
