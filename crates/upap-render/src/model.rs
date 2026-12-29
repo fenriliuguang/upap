@@ -2021,7 +2021,12 @@ where
     // COLOR_8 * COLOR_9 * COLOR_10 * COLOR_11 * COLOR_12 * COLOR_13 *
     // COLOR_14 * COLOR_15 * COLOR_16 * COLOR_17 * COLOR_18 * COLOR_19 *
     // COLOR_20 * COLOR_21 * COLOR_22 * COLOR_23 * COLOR_24 * COLOR_25 *
-    // COLOR_26 product. COLOR_28 and later sets stay unread.
+    // COLOR_26 product. COLOR_28 multiplies the COLOR_0 * COLOR_1 * COLOR_2
+    // * COLOR_3 * COLOR_4 * COLOR_5 * COLOR_6 * COLOR_7 * COLOR_8 * COLOR_9
+    // * COLOR_10 * COLOR_11 * COLOR_12 * COLOR_13 * COLOR_14 * COLOR_15 *
+    // COLOR_16 * COLOR_17 * COLOR_18 * COLOR_19 * COLOR_20 * COLOR_21 *
+    // COLOR_22 * COLOR_23 * COLOR_24 * COLOR_25 * COLOR_26 * COLOR_27
+    // product. COLOR_29 and later sets stay unread.
     // Meshes that omit COLOR_0 start from white. Meshes that omit COLOR_1 keep
     // the COLOR_0 or white vertex color. Meshes that omit COLOR_2 keep the
     // COLOR_0, COLOR_1, COLOR_0 * COLOR_1, or white vertex color. Meshes that
@@ -2103,7 +2108,12 @@ where
     // COLOR_9, COLOR_10, COLOR_11, COLOR_12, COLOR_13, COLOR_14, COLOR_15,
     // COLOR_16, COLOR_17, COLOR_18, COLOR_19, COLOR_20, COLOR_21, COLOR_22,
     // COLOR_23, COLOR_24, COLOR_25, COLOR_26, their products, or white
-    // vertex color.
+    // vertex color. Meshes that omit COLOR_28 keep the COLOR_0, COLOR_1,
+    // COLOR_2, COLOR_3, COLOR_4, COLOR_5, COLOR_6, COLOR_7, COLOR_8,
+    // COLOR_9, COLOR_10, COLOR_11, COLOR_12, COLOR_13, COLOR_14, COLOR_15,
+    // COLOR_16, COLOR_17, COLOR_18, COLOR_19, COLOR_20, COLOR_21, COLOR_22,
+    // COLOR_23, COLOR_24, COLOR_25, COLOR_26, COLOR_27, their products, or
+    // white vertex color.
     // VEC3 colors use alpha 1.
     let mut colors = read_color_set(reader, 0, vertex_count)
         .unwrap_or_else(|| vec![[1.0, 1.0, 1.0, 1.0]; vertex_count]);
@@ -2239,6 +2249,11 @@ where
     }
     if let Some(color27) = read_color_set(reader, 27, vertex_count) {
         for (dst, src) in colors.iter_mut().zip(color27) {
+            *dst = multiply_rgba(*dst, src);
+        }
+    }
+    if let Some(color28) = read_color_set(reader, 28, vertex_count) {
+        for (dst, src) in colors.iter_mut().zip(color28) {
             *dst = multiply_rgba(*dst, src);
         }
     }
