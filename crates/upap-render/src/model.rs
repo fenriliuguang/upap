@@ -1956,16 +1956,19 @@ where
     // result. COLOR_2 multiplies the COLOR_0 * COLOR_1 product. COLOR_3
     // multiplies the COLOR_0 * COLOR_1 * COLOR_2 product. COLOR_4 multiplies
     // the COLOR_0 * COLOR_1 * COLOR_2 * COLOR_3 product. COLOR_5 multiplies
-    // the COLOR_0 * COLOR_1 * COLOR_2 * COLOR_3 * COLOR_4 product. COLOR_6 and
-    // later sets stay unread. Meshes that omit COLOR_0 start from white. Meshes
-    // that omit COLOR_1 keep the COLOR_0 or white vertex color. Meshes that omit
-    // COLOR_2 keep the COLOR_0, COLOR_1, COLOR_0 * COLOR_1, or white vertex
-    // color. Meshes that omit COLOR_3 keep the COLOR_0, COLOR_1, COLOR_2,
-    // their products, or white vertex color. Meshes that omit COLOR_4 keep
-    // the COLOR_0, COLOR_1, COLOR_2, COLOR_3, their products, or white vertex
-    // color. Meshes that omit COLOR_5 keep the COLOR_0, COLOR_1, COLOR_2,
-    // COLOR_3, COLOR_4, their products, or white vertex color. VEC3 colors use
-    // alpha 1.
+    // the COLOR_0 * COLOR_1 * COLOR_2 * COLOR_3 * COLOR_4 product. COLOR_6
+    // multiplies the COLOR_0 * COLOR_1 * COLOR_2 * COLOR_3 * COLOR_4 * COLOR_5
+    // product. COLOR_7 and later sets stay unread. Meshes that omit COLOR_0
+    // start from white. Meshes that omit COLOR_1 keep the COLOR_0 or white
+    // vertex color. Meshes that omit COLOR_2 keep the COLOR_0, COLOR_1,
+    // COLOR_0 * COLOR_1, or white vertex color. Meshes that omit COLOR_3 keep
+    // the COLOR_0, COLOR_1, COLOR_2, their products, or white vertex color.
+    // Meshes that omit COLOR_4 keep the COLOR_0, COLOR_1, COLOR_2, COLOR_3,
+    // their products, or white vertex color. Meshes that omit COLOR_5 keep
+    // the COLOR_0, COLOR_1, COLOR_2, COLOR_3, COLOR_4, their products, or
+    // white vertex color. Meshes that omit COLOR_6 keep the COLOR_0, COLOR_1,
+    // COLOR_2, COLOR_3, COLOR_4, COLOR_5, their products, or white vertex
+    // color. VEC3 colors use alpha 1.
     let mut colors = read_color_set(reader, 0, vertex_count)
         .unwrap_or_else(|| vec![[1.0, 1.0, 1.0, 1.0]; vertex_count]);
     if let Some(color1) = read_color_set(reader, 1, vertex_count) {
@@ -1990,6 +1993,11 @@ where
     }
     if let Some(color5) = read_color_set(reader, 5, vertex_count) {
         for (dst, src) in colors.iter_mut().zip(color5) {
+            *dst = multiply_rgba(*dst, src);
+        }
+    }
+    if let Some(color6) = read_color_set(reader, 6, vertex_count) {
+        for (dst, src) in colors.iter_mut().zip(color6) {
             *dst = multiply_rgba(*dst, src);
         }
     }
