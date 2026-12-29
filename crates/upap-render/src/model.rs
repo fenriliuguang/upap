@@ -1952,16 +1952,33 @@ fn load_vertex_colors<'a, 's, F>(
 where
     F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
 {
-    // glTF COLOR_0 multiplies the material base color. COLOR_1 and later sets
-    // are ignored. Meshes that omit COLOR_0 keep the previous white vertex color.
-    let Some(iter) = reader.read_colors(0) else {
-        return vec![[1.0, 1.0, 1.0, 1.0]; vertex_count];
-    };
-    let colors = iter.into_rgba_f32().collect::<Vec<_>>();
-    if colors.len() != vertex_count {
-        return vec![[1.0, 1.0, 1.0, 1.0]; vertex_count];
+    // glTF COLOR_0 multiplies the material base color. COLOR_1 multiplies that
+    // result. COLOR_2 and later sets stay unread. Meshes that omit COLOR_0 start
+    // from white. Meshes that omit COLOR_1 keep the COLOR_0 or white vertex color.
+    // VEC3 colors use alpha 1.
+    let mut colors = read_color_set(reader, 0, vertex_count)
+        .unwrap_or_else(|| vec![[1.0, 1.0, 1.0, 1.0]; vertex_count]);
+    if let Some(color1) = read_color_set(reader, 1, vertex_count) {
+        for (dst, src) in colors.iter_mut().zip(color1) {
+            *dst = multiply_rgba(*dst, src);
+        }
     }
     colors
+}
+
+fn read_color_set<'a, 's, F>(
+    reader: &gltf::mesh::Reader<'a, 's, F>,
+    set: u32,
+    vertex_count: usize,
+) -> Option<Vec<[f32; 4]>>
+where
+    F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
+{
+    let colors = reader.read_colors(set)?.into_rgba_f32().collect::<Vec<_>>();
+    if colors.len() != vertex_count {
+        return None;
+    }
+    Some(colors)
 }
 
 pub fn multiply_rgba(left: [f32; 4], right: [f32; 4]) -> [f32; 4] {
