@@ -1961,7 +1961,9 @@ where
     // product. COLOR_7 multiplies the COLOR_0 * COLOR_1 * COLOR_2 * COLOR_3 *
     // COLOR_4 * COLOR_5 * COLOR_6 product. COLOR_8 multiplies the COLOR_0 *
     // COLOR_1 * COLOR_2 * COLOR_3 * COLOR_4 * COLOR_5 * COLOR_6 * COLOR_7
-    // product. COLOR_9 and later sets stay unread.
+    // product. COLOR_9 multiplies the COLOR_0 * COLOR_1 * COLOR_2 * COLOR_3 *
+    // COLOR_4 * COLOR_5 * COLOR_6 * COLOR_7 * COLOR_8 product. COLOR_10 and
+    // later sets stay unread.
     // Meshes that omit COLOR_0 start from white. Meshes that omit COLOR_1 keep
     // the COLOR_0 or white vertex color. Meshes that omit COLOR_2 keep the
     // COLOR_0, COLOR_1, COLOR_0 * COLOR_1, or white vertex color. Meshes that
@@ -1975,7 +1977,9 @@ where
     // COLOR_2, COLOR_3, COLOR_4, COLOR_5, COLOR_6, their products, or white
     // vertex color. Meshes that omit COLOR_8 keep the COLOR_0, COLOR_1,
     // COLOR_2, COLOR_3, COLOR_4, COLOR_5, COLOR_6, COLOR_7, their products, or
-    // white vertex color. VEC3 colors use alpha 1.
+    // white vertex color. Meshes that omit COLOR_9 keep the COLOR_0, COLOR_1,
+    // COLOR_2, COLOR_3, COLOR_4, COLOR_5, COLOR_6, COLOR_7, COLOR_8, their
+    // products, or white vertex color. VEC3 colors use alpha 1.
     let mut colors = read_color_set(reader, 0, vertex_count)
         .unwrap_or_else(|| vec![[1.0, 1.0, 1.0, 1.0]; vertex_count]);
     if let Some(color1) = read_color_set(reader, 1, vertex_count) {
@@ -2015,6 +2019,11 @@ where
     }
     if let Some(color8) = read_color_set(reader, 8, vertex_count) {
         for (dst, src) in colors.iter_mut().zip(color8) {
+            *dst = multiply_rgba(*dst, src);
+        }
+    }
+    if let Some(color9) = read_color_set(reader, 9, vertex_count) {
+        for (dst, src) in colors.iter_mut().zip(color9) {
             *dst = multiply_rgba(*dst, src);
         }
     }
